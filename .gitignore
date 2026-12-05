@@ -4,3 +4,6 @@ spikes/s1/s1
 
 # node
 node_modules/
+
+# Expo state if expo is started from the root by mistake (run it from app/)
+.expo/
