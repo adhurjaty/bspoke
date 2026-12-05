@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/adhurjaty/friend-organizer/lexicons/bspoke"
+	"github.com/adhurjaty/bspoke/lexicons/bspoke"
 	"github.com/bluesky-social/indigo/atproto/atdata"
 	"github.com/bluesky-social/indigo/atproto/lexicon"
 	lexutil "github.com/bluesky-social/indigo/lex/util"

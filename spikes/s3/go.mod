@@ -1,4 +1,4 @@
-module github.com/adhurjaty/friend-organizer/spikes/s3
+module github.com/adhurjaty/bspoke/spikes/s3
 
 go 1.27.4
 

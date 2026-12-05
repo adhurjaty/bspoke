@@ -2,7 +2,7 @@
 
 package main
 
-import "github.com/adhurjaty/friend-organizer/lexicons/bspoke"
+import "github.com/adhurjaty/bspoke/lexicons/bspoke"
 
 var types = []any{
 	bspoke.ChatMessage{},

@@ -1,7 +1,7 @@
 # bspoke lexicons
 
 Source of truth for bspoke's atproto schemas, plus the generated TypeScript
-(`@bspoke/lexicons`, for the app) and Go (`github.com/adhurjaty/friend-organizer/lexicons/bspoke`,
+(`@bspoke/lexicons`, for the app) and Go (`github.com/adhurjaty/bspoke/lexicons/bspoke`,
 for the backend).
 
 | NSID | Written by | Key |

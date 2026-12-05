@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/adhurjaty/friend-organizer/backend/internal/didweb"
-	"github.com/adhurjaty/friend-organizer/backend/internal/serviceauth"
+	"github.com/adhurjaty/bspoke/backend/internal/didweb"
+	"github.com/adhurjaty/bspoke/backend/internal/serviceauth"
 )
 
 // Pinger reports whether the database is reachable.

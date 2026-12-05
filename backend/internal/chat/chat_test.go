@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/adhurjaty/friend-organizer/lexicons/bspoke"
+	"github.com/adhurjaty/bspoke/lexicons/bspoke"
 )
 
 func TestNewMessageRoundTripsCBOR(t *testing.T) {

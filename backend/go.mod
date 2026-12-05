@@ -1,9 +1,9 @@
-module github.com/adhurjaty/friend-organizer/backend
+module github.com/adhurjaty/bspoke/backend
 
 go 1.27.4
 
 require (
-	github.com/adhurjaty/friend-organizer/lexicons v0.0.0
+	github.com/adhurjaty/bspoke/lexicons v0.0.0
 	github.com/bluesky-social/indigo v0.0.0-20261130212241-c6fa5eee6ba5
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/pressly/goose/v3 v3.30.2
@@ -50,4 +50,4 @@ require (
 
 // The lexicons module lives in this repo; go.work also points here, and this
 // replace keeps builds outside the workspace (e.g. Docker) working.
-replace github.com/adhurjaty/friend-organizer/lexicons => ../lexicons
+replace github.com/adhurjaty/bspoke/lexicons => ../lexicons

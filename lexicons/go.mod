@@ -1,4 +1,4 @@
-module github.com/adhurjaty/friend-organizer/lexicons
+module github.com/adhurjaty/bspoke/lexicons
 
 go 1.27.4
 

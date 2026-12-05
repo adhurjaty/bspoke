@@ -3,7 +3,7 @@
     "package": "bspoke",
     "prefix": "social.bspoke",
     "outdir": "bspoke",
-    "import": "github.com/adhurjaty/friend-organizer/lexicons/bspoke"
+    "import": "github.com/adhurjaty/bspoke/lexicons/bspoke"
   },
   {
     "package": "atproto",

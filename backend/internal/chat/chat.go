@@ -4,7 +4,7 @@ package chat
 import (
 	"time"
 
-	"github.com/adhurjaty/friend-organizer/lexicons/bspoke"
+	"github.com/adhurjaty/bspoke/lexicons/bspoke"
 )
 
 // DefaultTopic is the topic messages land in when none is given.

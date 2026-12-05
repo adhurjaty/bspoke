@@ -16,8 +16,8 @@ import (
 	"github.com/bluesky-social/indigo/atproto/identity"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 
-	"github.com/adhurjaty/friend-organizer/backend/internal/didweb"
-	"github.com/adhurjaty/friend-organizer/backend/internal/serviceauth"
+	"github.com/adhurjaty/bspoke/backend/internal/didweb"
+	"github.com/adhurjaty/bspoke/backend/internal/serviceauth"
 )
 
 const (

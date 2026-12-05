@@ -5,7 +5,7 @@ Coolify builds and deploys the backend on every push to `main` that touches
 file records it.
 
 - **Application** `api` (`di3vgev6qgzdx57eyuk9m2ge`), project bspoke /
-  production. Source: public repo `adhurjaty/friend-organizer`, branch `main`,
+  production. Source: public repo `adhurjaty/bspoke`, branch `main`,
   Dockerfile build pack, base directory `/`, Dockerfile `/backend/Dockerfile`,
   port 8080. Health check `GET /health` on 8080.
 - **Watch paths:** `backend/**`, `lexicons/**`. Other pushes don't deploy.
