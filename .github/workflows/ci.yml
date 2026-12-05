@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Lexicon tests (TS), app typecheck and lint.
+  js:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+
+  # Go: generated lexicon code is current, formatting, vet, unit tests.
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.work
+          cache-dependency-path: "**/go.sum"
+      - run: npm ci # installs lexicons/.lex, which the Go generator reads
+      - name: Generated Go lexicon code is up to date
+        run: |
+          ./lexicons/gen.sh
+          git diff --exit-code -- lexicons || { echo "::error::run lexicons/gen.sh and commit the result"; exit 1; }
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l backend lexicons)
+          [ -z "$unformatted" ] || { echo "::error::gofmt needed: $unformatted"; exit 1; }
+      - run: go vet ./backend/... ./lexicons/...
+      - run: go test ./backend/... ./lexicons/...
+
+  # Scripts embedded into Coolify compose files match their sources.
+  deploy-files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 deploy/embed-backup.py pds --check
+      - run: python3 deploy/embed-backup.py postgres-backup --check
+      - run: python3 deploy/web/embed-public.py --check
+
+  # The local stack comes up healthy; smoke test and Go integration tests run
+  # against it (Postgres, PLC directory, PDS, backend).
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci # the lexicon tests in go-test.sh read lexicons/.lex
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.work
+          cache-dependency-path: "**/go.sum"
+      - run: docker compose up -d --wait --build
+      - run: ./dev/smoke.sh
+      - run: ./dev/go-test.sh
+      - if: failure()
+        run: docker compose logs --tail 200
