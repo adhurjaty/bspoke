@@ -7,7 +7,9 @@ import { HintRow } from '@/components/hint-row';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Account } from '@/components/account';
 import { newMessage } from '@/lib/chat';
+import { useSession } from '@/lib/session';
 
 // Placeholder until the real screens land: proves the app builds against the
 // generated lexicon types and runs their validators on device.
@@ -37,6 +39,7 @@ function getDevMenuHint() {
 }
 
 export default function HomeScreen() {
+  const { state } = useSession();
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
@@ -56,6 +59,7 @@ export default function HomeScreen() {
             title="Try editing"
             hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
           />
+          {state.status === 'signedIn' && <Account session={state.session} />}
           <HintRow title="Dev tools" hint={getDevMenuHint()} />
           <HintRow
             title="Lexicons"
