@@ -1,0 +1,51 @@
+# jetstream-spaces sync service, deployed as a Coolify "Docker Compose" service.
+#
+# - Public: only the two authority callback routes on sync.bspoke.social are
+#   proxied to the notification listener (:3004). Everything else is 404.
+# - Private: app control (/app), archive and event stream on :3002, reachable
+#   only on this service's container network (not published). The S1 spike
+#   reaches it through an SSH tunnel.
+#
+# The broker secret is a Coolify env var. The image is distroless and reads
+# the secret from a file, so a one-shot init container writes it into the
+# shared volume first.
+services:
+  init-broker-token:
+    image: busybox:1.37
+    restart: "no"
+    environment:
+      BROKER_TOKEN: ${BROKER_TOKEN:?}
+    volumes:
+      - sync-data:/data
+    command:
+      - sh
+      - -c
+      - umask 077 && printf %s "$$BROKER_TOKEN" > /data/broker-token && chown 65532:65532 /data /data/broker-token
+
+  bspoke-sync:
+    image: ghcr.io/bluesky-social/jetstream-spaces:7916fc1dad4476a09818550f9e52c7899ec26946
+    restart: unless-stopped
+    depends_on:
+      init-broker-token:
+        condition: service_completed_successfully
+    volumes:
+      - sync-data:/data
+    command:
+      - --public-origin=https://sync.bspoke.social
+      - --notification-listen=0.0.0.0:3004
+      - --addr=0.0.0.0:3002
+      - --broker-token-file=/data/broker-token
+      - --public-jetstream-url=https://jetstream.us-east.bsky.network/
+      - --data-dir=/data/jetstream-spaces
+    labels:
+      caddy_0: sync.bspoke.social
+      # Own TLS policy. Without it, the PDS's on-demand "*.bspoke.social"
+      # policy also covers this host and the PDS refuses to vouch for it.
+      caddy_0.tls.issuer: acme
+      caddy_0.@callbacks.path: /xrpc/com.atproto.space.confirmRegistration /xrpc/com.atproto.space.notifySpaceUpdate
+      caddy_0.handle_0: "@callbacks"
+      caddy_0.handle_0.reverse_proxy: http://bspoke-sync:3004
+      caddy_0.handle_1.respond: "404"
+
+volumes:
+  sync-data:
