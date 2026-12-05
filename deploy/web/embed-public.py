@@ -2,7 +2,7 @@
 """Embed public/ into compose.yaml as a base64 tarball in the container command.
 
 Coolify's `content:` mounts keep their first-deploy version (see
-deploy/pds/embed-backup.py), so the site's files travel in the command and
+deploy/embed-backup.py), so the site's files travel in the command and
 every deploy serves the current files. Run this after editing public/:
 
     python3 deploy/web/embed-public.py          # rewrite compose.yaml

@@ -17,6 +17,7 @@ file records it.
   `postgres:18-alpine`, user and database `bspoke`, reachable only on the
   `coolify` network. Password in `~/.config/bspoke/postgres-password` on the
   Mac. Migrations run when the backend starts.
+  Backed up nightly by `deploy/postgres-backup/` (restore: `RESTORE.md` there).
 - **Proxy labels** (custom labels, replacing Coolify's generated ones):
 
   ```

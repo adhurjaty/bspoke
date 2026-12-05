@@ -16,7 +16,7 @@
 # Backups (T4): the `backup` sidecar runs backup.sh nightly at 10:00 UTC
 # into an encrypted restic repository on Cloudflare R2 (RESTIC_REPOSITORY,
 # RESTIC_PASSWORD, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY are Coolify env
-# vars). The script is embedded below by embed-backup.py; edit backup.sh,
+# vars). The script is embedded below by `deploy/embed-backup.py pds`; edit backup.sh,
 # not the embedded copy. Run a backup now with:
 #   docker exec backup-<service uuid> sh /backup.sh
 services:
