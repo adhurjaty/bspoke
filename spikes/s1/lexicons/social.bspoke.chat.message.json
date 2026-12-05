@@ -1,0 +1,20 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.chat.message",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A chat message in a bspoke group. Spike version for M0 S1; T6 owns the real schema.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["text", "createdAt"],
+        "properties": {
+          "text": { "type": "string", "maxLength": 10000, "maxGraphemes": 2000 },
+          "topic": { "type": "string", "maxLength": 64, "description": "Topic channel within the group. Defaults to \"general\"." },
+          "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

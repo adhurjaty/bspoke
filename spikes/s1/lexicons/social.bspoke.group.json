@@ -1,0 +1,13 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.group",
+  "defs": {
+    "main": {
+      "type": "space",
+      "title": "bspoke group",
+      "description": "A bspoke group or subgroup: a private space whose members chat and share group records.",
+      "key": "any",
+      "collections": ["social.bspoke.chat.message"]
+    }
+  }
+}
