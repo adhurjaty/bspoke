@@ -1,0 +1,58 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.group.role",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A role members can hold, with the permissions it grants. Written by the group's account.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": [
+          "name",
+          "permissions",
+          "createdAt"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 320,
+            "maxGraphemes": 32
+          },
+          "color": {
+            "type": "string",
+            "maxLength": 7,
+            "description": "Hex color, #rrggbb."
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "permissions": {
+            "type": "array",
+            "maxLength": 16,
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "knownValues": [
+                "owner",
+                "admin",
+                "manageTopics",
+                "manageSubgroups",
+                "manageApps",
+                "manageRoles",
+                "moderate",
+                "invite"
+              ]
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

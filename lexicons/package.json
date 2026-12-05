@@ -1,0 +1,23 @@
+{
+  "name": "@bspoke/lexicons",
+  "version": "0.0.0",
+  "private": true,
+  "description": "bspoke lexicon schemas and generated TypeScript types/validators",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "lex:install": "lex install --lexicons .lex",
+    "build": "lex build --lexicons .lex --out src --clear --index-file --import-ext .ts",
+    "check": "lex install --ci --lexicons .lex && npm run build && tsc --noEmit && node --test --experimental-strip-types test/*.test.ts",
+    "postinstall": "lex install --ci --lexicons .lex && npm run build",
+    "publish-lexicons": "node publish.mjs"
+  },
+  "dependencies": {
+    "@atproto/lex": "^0.8.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "~6.0.3"
+  }
+}

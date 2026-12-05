@@ -1,0 +1,16 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.group",
+  "defs": {
+    "main": {
+      "type": "space",
+      "title": "bspoke group",
+      "description": "A bspoke group or subgroup: a private space whose members chat and share records. Members write the listed collections (and installed apps' collections) to their own repos. The group's own account (the space authority) writes the social.bspoke.group.* records through the bspoke backend; apps that show them request read access to those collections explicitly.",
+      "key": "any",
+      "collections": [
+        "social.bspoke.chat.message",
+        "social.bspoke.chat.reaction"
+      ]
+    }
+  }
+}

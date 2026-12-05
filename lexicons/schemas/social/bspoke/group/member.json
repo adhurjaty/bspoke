@@ -1,0 +1,42 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.group.member",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "Membership of one account in this group. The record key is the member's DID. Written by the group's account.",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": [
+          "subject",
+          "joinedAt"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string",
+            "format": "did",
+            "description": "The member. Must equal the record key."
+          },
+          "roles": {
+            "type": "array",
+            "maxLength": 32,
+            "items": {
+              "type": "string",
+              "format": "record-key"
+            },
+            "description": "Record keys of social.bspoke.group.role records in this space."
+          },
+          "invitedBy": {
+            "type": "string",
+            "format": "did"
+          },
+          "joinedAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

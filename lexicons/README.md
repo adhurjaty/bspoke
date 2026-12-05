@@ -1,0 +1,62 @@
+# bspoke lexicons
+
+Source of truth for bspoke's atproto schemas, plus the generated TypeScript
+(`@bspoke/lexicons`, for the app) and Go (`github.com/adhurjaty/friend-organizer/lexicons/bspoke`,
+for the backend).
+
+| NSID | Written by | Key |
+|---|---|---|
+| `social.bspoke.group` | (space type) | any |
+| `social.bspoke.group.profile` | group account | `self` |
+| `social.bspoke.group.member` | group account | member DID |
+| `social.bspoke.group.subgroup` | group account | tid |
+| `social.bspoke.group.topic` | group account | topic slug |
+| `social.bspoke.group.role` | group account | tid |
+| `social.bspoke.group.appInstall` | group account | tid |
+| `social.bspoke.chat.message` | members | tid |
+| `social.bspoke.chat.reaction` | members | tid |
+
+The space type's `collections` (what a bare `space:social.bspoke.group` OAuth
+grant expands to) lists only the member collections. `group.*` records are
+written by the group's account through the backend; apps that show them ask
+for read access to those collections explicitly.
+
+## Layout
+
+- `schemas/`: our lexicon JSON, one file per NSID. Edit these.
+- `lexicons.json`: manifest for `@atproto/lex`. Our NSIDs resolve from
+  `schemas/` (local `directory` resolver); external ones
+  (`com.atproto.repo.strongRef`, `app.bsky.richtext.facet`) are pinned by CID.
+- `.lex/` (gitignored): what `lex install` manages, our schemas symlinked in
+  plus the downloaded externals. Both generators read from here. **Never put
+  schemas in `.lex/`: `lex install` deletes files not in the manifest.**
+- `src/` (gitignored): generated TypeScript, rebuilt on `npm install`.
+- `bspoke/`: generated Go (committed, as Go code generation usually is).
+
+## Workflow
+
+```sh
+npm install                  # installs .lex/ and generates src/
+# after editing schemas/ (add new NSIDs to lexicons.json "lexicons" too):
+npm run lex:install && npm run build && ./gen.sh
+npm run check && go test ./...
+npm run publish-lexicons     # dry run; add -- --apply to publish
+```
+
+`gen.sh` runs indigo's `lexgen` (pinned as a Go tool in `go.mod`), then
+bootstraps `cbor-gen`: `internal/cborstub` writes placeholder CBOR methods and
+the type list, and `internal/cborgen` replaces them with real encoders.
+
+Publishing writes `com.atproto.lexicon.schema` records to
+`lexicons.bspoke.social` (`did:plc:u6c3rhoqg4ggaintjgbuahc7`). Each NSID
+authority needs a DNS TXT record `_lexicon.<authority>` = `did=<that DID>`;
+the script checks them.
+
+## Known gap
+
+indigo's lexicon validator (at the pinned version) accepts only `at://` URIs
+for the `at-uri` format, while the PDS and the TypeScript validator also
+accept the `at:space/...` URIs space records use. Records with `strongRef`s to
+space records (messages with replies or embeds, reactions) therefore fail
+`lexicon.ValidateRecord` in Go; the generated Go types themselves are fine.
+`roundtrip_test.go` tracks this and fails once indigo catches up.

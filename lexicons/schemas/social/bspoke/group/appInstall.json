@@ -1,0 +1,77 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.group.appInstall",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "An app installed for this group: which collections it may use, and which it is the suggested view for. Written by the group's account when a member with manageApps installs it.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": [
+          "clientId",
+          "displayName",
+          "collections",
+          "actions",
+          "installedBy",
+          "installedAt"
+        ],
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "The app's OAuth client ID (its client metadata URL)."
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 640,
+            "maxGraphemes": 64
+          },
+          "collections": {
+            "type": "array",
+            "minLength": 1,
+            "maxLength": 64,
+            "items": {
+              "type": "string",
+              "maxLength": 317
+            },
+            "description": "Collections the app may use: NSIDs, or NSID globs like community.poll.*"
+          },
+          "defaultFor": {
+            "type": "array",
+            "maxLength": 64,
+            "items": {
+              "type": "string",
+              "format": "nsid"
+            },
+            "description": "Collections this app is the suggested view for."
+          },
+          "actions": {
+            "type": "array",
+            "minLength": 1,
+            "maxLength": 4,
+            "items": {
+              "type": "string",
+              "knownValues": [
+                "read",
+                "create",
+                "update",
+                "delete"
+              ]
+            }
+          },
+          "installedBy": {
+            "type": "string",
+            "format": "did"
+          },
+          "installedAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

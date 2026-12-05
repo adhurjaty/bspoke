@@ -1,0 +1,20 @@
+[
+  {
+    "package": "bspoke",
+    "prefix": "social.bspoke",
+    "outdir": "bspoke",
+    "import": "github.com/adhurjaty/friend-organizer/lexicons/bspoke"
+  },
+  {
+    "package": "atproto",
+    "prefix": "com.atproto",
+    "outdir": "",
+    "import": "github.com/bluesky-social/indigo/api/atproto"
+  },
+  {
+    "package": "bsky",
+    "prefix": "app.bsky",
+    "outdir": "",
+    "import": "github.com/bluesky-social/indigo/api/bsky"
+  }
+]

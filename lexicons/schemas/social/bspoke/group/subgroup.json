@@ -1,0 +1,36 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.group.subgroup",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A subgroup listed in its parent's space. Secret subgroups have no record here. Written by the group's account.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": [
+          "space",
+          "name",
+          "createdAt"
+        ],
+        "properties": {
+          "space": {
+            "type": "string",
+            "format": "space-ref",
+            "description": "The subgroup's own space."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 640,
+            "maxGraphemes": 64
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

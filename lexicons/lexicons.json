@@ -1,0 +1,69 @@
+{
+  "version": 2,
+  "resolvers": [
+    {
+      "type": "directory",
+      "path": "./schemas",
+      "include": ["social.bspoke.*", "social.bspoke.group"]
+    }
+  ],
+  "lexicons": [
+    "app.bsky.richtext.facet",
+    "com.atproto.repo.strongRef",
+    "social.bspoke.chat.message",
+    "social.bspoke.chat.reaction",
+    "social.bspoke.group",
+    "social.bspoke.group.appInstall",
+    "social.bspoke.group.member",
+    "social.bspoke.group.profile",
+    "social.bspoke.group.role",
+    "social.bspoke.group.subgroup",
+    "social.bspoke.group.topic"
+  ],
+  "resolutions": {
+    "app.bsky.richtext.facet": {
+      "uri": "at://did:plc:4v4y5r3lwsbtmsxhile2ljac/com.atproto.lexicon.schema/app.bsky.richtext.facet",
+      "cid": "bafyreidg56eo7zynf6ihz4xb627vwoqf5idnevkmwp7sxc4tijg6xngbu4"
+    },
+    "com.atproto.repo.strongRef": {
+      "uri": "at://did:plc:6msi3pj7krzih5qxqtryxlzw/com.atproto.lexicon.schema/com.atproto.repo.strongRef",
+      "cid": "bafyreifrkdbnkvfjujntdaeigolnrjj3srrs53tfixjhmacclps72qlov4"
+    },
+    "social.bspoke.chat.message": {
+      "uri": "file://./schemas/social/bspoke/chat/message.json",
+      "cid": "bafyreiheftevf6rpi7m3bc3wjptprb4uyrt67xwc6xqgmnjlux43yube5m"
+    },
+    "social.bspoke.chat.reaction": {
+      "uri": "file://./schemas/social/bspoke/chat/reaction.json",
+      "cid": "bafyreibmidlnow7uv5iy4pdjqhu67xnlqgavnhdb7ekctu2xzyqewj64t4"
+    },
+    "social.bspoke.group": {
+      "uri": "file://./schemas/social/bspoke/group.json",
+      "cid": "bafyreiez7ly5otyhrcaf75qsp37jj7qb5uhflxnh3runzcxazhji637rni"
+    },
+    "social.bspoke.group.appInstall": {
+      "uri": "file://./schemas/social/bspoke/group/appInstall.json",
+      "cid": "bafyreidr5ipmyp4f26bvdzbdqpsbpwngwpou3tcfhujdrrt75gawt5kkuq"
+    },
+    "social.bspoke.group.member": {
+      "uri": "file://./schemas/social/bspoke/group/member.json",
+      "cid": "bafyreigube2qe66mhgygzignwsledk3krowotqdtodyt7qa4fo47bdfzqq"
+    },
+    "social.bspoke.group.profile": {
+      "uri": "file://./schemas/social/bspoke/group/profile.json",
+      "cid": "bafyreidd22cekxclay5qhv6b2at7pl26u6bsu6julwahbzmgek6oj3rc4q"
+    },
+    "social.bspoke.group.role": {
+      "uri": "file://./schemas/social/bspoke/group/role.json",
+      "cid": "bafyreicc5j74uwwzwna2phttt2r6ba4vvzhtdlrzqvmgjhsheguoy35sqm"
+    },
+    "social.bspoke.group.subgroup": {
+      "uri": "file://./schemas/social/bspoke/group/subgroup.json",
+      "cid": "bafyreihezanqakzxvfri3scwisohzkemzk43bbyrpkz47bqtahsw64stqu"
+    },
+    "social.bspoke.group.topic": {
+      "uri": "file://./schemas/social/bspoke/group/topic.json",
+      "cid": "bafyreiaahbmwhqfq7r3a5ifrxeyy3pckc2d4ojh4rbh2plp4qhw2lvr6ii"
+    }
+  }
+}

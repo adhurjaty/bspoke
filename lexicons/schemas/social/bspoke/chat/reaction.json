@@ -1,0 +1,35 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.chat.reaction",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "An emoji reaction to a record in the same space, written to the reactor's own repo.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": [
+          "subject",
+          "emoji",
+          "createdAt"
+        ],
+        "properties": {
+          "subject": {
+            "type": "ref",
+            "ref": "com.atproto.repo.strongRef"
+          },
+          "emoji": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "maxGraphemes": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    }
+  }
+}

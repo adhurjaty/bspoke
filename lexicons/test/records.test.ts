@@ -1,0 +1,64 @@
+// Validates the generated schemas against realistic bspoke records, including
+// at:space URIs and space refs as our PDS returns them.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { social } from '../src/index.ts'
+
+const authority = 'did:plc:4l47hjzcimnaw32hda3bszem'
+const member = 'did:plc:chnico7jc2ks2x5roas632ka'
+const space = `at:space/${authority}/social.bspoke.group/s1-test`
+const messageUri = `${space}/${member}/social.bspoke.chat.message/3n3x7xqjtpc2e`
+const cid = 'bafyreidg56eo7zynf6ihz4xb627vwoqf5idnevkmwp7sxc4tijg6xngbu4'
+const now = new Date().toISOString()
+
+const { chat, group } = social.bspoke
+
+test('chat message: minimal, with topic, reply and record embed', () => {
+  chat.message.$parse({ $type: chat.message.$type, text: 'hi', createdAt: now })
+  const full = chat.message.$parse({ $type: chat.message.$type, 
+    text: 'see the itinerary',
+    topic: 'trip-planning',
+    reply: { root: { uri: messageUri, cid }, parent: { uri: messageUri, cid } },
+    embeds: [{ $type: 'social.bspoke.chat.message#recordEmbed', record: { uri: messageUri, cid } }],
+    createdAt: now,
+  })
+  assert.ok(chat.message.$matches(full), JSON.stringify(chat.message.$safeValidate(full)))
+})
+
+test('chat message: rejects bad topic slug and over-long text', () => {
+  assert.equal(chat.message.$matches({ $type: chat.message.$type, text: 'x', topic: 'has spaces', createdAt: now }), false)
+  assert.equal(chat.message.$matches({ $type: chat.message.$type, text: 'x'.repeat(20001), createdAt: now }), false)
+  assert.equal(chat.message.$matches({ $type: chat.message.$type, text: 'no date' }), false)
+})
+
+test('reaction', () => {
+  assert.ok(chat.reaction.$matches(chat.reaction.$parse({ $type: chat.reaction.$type, subject: { uri: messageUri, cid }, emoji: '🎉', createdAt: now })))
+  assert.equal(chat.reaction.$matches({ $type: chat.reaction.$type, subject: { uri: messageUri, cid }, emoji: '🎉🎉', createdAt: now }), false)
+})
+
+test('group profile, subgroup and member use space refs and DIDs', () => {
+  assert.ok(group.profile.$matches(group.profile.$parse({ $type: group.profile.$type, name: 'Trip', parent: space, secret: true, createdAt: now })))
+  assert.equal(group.profile.$matches({ $type: group.profile.$type, name: 'Trip', parent: 'not a space', createdAt: now }), false)
+  assert.ok(group.subgroup.$matches(group.subgroup.$parse({ $type: group.subgroup.$type, space, name: 'Tahoe', createdAt: now })))
+  assert.ok(group.member.$matches(group.member.$parse({ $type: group.member.$type, subject: member, roles: ['3n3x7xqjtpc2e'], invitedBy: authority, joinedAt: now })))
+  assert.equal(group.member.$matches({ $type: group.member.$type, subject: 'alice', joinedAt: now }), false)
+})
+
+test('topic, role and app install', () => {
+  assert.ok(group.topic.$matches(group.topic.$parse({ $type: group.topic.$type, name: 'General', position: 0, createdAt: now })))
+  assert.ok(group.role.$matches(group.role.$parse({ $type: group.role.$type, name: 'Admin', color: '#7c3aed', position: 1, permissions: ['admin', 'moderate'], createdAt: now })))
+  const install = group.appInstall.$parse({ $type: group.appInstall.$type, 
+    clientId: 'https://polls.example/oauth-client-metadata.json',
+    displayName: 'Polls',
+    collections: ['community.poll.*'],
+    defaultFor: ['community.poll.poll'],
+    actions: ['read', 'create'],
+    installedBy: member,
+    installedAt: now,
+  })
+  assert.ok(group.appInstall.$matches(install), JSON.stringify(group.appInstall.$safeValidate(install)))
+})
+
+test('space type is generated with its member collections', () => {
+  assert.equal(social.bspoke.group.$spaceType, 'social.bspoke.group')
+})

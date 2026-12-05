@@ -1,0 +1,110 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.chat.message",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A chat message in a bspoke group's space, written to the author's own repo.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": [
+          "text",
+          "createdAt"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 20000,
+            "maxGraphemes": 2000
+          },
+          "facets": {
+            "type": "array",
+            "maxLength": 64,
+            "items": {
+              "type": "ref",
+              "ref": "app.bsky.richtext.facet"
+            },
+            "description": "Mentions, links and tags in text."
+          },
+          "topic": {
+            "type": "string",
+            "format": "record-key",
+            "maxLength": 64,
+            "default": "general",
+            "description": "Topic channel slug. Matches a social.bspoke.group.topic record key when the topic is pinned."
+          },
+          "reply": {
+            "type": "ref",
+            "ref": "#replyRef"
+          },
+          "embeds": {
+            "type": "array",
+            "maxLength": 10,
+            "items": {
+              "type": "union",
+              "refs": [
+                "#recordEmbed",
+                "#imageEmbed"
+              ]
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    },
+    "replyRef": {
+      "type": "object",
+      "required": [
+        "root",
+        "parent"
+      ],
+      "properties": {
+        "root": {
+          "type": "ref",
+          "ref": "com.atproto.repo.strongRef"
+        },
+        "parent": {
+          "type": "ref",
+          "ref": "com.atproto.repo.strongRef"
+        }
+      }
+    },
+    "recordEmbed": {
+      "type": "object",
+      "description": "Another record shown inline, e.g. a poll or itinerary item. Clients show a fallback card for record types they don't know.",
+      "required": [
+        "record"
+      ],
+      "properties": {
+        "record": {
+          "type": "ref",
+          "ref": "com.atproto.repo.strongRef"
+        }
+      }
+    },
+    "imageEmbed": {
+      "type": "object",
+      "required": [
+        "image"
+      ],
+      "properties": {
+        "image": {
+          "type": "blob",
+          "accept": [
+            "image/*"
+          ],
+          "maxSize": 2000000
+        },
+        "alt": {
+          "type": "string",
+          "maxLength": 10000,
+          "maxGraphemes": 1000
+        }
+      }
+    }
+  }
+}
