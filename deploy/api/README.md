@@ -1,0 +1,43 @@
+# Backend deployment (api.bspoke.social)
+
+Coolify builds and deploys the backend on every push to `main` that touches
+`backend/` or `lexicons/`. The configuration lives in Coolify, not here; this
+file records it.
+
+- **Application** `api` (`di3vgev6qgzdx57eyuk9m2ge`), project bspoke /
+  production. Source: public repo `adhurjaty/friend-organizer`, branch `main`,
+  Dockerfile build pack, base directory `/`, Dockerfile `/backend/Dockerfile`,
+  port 8080. Health check `GET /health` on 8080.
+- **Watch paths:** `backend/**`, `lexicons/**`. Other pushes don't deploy.
+- **Commit in `/health`:** "Include source commit in build" is on, so Coolify
+  passes `SOURCE_COMMIT`, which the Dockerfile links into `main.version`.
+- **Env (runtime only):** `DATABASE_URL` (the `postgres` database below),
+  `PUBLIC_HOST=api.bspoke.social`.
+- **Database:** Coolify Postgres `postgres` (`gjplf0hzcuaufmnaryjqyjte`),
+  `postgres:18-alpine`, user and database `bspoke`, reachable only on the
+  `coolify` network. Password in `~/.config/bspoke/postgres-password` on the
+  Mac. Migrations run when the backend starts.
+- **Proxy labels** (custom labels, replacing Coolify's generated ones):
+
+  ```
+  caddy_0=https://api.bspoke.social
+  caddy_0.tls.issuer=acme
+  caddy_0.encode=zstd gzip
+  caddy_0.header=-Server
+  caddy_0.reverse_proxy={{upstreams 8080}}
+  caddy_ingress_network=coolify
+  ```
+
+  `tls.issuer acme` is required: without its own TLS policy the host falls
+  under the PDS's `*.bspoke.social` on-demand policy, which refuses it
+  (TLS "internal error").
+- **Deploy trigger:** GitHub webhook (push events) to
+  `https://admin.5.78.111.152.sslip.io/webhooks/source/github/events/manual`,
+  signed with the app's GitHub webhook secret (copy in
+  `~/.config/bspoke/coolify-webhook-secret`).
+
+Manual deploy: `POST /api/v1/deploy` with `{"uuid":"di3vgev6qgzdx57eyuk9m2ge"}`
+(see `~/src/hetzner/README.md` for API access).
+
+Note: Coolify deploys on push whether or not tests pass. Once CI exists (T7),
+consider deploying from CI after tests instead.

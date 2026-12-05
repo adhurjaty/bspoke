@@ -7,7 +7,7 @@ Group chat on atproto Spaces. Planning and progress: `docs/M0.md`.
 | `app/` | Expo (React Native) app, iOS and Android |
 | `backend/` | Go API (`api.bspoke.social`) |
 | `lexicons/` | `social.bspoke.*` schemas and generated TS + Go types |
-| `deploy/` | Production services on Coolify (PDS + backups, website) |
+| `deploy/` | Production on Coolify: PDS + backups, website, backend (`deploy/api`) |
 | `dev/` | Local-stack helpers |
 | `spikes/` | Throwaway M0 spike code |
 

@@ -7,8 +7,10 @@ COPY backend/go.mod backend/go.sum backend/
 RUN cd backend && go mod download
 COPY lexicons/ lexicons/
 COPY backend/ backend/
-ARG VERSION=dev
-RUN cd backend && CGO_ENABLED=0 go build -ldflags "-s -w -X main.version=${VERSION}" -o /api ./cmd/api
+# Coolify passes the deployed commit as SOURCE_COMMIT (with "include source
+# commit in build" on); /health reports it.
+ARG SOURCE_COMMIT=dev
+RUN cd backend && CGO_ENABLED=0 go build -ldflags "-s -w -X main.version=${SOURCE_COMMIT}" -o /api ./cmd/api
 
 FROM alpine:3.23
 RUN adduser -D -H app
