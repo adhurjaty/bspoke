@@ -1,0 +1,55 @@
+# bspoke PDS, deployed as a Coolify "Docker Compose" service.
+#
+# Based on bluesky-social/pds compose.yaml and installer.sh, adapted for
+# Coolify's caddy-docker-proxy instead of a dedicated Caddy:
+# - pds.bspoke.social serves the PDS.
+# - *.bspoke.social serves handle resolution (/.well-known/atproto-did) with
+#   on-demand TLS; Caddy asks the PDS's /tls-check before issuing a cert.
+#   Explicit hosts (api., sync.) get their own site blocks and win over the
+#   wildcard.
+#
+# Secrets (PDS_JWT_SECRET, PDS_ADMIN_PASSWORD,
+# PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX) are set as Coolify environment
+# variables, never in this file. Losing the rotation key loses control of
+# every account's DID; it must be in backups (T4).
+services:
+  pds:
+    image: ghcr.io/bluesky-social/pds:0.4
+    restart: unless-stopped
+    volumes:
+      - pds-data:/pds
+    environment:
+      PDS_HOSTNAME: pds.bspoke.social
+      PDS_SERVICE_HANDLE_DOMAINS: .bspoke.social
+      PDS_PORT: "3000"
+      PDS_JWT_SECRET: ${PDS_JWT_SECRET:?}
+      PDS_ADMIN_PASSWORD: ${PDS_ADMIN_PASSWORD:?}
+      PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX: ${PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX:?}
+      PDS_DATA_DIRECTORY: /pds
+      PDS_BLOBSTORE_DISK_LOCATION: /pds/blocks
+      PDS_BLOB_UPLOAD_LIMIT: "314572800"
+      PDS_DID_PLC_URL: https://plc.directory
+      PDS_BSKY_APP_VIEW_URL: https://api.bsky.app
+      PDS_BSKY_APP_VIEW_DID: did:web:api.bsky.app
+      PDS_REPORT_SERVICE_URL: https://mod.bsky.app
+      PDS_REPORT_SERVICE_DID: did:plc:ar7c4by46qjdydhdevvrndac
+      PDS_CRAWLERS: https://bsky.network
+      PDS_INVITE_REQUIRED: "true"
+      PDS_RATE_LIMITS_ENABLED: "true"
+      LOG_ENABLED: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/xrpc/_health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    labels:
+      # Global Caddy option: only issue on-demand certs the PDS vouches for.
+      # Coolify names the container <service>-<coolify service uuid>; the
+      # proxy reaches it on the service's network by that name.
+      caddy.on_demand_tls.ask: http://pds-dmdvrzgd8z1dgvxeb6ar6j3n:3000/tls-check
+      caddy_0: pds.bspoke.social, *.bspoke.social
+      caddy_0.tls.on_demand: ""
+      caddy_0.reverse_proxy: http://pds-dmdvrzgd8z1dgvxeb6ar6j3n:3000
+
+volumes:
+  pds-data:
