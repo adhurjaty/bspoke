@@ -79,7 +79,10 @@ services:
       dockerfile: backend/Dockerfile
     environment:
       DATABASE_URL: postgres://bspoke:bspoke@postgres:5432/bspoke?sslmode=disable
-      PDS_URL: http://pds:2583
+      # Local service DID did:web:localhost%3A8080; tokens need the audience
+      # did:web:localhost%3A8080#bspoke_api.
+      PUBLIC_HOST: localhost:8080
+      PLC_URL: http://plc:2582
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
       postgres: { condition: service_healthy }

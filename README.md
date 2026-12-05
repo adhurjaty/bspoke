@@ -21,7 +21,7 @@ docker compose up -d --wait --build  # Postgres, PLC directory, PDS, backend
 ./dev/smoke.sh                       # account + space write against the local PDS
 ```
 
-Local services (all on 127.0.0.1): backend `:8080`, PDS `:2583` (handles
+Local services (all on 127.0.0.1): backend `:8080` (as `did:web:localhost%3A8080`), PDS `:2583` (handles
 `*.test`, admin password `dev-admin-password`), PLC directory `:2582`,
 Postgres `:5432` (`bspoke`/`bspoke`, databases `bspoke` and `plc`). Accounts
 made here only exist in the local PLC directory.
@@ -30,7 +30,8 @@ Checks:
 
 ```sh
 npm run check                            # lexicon tests, app typecheck + lint
-go test ./backend/... ./lexicons/...     # Go (./... at the root doesn't cross modules)
+go test ./backend/... ./lexicons/...     # Go unit tests (./... at the root doesn't cross modules)
+./dev/go-test.sh                         # Go tests incl. integration tests against the compose stack
 ```
 
 App on a device (dev client): see `app/README.md`.

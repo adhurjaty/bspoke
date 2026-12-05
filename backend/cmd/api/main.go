@@ -1,10 +1,15 @@
-// Command api is the bspoke backend. For now it only serves /health; the
-// did:web document, migrations and service-auth middleware arrive in T8.
+// Command api is the bspoke backend (api.bspoke.social).
+//
+// Environment:
+//
+//	DATABASE_URL  Postgres URL (required); migrations run at startup
+//	PUBLIC_HOST   host of our did:web and service endpoint (default api.bspoke.social)
+//	PLC_URL       PLC directory for resolving callers' DIDs (default https://plc.directory)
+//	PORT          listen port (default 8080)
 package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -13,7 +18,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/bluesky-social/indigo/atproto/auth"
+	"github.com/bluesky-social/indigo/atproto/identity"
+
+	"github.com/adhurjaty/friend-organizer/backend/internal/db"
+	"github.com/adhurjaty/friend-organizer/backend/internal/didweb"
+	"github.com/adhurjaty/friend-organizer/backend/internal/server"
+	"github.com/adhurjaty/friend-organizer/backend/internal/serviceauth"
 )
 
 // version is the git commit, set at build time with -ldflags "-X main.version=...".
@@ -22,47 +33,44 @@ var version = "dev"
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-
-	db, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
-	if err != nil {
-		slog.Error("database config", "err", err)
+	if err := run(ctx); err != nil {
+		slog.Error("fatal", "err", err)
 		os.Exit(1)
 	}
-	defer db.Close()
+}
 
-	addr := ":" + envOr("PORT", "8080")
-	srv := &http.Server{Addr: addr, Handler: routes(db), ReadHeaderTimeout: 10 * time.Second}
+func run(ctx context.Context) error {
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		return errors.New("DATABASE_URL is required")
+	}
+	host := envOr("PUBLIC_HOST", "api.bspoke.social")
+	pool, err := db.Open(ctx, dbURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	validator := &auth.ServiceAuthValidator{
+		Audience: didweb.Audience(host),
+		Dir:      serviceauth.NewDirectory(envOr("PLC_URL", identity.DefaultPLCURL), "bspoke-api/"+version),
+	}
+	srv := &http.Server{
+		Addr:              ":" + envOr("PORT", "8080"),
+		Handler:           server.New(host, version, pool, validator),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(shutdown)
 	}()
-	slog.Info("listening", "addr", addr, "version", version)
+	slog.Info("listening", "addr", srv.Addr, "did", didweb.DID(host), "version", version)
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-		slog.Error("server", "err", err)
-		os.Exit(1)
+		return err
 	}
-}
-
-type pinger interface {
-	Ping(context.Context) error
-}
-
-func routes(db pinger) http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-		defer cancel()
-		status, code := "ok", http.StatusOK
-		if err := db.Ping(ctx); err != nil {
-			status, code = "database unavailable", http.StatusServiceUnavailable
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(code)
-		_ = json.NewEncoder(w).Encode(map[string]string{"status": status, "version": version})
-	})
-	return mux
+	return nil
 }
 
 func envOr(key, fallback string) string {

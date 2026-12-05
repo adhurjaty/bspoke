@@ -1,0 +1,72 @@
+// Package serviceauth authenticates XRPC requests made with atproto
+// inter-service auth: a JWT the caller's PDS signs with the account's signing
+// key (com.atproto.server.getServiceAuth), scoped to our service DID (aud)
+// and to one XRPC method (lxm).
+package serviceauth
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"strings"
+
+	"github.com/bluesky-social/indigo/atproto/auth"
+	"github.com/bluesky-social/indigo/atproto/syntax"
+)
+
+type ctxKey struct{}
+
+// DID returns the authenticated caller, set by Middleware.
+func DID(ctx context.Context) (syntax.DID, bool) {
+	did, ok := ctx.Value(ctxKey{}).(syntax.DID)
+	return did, ok
+}
+
+// Validator checks a token for one XRPC method and returns the caller's DID.
+// *auth.ServiceAuthValidator implements it.
+type Validator interface {
+	Validate(ctx context.Context, token string, lxm *syntax.NSID) (syntax.DID, error)
+}
+
+var _ Validator = (*auth.ServiceAuthValidator)(nil)
+
+// Middleware requires a valid service-auth token on every request. Unlike
+// indigo's own middleware it fails closed: the request must be an XRPC call
+// (/xrpc/<nsid>) and the token's lxm must name that method.
+func Middleware(v Validator) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			method, ok := strings.CutPrefix(r.URL.Path, "/xrpc/")
+			nsid, err := syntax.ParseNSID(method)
+			if !ok || err != nil {
+				writeError(w, http.StatusNotFound, "MethodNotImplemented", "not an XRPC method")
+				return
+			}
+			token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+			if !ok || token == "" {
+				unauthorized(w, "service auth token required")
+				return
+			}
+			did, err := v.Validate(r.Context(), token, &nsid)
+			if err != nil {
+				slog.InfoContext(r.Context(), "service auth rejected", "method", nsid, "err", err)
+				unauthorized(w, "invalid service auth token")
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, did)))
+		})
+	}
+}
+
+func unauthorized(w http.ResponseWriter, msg string) {
+	w.Header().Set("WWW-Authenticate", "Bearer")
+	writeError(w, http.StatusUnauthorized, "AuthenticationRequired", msg)
+}
+
+// writeError writes an XRPC error body.
+func writeError(w http.ResponseWriter, code int, name, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": name, "message": msg})
+}
