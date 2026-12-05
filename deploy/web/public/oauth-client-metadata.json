@@ -1,0 +1,12 @@
+{
+  "client_id": "https://bspoke.social/oauth-client-metadata.json",
+  "client_name": "bspoke",
+  "client_uri": "https://bspoke.social",
+  "redirect_uris": ["social.bspoke:/oauth/callback"],
+  "scope": "atproto space:social.bspoke.group?authority=*&action=read&action=create rpc:social.bspoke.feed.getHome?aud=did:web:api.bspoke.social#bspoke_api",
+  "token_endpoint_auth_method": "none",
+  "response_types": ["code"],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "application_type": "native",
+  "dpop_bound_access_tokens": true
+}
