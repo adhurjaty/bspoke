@@ -1,0 +1,8 @@
+**/node_modules
+app/
+spikes/
+deploy/
+docs/
+lexicons/.lex
+lexicons/src
+.git

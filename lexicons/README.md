@@ -35,8 +35,10 @@ for read access to those collections explicitly.
 
 ## Workflow
 
+This package is an npm workspace of the repo root, so run `npm install` at
+the root; it installs `.lex/` and generates `src/`. Then, in `lexicons/`:
+
 ```sh
-npm install                  # installs .lex/ and generates src/
 # after editing schemas/ (add new NSIDs to lexicons.json "lexicons" too):
 npm run lex:install && npm run build && ./gen.sh
 npm run check && go test ./...

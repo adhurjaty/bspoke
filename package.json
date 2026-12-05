@@ -1,0 +1,11 @@
+{
+  "name": "bspoke",
+  "private": true,
+  "workspaces": [
+    "lexicons",
+    "app"
+  ],
+  "scripts": {
+    "check": "npm run -w @bspoke/lexicons check && npm run -w @bspoke/app typecheck && npm run -w @bspoke/app lint"
+  }
+}

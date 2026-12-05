@@ -1,3 +1,6 @@
 # spike binaries and local state
 spikes/s1/s1
 *.cursor.txt
+
+# node
+node_modules/

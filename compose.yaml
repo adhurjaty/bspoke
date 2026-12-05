@@ -1,0 +1,90 @@
+# Local development stack: Postgres, a local PLC directory, a PDS and the
+# backend. Everything is local: accounts created here get did:plc identities
+# in the local directory only, never on plc.directory.
+#
+#   docker compose up -d --wait
+#
+# The secrets below are dev-only placeholders, used nowhere else.
+
+name: bspoke
+
+x-dev-secrets:
+  pds-rotation-key: &pds-rotation-key 6ccf9154908ebea9c752c1dac02cc50384100b63c53841752c7da8fd2f9105c5
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: bspoke
+      POSTGRES_PASSWORD: bspoke
+      POSTGRES_DB: bspoke
+    volumes:
+      - postgres:/var/lib/postgresql
+      - ./dev/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports: ["127.0.0.1:5432:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "bspoke", "-d", "bspoke"]
+      interval: 2s
+      retries: 30
+
+  plc:
+    # The reference PLC directory server, built from a pinned commit (it
+    # publishes no image).
+    build:
+      context: https://github.com/did-method-plc/did-method-plc.git#9137bfec3c34d5003e35d26cabb7bb172610f2d8
+      dockerfile: packages/server/Dockerfile
+    environment:
+      PORT: "2582"
+      DB_CREDS_JSON: '{"username":"bspoke","password":"bspoke","host":"postgres","database":"plc"}'
+      DB_MIGRATE_CREDS_JSON: '{"username":"bspoke","password":"bspoke","host":"postgres","database":"plc"}'
+      ENABLE_MIGRATIONS: "true"
+    ports: ["127.0.0.1:2582:2582"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2582/_health"]
+      interval: 2s
+      retries: 30
+
+  pds:
+    # Same floating tag as production (deploy/pds/compose.yaml).
+    image: ghcr.io/bluesky-social/pds:0.4
+    environment:
+      PDS_HOSTNAME: localhost
+      PDS_PORT: "2583"
+      PDS_DEV_MODE: "true"
+      PDS_SERVICE_HANDLE_DOMAINS: .test
+      PDS_JWT_SECRET: dev-jwt-secret
+      PDS_ADMIN_PASSWORD: dev-admin-password
+      PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX: *pds-rotation-key
+      PDS_DATA_DIRECTORY: /pds
+      PDS_BLOBSTORE_DISK_LOCATION: /pds/blocks
+      PDS_DID_PLC_URL: http://plc:2582
+      PDS_INVITE_REQUIRED: "true"
+      PDS_CRAWLERS: ""
+      LOG_ENABLED: "true"
+    volumes:
+      - pds:/pds
+    ports: ["127.0.0.1:2583:2583"]
+    depends_on:
+      plc: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:2583/xrpc/_health || exit 1"]
+      interval: 2s
+      retries: 30
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DATABASE_URL: postgres://bspoke:bspoke@postgres:5432/bspoke?sslmode=disable
+      PDS_URL: http://pds:2583
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      pds: { condition: service_healthy }
+
+volumes:
+  postgres:
+  pds:
