@@ -65,6 +65,7 @@ export default function GroupsScreen() {
         <FlatList
           data={groups ?? []}
           keyExtractor={(g) => g.space}
+          contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={styles.list}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
           ListHeaderComponent={error ? <ThemedText type="small">{error}</ThemedText> : undefined}
