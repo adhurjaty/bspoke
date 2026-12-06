@@ -1,0 +1,39 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.auth.signInWithGoogle",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "Sign in with a Google ID token. No service auth: this is how Google users get an account. The backend verifies the token, creates the user's account on the bspoke PDS on first sign-in, and returns a session on that PDS.",
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["idToken"],
+          "properties": {
+            "idToken": {
+              "type": "string",
+              "maxLength": 8192,
+              "description": "The ID token from Google Sign-In, issued for the bspoke web client ID."
+            }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["did", "handle", "accessJwt", "refreshJwt", "created"],
+          "properties": {
+            "did": { "type": "string", "format": "did" },
+            "handle": { "type": "string", "format": "handle" },
+            "accessJwt": { "type": "string" },
+            "refreshJwt": { "type": "string" },
+            "created": { "type": "boolean", "description": "True if this sign-in created the account." }
+          }
+        }
+      },
+      "errors": [{ "name": "InvalidToken", "description": "The ID token is missing, expired, or not for bspoke." }]
+    }
+  }
+}

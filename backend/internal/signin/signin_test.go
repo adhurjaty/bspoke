@@ -1,0 +1,144 @@
+package signin
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/adhurjaty/bspoke/backend/internal/db/dbtest"
+	"github.com/adhurjaty/bspoke/backend/internal/pds"
+)
+
+type fakeVerifier map[string]*Claims // token -> claims
+
+func (f fakeVerifier) Verify(_ context.Context, raw string) (*Claims, error) {
+	if c, ok := f[raw]; ok {
+		return c, nil
+	}
+	return nil, ErrInvalidToken
+}
+
+type fakePDS struct {
+	accounts   map[string]string // handle -> password
+	reserved   map[string]bool
+	failCreate bool
+	creates    int
+}
+
+func did(handle string) string { return "did:plc:" + strings.ReplaceAll(handle, ".", "-") }
+
+func (f *fakePDS) CreateAccount(_ context.Context, handle, email, password string) (*pds.Session, error) {
+	f.creates++
+	if f.reserved[handle] {
+		return nil, &pds.Error{Name: "InvalidRequest", Message: "Reserved handle"}
+	}
+	if _, ok := f.accounts[handle]; ok {
+		return nil, &pds.Error{Name: "InvalidRequest", Message: "Handle already taken: " + handle}
+	}
+	f.accounts[handle] = password
+	if f.failCreate {
+		// The account exists, but the caller never hears back.
+		f.failCreate = false
+		return nil, errors.New("connection reset")
+	}
+	return &pds.Session{DID: did(handle), Handle: handle, AccessJwt: "a", RefreshJwt: "r"}, nil
+}
+
+func (f *fakePDS) CreateSession(_ context.Context, id, password string) (*pds.Session, error) {
+	for h, pw := range f.accounts {
+		if (h == id || did(h) == id) && pw == password {
+			return &pds.Session{DID: did(h), Handle: h, AccessJwt: "a2", RefreshJwt: "r2"}, nil
+		}
+	}
+	return nil, &pds.Error{Name: "AuthenticationRequired", Message: "Invalid identifier or password"}
+}
+
+func newService(t *testing.T, f *fakePDS) *Service {
+	return &Service{
+		DB: dbtest.Open(t), PDS: f, Secret: []byte("test-bridge-secret-test-bridge-secret"),
+		HandleDomain: "bspoke.test", EmailDomain: "users.bspoke.test",
+		Verifier: fakeVerifier{
+			"alice":  {Subject: "sub-alice", GivenName: "Alice", Email: "alice@example.com"},
+			"alice2": {Subject: "sub-alice2", GivenName: "Alice", Email: "alice.two@example.com"},
+			"emoji":  {Subject: "sub-emoji", Name: "🙂", Email: "zoë.o'brien@example.com"},
+		},
+	}
+}
+
+func TestGoogleSignIn(t *testing.T) {
+	ctx := context.Background()
+	f := &fakePDS{accounts: map[string]string{}, reserved: map[string]bool{}}
+	s := newService(t, f)
+
+	first, err := s.Google(ctx, "alice")
+	if err != nil || !first.Created || first.Session.Handle != "alice.bspoke.test" {
+		t.Fatalf("first sign-in = %+v, %v", first, err)
+	}
+	again, err := s.Google(ctx, "alice")
+	if err != nil || again.Created || again.Session.DID != first.Session.DID {
+		t.Fatalf("second sign-in = %+v, %v; want the same account", again, err)
+	}
+	// Another Alice gets a numbered handle.
+	other, err := s.Google(ctx, "alice2")
+	if err != nil || !strings.HasPrefix(other.Session.Handle, "alice-") || other.Session.DID == first.Session.DID {
+		t.Fatalf("second Alice = %+v, %v", other, err)
+	}
+	if _, err := s.Google(ctx, "forged"); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("bad token: %v", err)
+	}
+	var n int
+	_ = s.DB.QueryRow(ctx, `SELECT count(*) FROM accounts`).Scan(&n)
+	if n != 2 {
+		t.Fatalf("%d accounts recorded, want 2", n)
+	}
+}
+
+func TestGoogleSignInFallbacks(t *testing.T) {
+	ctx := context.Background()
+	f := &fakePDS{accounts: map[string]string{}, reserved: map[string]bool{"alice.bspoke.test": true}}
+	s := newService(t, f)
+	r, err := s.Google(ctx, "alice")
+	if err != nil || !strings.HasPrefix(r.Session.Handle, "alice-") {
+		t.Fatalf("reserved base: %+v, %v", r, err)
+	}
+	// No usable name: falls back to the email's letters.
+	r, err = s.Google(ctx, "emoji")
+	if err != nil || r.Session.Handle != "zoeobrien.bspoke.test" {
+		t.Fatalf("emoji name: %+v, %v", r, err)
+	}
+}
+
+// The PDS created the account but the response was lost: the retry signs in
+// to that account instead of creating a second one.
+func TestGoogleSignInRetryAfterLostResponse(t *testing.T) {
+	ctx := context.Background()
+	f := &fakePDS{accounts: map[string]string{}, reserved: map[string]bool{}, failCreate: true}
+	s := newService(t, f)
+	if _, err := s.Google(ctx, "alice"); err == nil {
+		t.Fatal("first attempt should fail")
+	}
+	r, err := s.Google(ctx, "alice")
+	if err != nil || !r.Created || r.Session.Handle != "alice.bspoke.test" {
+		t.Fatalf("retry = %+v, %v", r, err)
+	}
+	if len(f.accounts) != 1 || f.creates != 1 {
+		t.Fatalf("retry created another account: %d accounts, %d creates", len(f.accounts), f.creates)
+	}
+}
+
+func TestHandleBase(t *testing.T) {
+	for _, tc := range []struct {
+		c    Claims
+		want string
+	}{
+		{Claims{GivenName: "José"}, "jose"},
+		{Claims{GivenName: "Al", Name: "Al B", Email: "x@y.z"}, "alb"},
+		{Claims{GivenName: "Bartholomew-Alexander"}, "bartholomewal"},
+		{Claims{Email: "a@b.c"}, "user"},
+	} {
+		if got := handleBase(&tc.c); got != tc.want {
+			t.Errorf("handleBase(%+v) = %q, want %q", tc.c, got, tc.want)
+		}
+	}
+}

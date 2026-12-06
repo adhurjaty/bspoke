@@ -26,9 +26,10 @@ type Client struct {
 
 // Session is an account session on the PDS.
 type Session struct {
-	DID       string `json:"did"`
-	Handle    string `json:"handle"`
-	AccessJwt string `json:"accessJwt"`
+	DID        string `json:"did"`
+	Handle     string `json:"handle"`
+	AccessJwt  string `json:"accessJwt"`
+	RefreshJwt string `json:"refreshJwt"`
 }
 
 // Error is an XRPC error response.

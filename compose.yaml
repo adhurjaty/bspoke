@@ -89,6 +89,8 @@ services:
       GROUP_ACCOUNT_SECRET: dev-group-account-secret-not-for-production
       GROUP_HANDLE_DOMAIN: test
       GROUP_EMAIL_DOMAIN: example.test
+      BRIDGE_SECRET: dev-bridge-secret-not-for-production-padding
+      USER_HANDLE_DOMAIN: test
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
       postgres: { condition: service_healthy }

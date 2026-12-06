@@ -5,6 +5,8 @@ package main
 import "github.com/adhurjaty/bspoke/lexicons/bspoke"
 
 var types = []any{
+	bspoke.AuthSignInWithGoogle_Input{},
+	bspoke.AuthSignInWithGoogle_Output{},
 	bspoke.ChatMessage{},
 	bspoke.ChatMessage_ImageEmbed{},
 	bspoke.ChatMessage_RecordEmbed{},

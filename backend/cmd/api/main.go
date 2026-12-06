@@ -12,6 +12,11 @@
 //	                      without migrating existing group accounts)
 //	GROUP_HANDLE_DOMAIN   group accounts are g-<id>.<domain> (default bspoke.social)
 //	GROUP_EMAIL_DOMAIN    placeholder email domain for them (default users.bspoke.social)
+//	BRIDGE_SECRET         derives Google/Apple users' account passwords (required; never
+//	                      rotate without migrating existing accounts)
+//	GOOGLE_CLIENT_IDS     comma-separated client IDs accepted as the ID-token audience
+//	                      (default: the bspoke web client)
+//	USER_HANDLE_DOMAIN    Google users get <name>.<domain> (default bspoke.social)
 package main
 
 import (
@@ -21,6 +26,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -33,7 +39,12 @@ import (
 	"github.com/adhurjaty/bspoke/backend/internal/pds"
 	"github.com/adhurjaty/bspoke/backend/internal/server"
 	"github.com/adhurjaty/bspoke/backend/internal/serviceauth"
+	"github.com/adhurjaty/bspoke/backend/internal/signin"
 )
+
+// googleWebClientID is the bspoke "web application" OAuth client in Google
+// Cloud. The app requests ID tokens for it on Android and iOS.
+const googleWebClientID = "708171874870-47gghlibltrbrtgasm52cge8mgqkmv66.apps.googleusercontent.com"
 
 // version is the git commit, set at build time with -ldflags "-X main.version=...".
 var version = "dev"
@@ -59,22 +70,33 @@ func run(ctx context.Context) error {
 	}
 	defer pool.Close()
 
-	adminPassword, groupSecret := os.Getenv("PDS_ADMIN_PASSWORD"), os.Getenv("GROUP_ACCOUNT_SECRET")
-	if adminPassword == "" || len(groupSecret) < 32 {
-		return errors.New("PDS_ADMIN_PASSWORD and GROUP_ACCOUNT_SECRET (32+ characters) are required")
+	adminPassword, groupSecret, bridgeSecret := os.Getenv("PDS_ADMIN_PASSWORD"), os.Getenv("GROUP_ACCOUNT_SECRET"), os.Getenv("BRIDGE_SECRET")
+	if adminPassword == "" || len(groupSecret) < 32 || len(bridgeSecret) < 32 {
+		return errors.New("PDS_ADMIN_PASSWORD, GROUP_ACCOUNT_SECRET and BRIDGE_SECRET (32+ characters each) are required")
+	}
+	pdsClient := &pds.Client{URL: envOr("PDS_URL", "https://pds.bspoke.social"), AdminPassword: adminPassword}
+	emailDomain := envOr("GROUP_EMAIL_DOMAIN", "users.bspoke.social")
+	signinSvc := &signin.Service{
+		DB:           pool,
+		PDS:          pdsClient,
+		Verifier:     signin.NewGoogleVerifier(ctx, strings.Split(envOr("GOOGLE_CLIENT_IDS", googleWebClientID), ",")),
+		Secret:       []byte(bridgeSecret),
+		HandleDomain: envOr("USER_HANDLE_DOMAIN", "bspoke.social"),
+		EmailDomain:  emailDomain,
 	}
 	groupSvc := &groups.Service{
 		DB:           pool,
-		PDS:          &pds.Client{URL: envOr("PDS_URL", "https://pds.bspoke.social"), AdminPassword: adminPassword},
+		PDS:          pdsClient,
 		Secret:       []byte(groupSecret),
 		HandleDomain: envOr("GROUP_HANDLE_DOMAIN", "bspoke.social"),
-		EmailDomain:  envOr("GROUP_EMAIL_DOMAIN", "users.bspoke.social"),
+		EmailDomain:  emailDomain,
 	}
 
 	dir := serviceauth.NewDirectory(envOr("PLC_URL", identity.DefaultPLCURL), "bspoke-api/"+version)
 	validator := &auth.ServiceAuthValidator{Audience: didweb.Audience(host), Dir: dir}
 	api := server.New(host, version, pool, validator, serviceauth.RejectBlueskyHosted(dir))
 	groupSvc.Register(api.HandleXRPC)
+	signinSvc.Register(api.HandlePublicXRPC)
 	srv := &http.Server{
 		Addr:              ":" + envOr("PORT", "8080"),
 		Handler:           api,

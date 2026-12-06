@@ -18,6 +18,10 @@ file records it.
   group account's password: changing it locks the backend out of existing
   groups. If it's lost, set a new one and reset each group account's password
   with the PDS admin API (`com.atproto.admin.updateAccountPassword`).
+  `BRIDGE_SECRET` (copy in `~/.config/bspoke/bridge-secret`) does the same
+  for Google (and later Apple) users' accounts, with the same warning.
+  Optional: `GOOGLE_CLIENT_IDS` overrides the accepted Google client IDs
+  (default: the web client in `backend/cmd/api/main.go`).
 - **Database:** Coolify Postgres `postgres` (`gjplf0hzcuaufmnaryjqyjte`),
   `postgres:18-alpine`, user and database `bspoke`, reachable only on the
   `coolify` network. Password in `~/.config/bspoke/postgres-password` on the

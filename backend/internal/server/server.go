@@ -43,6 +43,13 @@ func (s *Server) HandleXRPC(httpMethod, nsid string, h http.Handler) {
 	s.mux.Handle(httpMethod+" /xrpc/"+nsid, s.auth(h))
 }
 
+// HandlePublicXRPC registers an XRPC method that needs no service auth (for
+// sign-in, where the caller has no account yet). Handlers must authenticate
+// the request some other way.
+func (s *Server) HandlePublicXRPC(httpMethod, nsid string, h http.Handler) {
+	s.mux.Handle(httpMethod+" /xrpc/"+nsid, h)
+}
+
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.ServeHTTP(w, r) }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
