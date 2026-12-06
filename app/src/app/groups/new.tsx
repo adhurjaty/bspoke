@@ -1,0 +1,99 @@
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput } from 'react-native';
+
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { createGroup, newClientKey } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/errors';
+import { useSession } from '@/lib/session';
+
+export default function NewGroupScreen() {
+  const { state } = useSession();
+  const theme = useTheme();
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // One key per group this screen creates: retrying after an error reuses it,
+  // so the backend finishes the same group rather than making another.
+  const [clientKey] = useState(newClientKey);
+
+  const canSubmit = !busy && name.trim().length > 0;
+
+  const submit = async () => {
+    if (!canSubmit || state.status !== 'signedIn') return;
+    setBusy(true);
+    setError(null);
+    try {
+      await createGroup(state.session, {
+        name: name.trim(),
+        description: description.trim() || undefined,
+        clientKey,
+      });
+      router.back();
+    } catch (e) {
+      setError(apiErrorMessage(e, 'create the group'));
+      setBusy(false);
+    }
+  };
+
+  const inputStyle = [styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }];
+  return (
+    <ThemedView style={styles.container}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.form}>
+        <TextInput
+          value={name}
+          onChangeText={setName}
+          placeholder="Group name"
+          placeholderTextColor={theme.textSecondary}
+          maxLength={64}
+          autoFocus
+          editable={!busy}
+          returnKeyType="next"
+          accessibilityLabel="Group name"
+          style={inputStyle}
+        />
+        <TextInput
+          value={description}
+          onChangeText={setDescription}
+          placeholder="Description (optional)"
+          placeholderTextColor={theme.textSecondary}
+          maxLength={300}
+          multiline
+          editable={!busy}
+          accessibilityLabel="Description"
+          style={[inputStyle, styles.multiline]}
+        />
+        <Pressable
+          onPress={submit}
+          disabled={!canSubmit}
+          accessibilityRole="button"
+          accessibilityLabel="Create group"
+          style={({ pressed }) => [
+            styles.button,
+            { backgroundColor: theme.text, opacity: !canSubmit ? 0.4 : pressed ? 0.7 : 1 },
+          ]}>
+          {busy ? (
+            <ActivityIndicator color={theme.background} />
+          ) : (
+            <ThemedText type="smallBold" style={{ color: theme.background }}>
+              Create group
+            </ThemedText>
+          )}
+        </Pressable>
+        {error && <ThemedText type="small">{error}</ThemedText>}
+      </KeyboardAvoidingView>
+    </ThemedView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, padding: Spacing.four },
+  form: { gap: Spacing.three },
+  input: { borderRadius: Spacing.three, padding: Spacing.three, fontSize: 16 },
+  multiline: { minHeight: 96, textAlignVertical: 'top' },
+  button: { borderRadius: Spacing.three, paddingVertical: Spacing.three, alignItems: 'center' },
+});
