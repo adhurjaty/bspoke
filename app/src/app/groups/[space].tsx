@@ -134,6 +134,18 @@ export default function GroupScreen() {
         {error && <ThemedText type="small">{error}</ThemedText>}
         {group?.description ? <ThemedText themeColor="textSecondary">{group.description}</ThemedText> : null}
 
+        {/* Until the channel list (M3 T5, T9): one way into the default topic. */}
+        {group && (
+          <Pressable
+            onPress={() => router.push({ pathname: '/groups/chat', params: { space, name: group.name } })}
+            accessibilityRole="button"
+            style={[styles.button, styles.chat, { backgroundColor: theme.text }]}>
+            <ThemedText type="smallBold" style={{ color: theme.background }}>
+              Open chat (#general)
+            </ThemedText>
+          </Pressable>
+        )}
+
         {isOwner && (
           <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
             <ThemedText type="smallBold">Invite link</ThemedText>
@@ -214,6 +226,7 @@ const styles = StyleSheet.create({
   button: { flex: 1, borderRadius: Spacing.three, paddingVertical: Spacing.three, alignItems: 'center' },
   secondary: { borderWidth: 1 },
   leave: { flex: 0, marginTop: Spacing.three },
+  chat: { flex: 0 },
   member: { borderRadius: Spacing.three, padding: Spacing.three, flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   memberText: { flex: 1, gap: Spacing.half },
 });

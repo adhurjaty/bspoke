@@ -6,6 +6,7 @@ export default function GroupsLayout() {
       <Stack.Screen name="index" options={{ title: 'Groups' }} />
       <Stack.Screen name="new" options={{ title: 'New group', presentation: 'modal' }} />
       <Stack.Screen name="[space]" options={{ title: '' }} />
+      <Stack.Screen name="chat" options={{ title: '' }} />
     </Stack>
   );
 }

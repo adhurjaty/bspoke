@@ -11,6 +11,7 @@ const API_AUD = `did:web:${encodeURIComponent(new URL(API_URL).host)}#bspoke_api
 export type Group = social.bspoke.group.defs.GroupView;
 export type Member = social.bspoke.group.defs.MemberView;
 export type InviteLink = social.bspoke.group.defs.InviteLink;
+export type MessageView = social.bspoke.chat.defs.MessageView;
 
 /** An XRPC error from the backend or the PDS. */
 export class ApiError extends Error {
@@ -70,6 +71,18 @@ export function leaveGroup(session: AppSession, space: string): Promise<void> {
 
 export function removeMember(session: AppSession, space: string, member: string): Promise<void> {
   return call(session, 'POST', 'social.bspoke.group.removeMember', { space, member });
+}
+
+/** A page of a group's messages, newest first; pass the returned cursor for older ones. */
+export function getMessages(
+  session: AppSession,
+  params: { space: string; topic?: string; cursor?: string; limit?: number },
+): Promise<{ messages: MessageView[]; cursor?: string }> {
+  const q = new URLSearchParams({ space: params.space });
+  if (params.topic) q.set('topic', params.topic);
+  if (params.cursor) q.set('cursor', params.cursor);
+  if (params.limit) q.set('limit', String(params.limit));
+  return call(session, 'GET', `social.bspoke.chat.getMessages?${q}`);
 }
 
 /**
