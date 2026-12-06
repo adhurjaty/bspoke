@@ -22,7 +22,7 @@ export class SignInCancelled extends Error {
  * Runs Google's sign-in, then exchanges the ID token with the backend for a
  * session on our PDS (creating the account on first sign-in).
  */
-export async function signInWithGoogle(): Promise<SessionData> {
+export async function signInWithGoogle(): Promise<SessionData & { created: boolean }> {
   let idToken: string | null;
   try {
     await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
@@ -42,7 +42,7 @@ export async function signInWithGoogle(): Promise<SessionData> {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.message ?? `sign-in failed (${res.status})`);
-  return data as SessionData;
+  return data as SessionData & { created: boolean };
 }
 
 /** Forgets the Google account choice, so the next sign-in shows the picker. */

@@ -4,6 +4,7 @@ import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import AppTabs from '@/components/app-tabs';
+import { ChooseHandle } from '@/components/choose-handle';
 import { SignIn } from '@/components/sign-in';
 import { SessionProvider, useSession } from '@/lib/session';
 
@@ -24,5 +25,6 @@ export default function TabLayout() {
 function Root() {
   const { state } = useSession();
   if (state.status === 'restoring') return null;
-  return state.status === 'signedIn' ? <AppTabs /> : <SignIn />;
+  if (state.status !== 'signedIn') return <SignIn />;
+  return state.handle === 'ok' ? <AppTabs /> : <ChooseHandle />;
 }

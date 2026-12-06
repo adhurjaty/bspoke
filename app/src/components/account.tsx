@@ -1,16 +1,18 @@
-import type { AppSession } from '@/lib/app-session';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { HintRow } from '@/components/hint-row';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
+import type { AppSession } from '@/lib/app-session';
+import { getHandle } from '@/lib/handle';
 import { useSession } from '@/lib/session';
 
-/** The signed-in account, read from the user's PDS with the OAuth session. */
+/** The signed-in account, read from the user's PDS. */
 export function Account({ session }: { session: AppSession }) {
-  const { signOut } = useSession();
+  const { state, signOut, editHandle } = useSession();
   const [handle, setHandle] = useState<string | null>(null);
+  const canEditHandle = state.status === 'signedIn' && state.canEditHandle;
 
   useEffect(() => {
     let live = true;
@@ -27,20 +29,21 @@ export function Account({ session }: { session: AppSession }) {
     <>
       <HintRow title="Signed in as" hint={<ThemedText type="code">{handle ?? '…'}</ThemedText>} />
       <HintRow title="DID" hint={<ThemedText type="code">{session.did}</ThemedText>} />
-      <Pressable onPress={signOut} accessibilityRole="button" style={styles.signOut}>
-        <ThemedText type="linkPrimary">Sign out</ThemedText>
-      </Pressable>
+      <View style={styles.actions}>
+        {canEditHandle ? (
+          <Pressable onPress={editHandle} accessibilityRole="button" style={styles.action}>
+            <ThemedText type="linkPrimary">Change handle</ThemedText>
+          </Pressable>
+        ) : null}
+        <Pressable onPress={signOut} accessibilityRole="button" style={styles.action}>
+          <ThemedText type="linkPrimary">Sign out</ThemedText>
+        </Pressable>
+      </View>
     </>
   );
 }
 
-async function getHandle(session: AppSession): Promise<string> {
-  const res = await session.fetchHandler('/xrpc/com.atproto.server.getSession');
-  if (!res.ok) throw new Error(`getSession: ${res.status}`);
-  const body: { handle: string } = await res.json();
-  return body.handle;
-}
-
 const styles = StyleSheet.create({
-  signOut: { alignSelf: 'flex-start', paddingVertical: Spacing.one },
+  actions: { flexDirection: 'row', gap: Spacing.four },
+  action: { paddingVertical: Spacing.one },
 });

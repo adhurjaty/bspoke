@@ -12,6 +12,9 @@ import { onPasswordSessionDeleted, PasswordSession } from '@/lib/password-sessio
 const store = createMMKV({ id: 'bspoke.session' });
 const CURRENT_DID = 'currentDid';
 const CURRENT_KIND = 'currentKind'; // 'oauth' (default) or 'google'
+// Set when a Google sign-in creates the account, until the user confirms a
+// handle, so the handle screen comes back if the app closes first.
+const HANDLE_PENDING = 'handlePending';
 
 async function restoreSession(did: string): Promise<AppSession> {
   if (store.getString(CURRENT_KIND) === 'google') {
@@ -25,14 +28,35 @@ async function restoreSession(did: string): Promise<AppSession> {
 type State =
   | { status: 'restoring' }
   | { status: 'signedOut' }
-  | { status: 'signedIn'; session: AppSession };
+  | {
+      status: 'signedIn';
+      session: AppSession;
+      /** Google accounts manage their handle in the app; OAuth accounts do it on their own PDS. */
+      canEditHandle: boolean;
+      /** ok: show the app; choose: first-time handle screen; edit: "Change handle". */
+      handle: 'ok' | 'choose' | 'edit';
+    };
 
 type SessionContext = {
   state: State;
   signIn: (handle: string) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
+  /** Opens the handle screen ("Change handle"). */
+  editHandle: () => void;
+  /** Closes the handle screen (saved, kept, or cancelled). */
+  finishHandle: () => void;
 };
+
+function signedIn(session: AppSession): State {
+  const google = store.getString(CURRENT_KIND) === 'google';
+  return {
+    status: 'signedIn',
+    session,
+    canEditHandle: google,
+    handle: google && store.getString(HANDLE_PENDING) === session.did ? 'choose' : 'ok',
+  };
+}
 
 const Context = createContext<SessionContext | null>(null);
 
@@ -45,7 +69,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const did = store.getString(CURRENT_DID);
     if (!did) return;
     restoreSession(did).then(
-      (session) => setState({ status: 'signedIn', session }),
+      (session) => setState(signedIn(session)),
       () => {
         store.remove(CURRENT_DID);
         setState({ status: 'signedOut' });
@@ -77,14 +101,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     store.set(CURRENT_DID, session.did);
     store.set(CURRENT_KIND, 'oauth');
-    setState({ status: 'signedIn', session });
+    setState(signedIn(session));
   }, []);
 
   const signInGoogle = useCallback(async () => {
-    const session = await PasswordSession.create(await signInWithGoogle());
+    const { created, ...data } = await signInWithGoogle();
+    const session = await PasswordSession.create(data);
     store.set(CURRENT_DID, session.did);
     store.set(CURRENT_KIND, 'google');
-    setState({ status: 'signedIn', session });
+    if (created) store.set(HANDLE_PENDING, session.did);
+    setState(signedIn(session));
   }, []);
 
   const signOut = useCallback(async () => {
@@ -95,13 +121,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } finally {
       store.remove(CURRENT_DID);
       store.remove(CURRENT_KIND);
+      store.remove(HANDLE_PENDING);
       setState({ status: 'signedOut' });
     }
   }, [state]);
 
+  const editHandle = useCallback(() => {
+    setState((s) => (s.status === 'signedIn' && s.canEditHandle ? { ...s, handle: 'edit' } : s));
+  }, []);
+
+  const finishHandle = useCallback(() => {
+    store.remove(HANDLE_PENDING);
+    setState((s) => (s.status === 'signedIn' ? { ...s, handle: 'ok' } : s));
+  }, []);
+
   const value = useMemo(
-    () => ({ state, signIn, signInWithGoogle: signInGoogle, signOut }),
-    [state, signIn, signInGoogle, signOut],
+    () => ({ state, signIn, signInWithGoogle: signInGoogle, signOut, editHandle, finishHandle }),
+    [state, signIn, signInGoogle, signOut, editHandle, finishHandle],
   );
   return <Context value={value}>{children}</Context>;
 }
