@@ -1,109 +1,125 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
+import { Account } from '@/components/account';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { Account } from '@/components/account';
-import { newMessage } from '@/lib/chat';
+import { useTheme } from '@/hooks/use-theme';
+import type { FeedItem } from '@/lib/api';
 import { useSession } from '@/lib/session';
+import { useHome } from '@/lib/use-home';
 
-// Placeholder until the real screens land: proves the app builds against the
-// generated lexicon types and runs their validators on device.
-function lexiconCheck() {
-  try {
-    const m = newMessage('hello');
-    return `${m.$type} ok`;
-  } catch (e) {
-    return `failed: ${String(e)}`;
-  }
-}
-
-function getDevMenuHint() {
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
-
+/**
+ * Home: every message from your groups and subgroups, newest first. Tap one
+ * to open its chat. The account panel (handle, sign out) folds out of the header.
+ */
 export default function HomeScreen() {
   const { state } = useSession();
+  const session = state.status === 'signedIn' ? state.session : null;
+  const theme = useTheme();
+  const home = useHome(session);
+  const [showAccount, setShowAccount] = useState(false);
+
+  const open = (it: FeedItem) =>
+    router.push({
+      pathname: '/groups/chat',
+      params: { space: it.group.space, topic: it.message.topic, name: it.group.name },
+    });
+
+  const renderItem = ({ item }: { item: FeedItem }) => {
+    const m = item.message;
+    const mine = m.author.did === session?.did;
+    const who = mine ? 'You' : m.author.handle ? `@${m.author.handle}` : m.author.did;
+    const where = item.group.parent ? `${item.group.parent.name} › ${item.group.name}` : item.group.name;
+    return (
+      <Pressable
+        onPress={() => open(item)}
+        accessibilityRole="button"
+        accessibilityLabel={`${who} in ${where}, #${m.topic}: ${m.text}`}
+        style={[styles.item, { backgroundColor: theme.backgroundElement }]}>
+        <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+          {where} · #{m.topic}
+        </ThemedText>
+        <ThemedText type="smallBold" numberOfLines={1}>
+          {who}
+          <ThemedText type="small" themeColor="textSecondary">
+            {' '}· {time(m.sentAt)}
+            {m.editedAt ? ' · edited' : ''}
+          </ThemedText>
+        </ThemedText>
+        <ThemedText numberOfLines={4}>{m.text}</ThemedText>
+      </Pressable>
+    );
+  };
+
   return (
     <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            bspoke
+      <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+        <View style={styles.header}>
+          <ThemedText type="subtitle">Home</ThemedText>
+          <Pressable onPress={() => setShowAccount((v) => !v)} accessibilityRole="button" hitSlop={Spacing.two}>
+            <ThemedText type="small" themeColor="textSecondary">
+              {showAccount ? 'Done' : 'Account'}
+            </ThemedText>
+          </Pressable>
+        </View>
+        {showAccount && session && (
+          <ThemedView type="backgroundElement" style={styles.account}>
+            <Account session={session} />
+          </ThemedView>
+        )}
+        {home.error && (
+          <ThemedText type="small" style={styles.pad}>
+            {home.error}
           </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
+        )}
+        {home.items === null && !home.error ? (
+          <ActivityIndicator style={styles.container} />
+        ) : (
+          <FlatList
+            data={home.items ?? []}
+            keyExtractor={(it) => it.message.uri}
+            renderItem={renderItem}
+            contentContainerStyle={styles.list}
+            onEndReached={home.loadOlder}
+            onEndReachedThreshold={0.5}
+            refreshControl={<RefreshControl refreshing={home.refreshing} onRefresh={home.refresh} />}
+            ListEmptyComponent={
+              <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
+                Messages from all your groups show up here. Open Groups to start a group or join one with an invite link.
+              </ThemedText>
+            }
           />
-          {state.status === 'signedIn' && <Account session={state.session} />}
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Lexicons"
-            hint={<ThemedText type="code">{lexiconCheck()}</ThemedText>}
-          />
-        </ThemedView>
-
+        )}
       </SafeAreaView>
     </ThemedView>
   );
 }
 
+function time(iso: string): string {
+  const d = new Date(iso);
+  const sameDay = d.toDateString() === new Date().toDateString();
+  return sameDay
+    ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
+  container: { flex: 1, flexDirection: 'row', justifyContent: 'center' },
+  safeArea: { flex: 1, maxWidth: MaxContentWidth },
+  header: {
     flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
+    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
     paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+    paddingVertical: Spacing.two,
   },
+  account: { marginHorizontal: Spacing.three, borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.two },
+  pad: { paddingHorizontal: Spacing.three },
+  list: { padding: Spacing.three, gap: Spacing.two, paddingBottom: BottomTabInset + Spacing.three },
+  item: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.half },
+  empty: { textAlign: 'center', padding: Spacing.four },
 });

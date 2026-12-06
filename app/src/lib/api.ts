@@ -13,6 +13,7 @@ export type Member = social.bspoke.group.defs.MemberView;
 export type InviteLink = social.bspoke.group.defs.InviteLink;
 export type MessageView = social.bspoke.chat.defs.MessageView;
 export type Topic = social.bspoke.group.defs.TopicView;
+export type FeedItem = social.bspoke.feed.defs.FeedItem;
 
 /** An XRPC error from the backend or the PDS. */
 export class ApiError extends Error {
@@ -99,6 +100,14 @@ export function removeMember(session: AppSession, space: string, member: string)
 /** Pins a topic channel (any member); returns it, or the existing one with the same slug. */
 export function createTopic(session: AppSession, space: string, name: string): Promise<Topic> {
   return call(session, 'POST', 'social.bspoke.group.createTopic', { space, name });
+}
+
+/** A page of the home feed: messages from all your groups and subgroups, newest first. */
+export function getHome(session: AppSession, params: { cursor?: string; limit?: number } = {}): Promise<{ feed: FeedItem[]; cursor?: string }> {
+  const q = new URLSearchParams();
+  if (params.cursor) q.set('cursor', params.cursor);
+  if (params.limit) q.set('limit', String(params.limit));
+  return call(session, 'GET', `social.bspoke.feed.getHome${q.size ? `?${q}` : ''}`);
 }
 
 /** A page of a group's messages, newest first; pass the returned cursor for older ones. */

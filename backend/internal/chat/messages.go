@@ -138,24 +138,34 @@ func scanViews(rows pgx.Rows) ([]*bspoke.ChatDefs_MessageView, []time.Time, erro
 	out := []*bspoke.ChatDefs_MessageView{}
 	var sents []time.Time // exact, for cursors (sentAt is rounded to ms)
 	for rows.Next() {
-		var v bspoke.ChatDefs_MessageView
-		var author bspoke.ChatDefs_AuthorView
-		var cid *string
-		var created, sent time.Time
-		var edited *time.Time
-		if err := rows.Scan(&v.Uri, &cid, &author.Did, &v.Text, &v.Topic, &created, &sent, &edited, &author.IsMember); err != nil {
+		v, sent, err := scanMessage(rows)
+		if err != nil {
 			return nil, nil, err
 		}
-		v.Cid, v.Author = cid, &author
-		v.CreatedAt, v.SentAt = created.UTC().Format(datetimeLayout), sent.UTC().Format(datetimeLayout)
-		if edited != nil {
-			e := edited.UTC().Format(datetimeLayout)
-			v.EditedAt = &e
-		}
-		out = append(out, &v)
+		out = append(out, v)
 		sents = append(sents, sent)
 	}
 	return out, sents, rows.Err()
+}
+
+// scanMessage reads one row of messageColumns, then any extra columns.
+func scanMessage(rows pgx.Rows, extra ...any) (*bspoke.ChatDefs_MessageView, time.Time, error) {
+	var v bspoke.ChatDefs_MessageView
+	var author bspoke.ChatDefs_AuthorView
+	var cid *string
+	var created, sent time.Time
+	var edited *time.Time
+	dest := append([]any{&v.Uri, &cid, &author.Did, &v.Text, &v.Topic, &created, &sent, &edited, &author.IsMember}, extra...)
+	if err := rows.Scan(dest...); err != nil {
+		return nil, sent, err
+	}
+	v.Cid, v.Author = cid, &author
+	v.CreatedAt, v.SentAt = created.UTC().Format(datetimeLayout), sent.UTC().Format(datetimeLayout)
+	if edited != nil {
+		e := edited.UTC().Format(datetimeLayout)
+		v.EditedAt = &e
+	}
+	return &v, sent, nil
 }
 
 func (s *Service) addHandles(ctx context.Context, msgs []*bspoke.ChatDefs_MessageView) {
@@ -200,6 +210,7 @@ func decodeCursor(c string) (time.Time, string, error) {
 // Register adds the chat XRPC methods (all need service auth).
 func (s *Service) Register(handle func(httpMethod, nsid string, h http.Handler)) {
 	handle(http.MethodGet, "social.bspoke.chat.getMessages", http.HandlerFunc(s.getMessages))
+	handle(http.MethodGet, "social.bspoke.feed.getHome", http.HandlerFunc(s.getHome))
 }
 
 func (s *Service) getMessages(w http.ResponseWriter, r *http.Request) {

@@ -34,6 +34,8 @@ Backend API (XRPC on `did:web:api.bspoke.social#bspoke_api`, service auth):
 | `social.bspoke.group.defs` | shared `groupView` (with `topics`, `subgroups`), `topicView`, `inviteLink`, `memberView` |
 | `social.bspoke.chat.getMessages` | query; members only; newest first, by topic or all, cursor paging |
 | `social.bspoke.chat.defs` | shared `messageView`, `authorView` |
+| `social.bspoke.feed.getHome` | query; your groups' and subgroups' messages, newest first, cursor paging (skeleton + hydration, like an atproto feed) |
+| `social.bspoke.feed.defs` | shared `feedItem`, `groupRef`, `parentRef`, `skeletonMessage` |
 
 The space type's `collections` (what a bare `space:social.bspoke.group` OAuth
 grant expands to) lists only the member collections. `group.*` records are

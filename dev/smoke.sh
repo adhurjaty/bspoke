@@ -75,6 +75,9 @@ q=$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1], s
 msgs=$(curl -sS --fail-with-body -H "authorization: Bearer $(sa social.bspoke.chat.getMessages)" \
   "$API/xrpc/social.bspoke.chat.getMessages?space=$q&topic=general" | j "['messages'].__len__()")
 [ "$msgs" = 0 ] || { echo "messages: $msgs (want 0)"; exit 1; }
+feed=$(curl -sS --fail-with-body -H "authorization: Bearer $(sa social.bspoke.feed.getHome)" \
+  "$API/xrpc/social.bspoke.feed.getHome?limit=10" | j "['feed'].__len__()")
+[ "$feed" = 0 ] || { echo "home feed: $feed (want 0)"; exit 1; }
 # The second account makes a subgroup with the first: a second space under
 # the same group account, listed (not secret) and nested in getGroups.
 sub=$(curl -sS --fail-with-body -H "authorization: Bearer $(sa social.bspoke.group.createSubgroup)" -H 'content-type: application/json' \

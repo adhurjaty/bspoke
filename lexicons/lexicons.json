@@ -15,6 +15,8 @@
     "social.bspoke.chat.getMessages",
     "social.bspoke.chat.message",
     "social.bspoke.chat.reaction",
+    "social.bspoke.feed.defs",
+    "social.bspoke.feed.getHome",
     "social.bspoke.group",
     "social.bspoke.group.appInstall",
     "social.bspoke.group.createGroup",
@@ -63,6 +65,14 @@
     "social.bspoke.chat.reaction": {
       "uri": "file://./schemas/social/bspoke/chat/reaction.json",
       "cid": "bafyreibmidlnow7uv5iy4pdjqhu67xnlqgavnhdb7ekctu2xzyqewj64t4"
+    },
+    "social.bspoke.feed.defs": {
+      "uri": "file://./schemas/social/bspoke/feed/defs.json",
+      "cid": "bafyreia7ml5cc4ahq7kiizm2qhdyjner5jl3n6cfptu5f5hyaan4oiecti"
+    },
+    "social.bspoke.feed.getHome": {
+      "uri": "file://./schemas/social/bspoke/feed/getHome.json",
+      "cid": "bafyreiar2xwre5pobbkb6aanq3jq4gax274ox6fhgkbbtl66cia7utqwcy"
     },
     "social.bspoke.group": {
       "uri": "file://./schemas/social/bspoke/group.json",
