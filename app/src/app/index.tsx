@@ -26,7 +26,7 @@ export default function HomeScreen() {
   const open = (it: FeedItem) =>
     router.push({
       pathname: '/groups/chat',
-      params: { space: it.group.space, topic: it.message.topic, name: it.group.name },
+      params: { space: it.group.space, topic: it.message.topic, name: it.group.name, from: 'home' },
     });
 
   const renderItem = ({ item }: { item: FeedItem }) => {
@@ -89,7 +89,7 @@ export default function HomeScreen() {
             refreshControl={<RefreshControl refreshing={home.refreshing} onRefresh={home.refresh} />}
             ListEmptyComponent={
               <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
-                Messages from all your groups show up here. Open Groups to start a group or join one with an invite link.
+                Messages from all your groups and subgroups show up here, newest first. New here? Start a group in Groups, or open an invite link.
               </ThemedText>
             }
           />

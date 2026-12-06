@@ -1,5 +1,5 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -17,7 +17,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import type { MessageView } from '@/lib/api';
+import { findGroup, getGroups, type MessageView } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useChat, type Outgoing } from '@/lib/use-chat';
 
@@ -36,15 +36,31 @@ const STATUS: Record<Outgoing['state'], string> = {
 
 /** A topic's messages and the composer. */
 export default function ChatScreen() {
-  const { space, topic = 'general', topicName, name } = useLocalSearchParams<{
+  const params = useLocalSearchParams<{
     space: string;
     topic?: string;
     topicName?: string;
     name?: string;
+    from?: string; // 'home': opened from the feed, so offer the group screen
   }>();
-  const label = topicName ?? topic;
+  const { space, topic = 'general', from } = params;
   const { state } = useSession();
   const session = state.status === 'signedIn' ? state.session : null;
+  // Opened from Home, the topic's display name and the group's name aren't
+  // known yet; look them up.
+  const [names, setNames] = useState({ topic: params.topicName, group: params.name });
+  useEffect(() => {
+    if (!session || (params.topicName && params.name)) return;
+    getGroups(session)
+      .then(({ groups }) => {
+        const g = findGroup(groups, space);
+        const t = g?.topics?.find((x) => x.slug === topic);
+        setNames((n) => ({ topic: n.topic ?? t?.name, group: n.group ?? g?.name }));
+      })
+      .catch(() => {}); // the slug and no group name will do
+  }, [session, space, topic, params.topicName, params.name]);
+  const label = names.topic ?? topic;
+  const name = names.group;
   const theme = useTheme();
   const chat = useChat(session, space, topic);
   const [draft, setDraft] = useState('');
@@ -147,7 +163,24 @@ export default function ChatScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <Stack.Screen options={{ title: name ? `${name} · #${label}` : `#${label}` }} />
+      <Stack.Screen
+        options={{
+          title: name ? `${name} · #${label}` : `#${label}`,
+          headerRight:
+            from === 'home'
+              ? () => (
+                  <Pressable
+                    onPress={() => router.push({ pathname: '/groups/[space]', params: { space } })}
+                    accessibilityRole="button"
+                    hitSlop={Spacing.two}>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      Group
+                    </ThemedText>
+                  </Pressable>
+                )
+              : undefined,
+        }}
+      />
       <KeyboardAvoidingView
         style={styles.container}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
