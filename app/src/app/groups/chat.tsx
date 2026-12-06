@@ -2,6 +2,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -48,6 +49,9 @@ export default function ChatScreen() {
   const chat = useChat(session, space, topic);
   const [draft, setDraft] = useState('');
   const [composeError, setComposeError] = useState<string | null>(null);
+  // The message being edited: the composer saves into it instead of sending.
+  const [editing, setEditing] = useState<MessageView | null>(null);
+  const [saving, setSaving] = useState(false);
 
   // Inverted list: index 0 is at the bottom, so newest first, ours last sent at the very bottom.
   const rows: Row[] = [
@@ -55,11 +59,56 @@ export default function ChatScreen() {
     ...(chat.messages ?? []).map((m): Row => ({ kind: 'message', m })),
   ];
 
-  const submit = () => {
+  const submit = async () => {
+    if (editing) {
+      setSaving(true);
+      const err = await chat.edit(editing, draft);
+      setSaving(false);
+      setComposeError(err);
+      if (!err) stopEditing();
+      return;
+    }
     const err = chat.send(draft);
     setComposeError(err);
     if (!err) setDraft('');
   };
+
+  const stopEditing = () => {
+    setEditing(null);
+    setDraft('');
+    setComposeError(null);
+  };
+
+  // The message actions sheet, for your own messages.
+  const actions = (m: MessageView) =>
+    Alert.alert('Your message', undefined, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () =>
+          Alert.alert('Delete this message?', 'It’s removed for everyone in the group.', [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Delete',
+              style: 'destructive',
+              onPress: async () => {
+                if (editing?.uri === m.uri) stopEditing();
+                const err = await chat.remove(m);
+                if (err) Alert.alert('Couldn’t delete it', err);
+              },
+            },
+          ]),
+      },
+      {
+        text: 'Edit',
+        onPress: () => {
+          setEditing(m);
+          setDraft(m.text);
+          setComposeError(null);
+        },
+      },
+    ]);
 
   const renderRow = ({ item }: { item: Row }) => {
     if (item.kind === 'message') {
@@ -67,14 +116,17 @@ export default function ChatScreen() {
       const mine = m.author.did === session?.did;
       const who = mine ? 'You' : m.author.handle ? `@${m.author.handle}` : m.author.did;
       return (
-        <View style={[styles.bubble, mine && styles.mine, { backgroundColor: mine ? theme.backgroundSelected : theme.backgroundElement }]}>
+        <Pressable
+          onLongPress={mine ? () => actions(m) : undefined}
+          accessibilityHint={mine ? 'Long-press to edit or delete' : undefined}
+          style={[styles.bubble, mine && styles.mine, { backgroundColor: mine ? theme.backgroundSelected : theme.backgroundElement }]}>
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
             {who}
             {m.author.isMember ? '' : ' (removed)'} · {time(m.sentAt)}
             {m.editedAt ? ' · edited' : ''}
           </ThemedText>
-          <ThemedText selectable>{m.text}</ThemedText>
-        </View>
+          <ThemedText>{m.text}</ThemedText>
+        </Pressable>
       );
     }
     const { o } = item;
@@ -126,11 +178,21 @@ export default function ChatScreen() {
             {composeError ?? chat.error}
           </ThemedText>
         )}
+        {editing && (
+          <View style={[styles.editing, { borderTopColor: theme.backgroundSelected }]}>
+            <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={styles.container}>
+              Editing your message
+            </ThemedText>
+            <Pressable onPress={stopEditing} accessibilityRole="button" hitSlop={Spacing.two}>
+              <ThemedText type="smallBold">Cancel</ThemedText>
+            </Pressable>
+          </View>
+        )}
         <View style={[styles.composer, { borderTopColor: theme.backgroundSelected }]}>
           <TextInput
             value={draft}
             onChangeText={setDraft}
-            placeholder={`Message #${label}`}
+            placeholder={editing ? 'Edit message' : `Message #${label}`}
             placeholderTextColor={theme.textSecondary}
             multiline
             style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
@@ -138,12 +200,12 @@ export default function ChatScreen() {
           />
           <Pressable
             onPress={submit}
-            disabled={!draft.trim() || !session}
+            disabled={!draft.trim() || !session || saving}
             accessibilityRole="button"
-            accessibilityLabel="Send"
-            style={[styles.send, { backgroundColor: theme.text, opacity: draft.trim() ? 1 : 0.4 }]}>
+            accessibilityLabel={editing ? 'Save' : 'Send'}
+            style={[styles.send, { backgroundColor: theme.text, opacity: draft.trim() && !saving ? 1 : 0.4 }]}>
             <ThemedText type="smallBold" style={{ color: theme.background }}>
-              Send
+              {editing ? 'Save' : 'Send'}
             </ThemedText>
           </Pressable>
         </View>
@@ -167,6 +229,7 @@ const styles = StyleSheet.create({
   mine: { alignSelf: 'flex-end' },
   empty: { textAlign: 'center', padding: Spacing.four },
   error: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.one },
+  editing: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingTop: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth },
   composer: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two, padding: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth },
   input: { flex: 1, borderRadius: Spacing.three, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, maxHeight: 140, fontSize: 16 },
   send: { borderRadius: Spacing.three, paddingVertical: Spacing.two + 2, paddingHorizontal: Spacing.three },
