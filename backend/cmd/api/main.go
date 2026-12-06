@@ -6,6 +6,12 @@
 //	PUBLIC_HOST   host of our did:web and service endpoint (default api.bspoke.social)
 //	PLC_URL       PLC directory for resolving callers' DIDs (default https://plc.directory)
 //	PORT          listen port (default 8080)
+//	PDS_URL               our PDS, where group accounts live (default https://pds.bspoke.social)
+//	PDS_ADMIN_PASSWORD    the PDS admin password (required; creates group accounts)
+//	GROUP_ACCOUNT_SECRET  derives group account passwords (required; never rotate
+//	                      without migrating existing group accounts)
+//	GROUP_HANDLE_DOMAIN   group accounts are g-<id>.<domain> (default bspoke.social)
+//	GROUP_EMAIL_DOMAIN    placeholder email domain for them (default users.bspoke.social)
 package main
 
 import (
@@ -23,6 +29,8 @@ import (
 
 	"github.com/adhurjaty/bspoke/backend/internal/db"
 	"github.com/adhurjaty/bspoke/backend/internal/didweb"
+	"github.com/adhurjaty/bspoke/backend/internal/groups"
+	"github.com/adhurjaty/bspoke/backend/internal/pds"
 	"github.com/adhurjaty/bspoke/backend/internal/server"
 	"github.com/adhurjaty/bspoke/backend/internal/serviceauth"
 )
@@ -51,11 +59,25 @@ func run(ctx context.Context) error {
 	}
 	defer pool.Close()
 
+	adminPassword, groupSecret := os.Getenv("PDS_ADMIN_PASSWORD"), os.Getenv("GROUP_ACCOUNT_SECRET")
+	if adminPassword == "" || len(groupSecret) < 32 {
+		return errors.New("PDS_ADMIN_PASSWORD and GROUP_ACCOUNT_SECRET (32+ characters) are required")
+	}
+	groupSvc := &groups.Service{
+		DB:           pool,
+		PDS:          &pds.Client{URL: envOr("PDS_URL", "https://pds.bspoke.social"), AdminPassword: adminPassword},
+		Secret:       []byte(groupSecret),
+		HandleDomain: envOr("GROUP_HANDLE_DOMAIN", "bspoke.social"),
+		EmailDomain:  envOr("GROUP_EMAIL_DOMAIN", "users.bspoke.social"),
+	}
+
 	dir := serviceauth.NewDirectory(envOr("PLC_URL", identity.DefaultPLCURL), "bspoke-api/"+version)
 	validator := &auth.ServiceAuthValidator{Audience: didweb.Audience(host), Dir: dir}
+	api := server.New(host, version, pool, validator, serviceauth.RejectBlueskyHosted(dir))
+	groupSvc.Register(api.HandleXRPC)
 	srv := &http.Server{
 		Addr:              ":" + envOr("PORT", "8080"),
-		Handler:           server.New(host, version, pool, validator, serviceauth.RejectBlueskyHosted(dir)),
+		Handler:           api,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {

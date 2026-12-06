@@ -14,6 +14,9 @@
     "social.bspoke.chat.reaction",
     "social.bspoke.group",
     "social.bspoke.group.appInstall",
+    "social.bspoke.group.createGroup",
+    "social.bspoke.group.defs",
+    "social.bspoke.group.getGroups",
     "social.bspoke.group.member",
     "social.bspoke.group.profile",
     "social.bspoke.group.role",
@@ -44,6 +47,18 @@
     "social.bspoke.group.appInstall": {
       "uri": "file://./schemas/social/bspoke/group/appInstall.json",
       "cid": "bafyreidr5ipmyp4f26bvdzbdqpsbpwngwpou3tcfhujdrrt75gawt5kkuq"
+    },
+    "social.bspoke.group.createGroup": {
+      "uri": "file://./schemas/social/bspoke/group/createGroup.json",
+      "cid": "bafyreicxrkw3jmkmv2zysjdef7sd5pvq2oblvw3wj7iwbjabtjsvmtg2jy"
+    },
+    "social.bspoke.group.defs": {
+      "uri": "file://./schemas/social/bspoke/group/defs.json",
+      "cid": "bafyreib5nves5lotekvp7nlklzyhll3eg2cyembephrhtlmn3lxu4ka3xi"
+    },
+    "social.bspoke.group.getGroups": {
+      "uri": "file://./schemas/social/bspoke/group/getGroups.json",
+      "cid": "bafyreihruwjvhkpcuz5k6mmubbtrztkcusc7jt3f6dwqwgtsiuqot42gre"
     },
     "social.bspoke.group.member": {
       "uri": "file://./schemas/social/bspoke/group/member.json",

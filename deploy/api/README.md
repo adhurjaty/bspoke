@@ -12,7 +12,12 @@ file records it.
 - **Commit in `/health`:** "Include source commit in build" is on, so Coolify
   passes `SOURCE_COMMIT`, which the Dockerfile links into `main.version`.
 - **Env (runtime only):** `DATABASE_URL` (the `postgres` database below),
-  `PUBLIC_HOST=api.bspoke.social`.
+  `PUBLIC_HOST=api.bspoke.social`, `PDS_ADMIN_PASSWORD` (same value as the
+  PDS service's), `GROUP_ACCOUNT_SECRET` (copy in
+  `~/.config/bspoke/group-account-secret`). The group secret derives every
+  group account's password: changing it locks the backend out of existing
+  groups. If it's lost, set a new one and reset each group account's password
+  with the PDS admin API (`com.atproto.admin.updateAccountPassword`).
 - **Database:** Coolify Postgres `postgres` (`gjplf0hzcuaufmnaryjqyjte`),
   `postgres:18-alpine`, user and database `bspoke`, reachable only on the
   `coolify` network. Password in `~/.config/bspoke/postgres-password` on the

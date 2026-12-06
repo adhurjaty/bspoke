@@ -1,0 +1,38 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.group.defs",
+  "defs": {
+    "groupView": {
+      "type": "object",
+      "description": "A group as the bspoke backend reports it.",
+      "required": ["space", "name", "owner", "createdAt"],
+      "properties": {
+        "space": {
+          "type": "string",
+          "format": "space-ref",
+          "description": "The group's space. Identifies the group."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 640,
+          "maxGraphemes": 64
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 3000,
+          "maxGraphemes": 300
+        },
+        "owner": {
+          "type": "string",
+          "format": "did",
+          "description": "The member who created the group."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "datetime"
+        }
+      }
+    }
+  }
+}

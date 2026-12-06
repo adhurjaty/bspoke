@@ -16,6 +16,14 @@ for the backend).
 | `social.bspoke.chat.message` | members | tid |
 | `social.bspoke.chat.reaction` | members | tid |
 
+Backend API (XRPC on `did:web:api.bspoke.social#bspoke_api`, service auth):
+
+| NSID | Type |
+|---|---|
+| `social.bspoke.group.createGroup` | procedure; retry-safe with `clientKey` |
+| `social.bspoke.group.getGroups` | query |
+| `social.bspoke.group.defs` | shared `groupView` |
+
 The space type's `collections` (what a bare `space:social.bspoke.group` OAuth
 grant expands to) lists only the member collections. `group.*` records are
 written by the group's account through the backend; apps that show them ask

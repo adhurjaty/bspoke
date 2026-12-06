@@ -28,3 +28,14 @@ uri=$(curl -sS --fail-with-body -H "authorization: Bearer $token" -H 'content-ty
   -d "{\"space\":\"$space\",\"repo\":\"$did\",\"collection\":\"social.bspoke.chat.message\",\"record\":{\"\$type\":\"social.bspoke.chat.message\",\"text\":\"hello\",\"topic\":\"general\",\"createdAt\":\"$(date -u +%Y-%m-%dT%H:%M:%S.000Z)\"}}" \
   $PDS/xrpc/com.atproto.space.createRecord | j "['uri']")
 echo "space write OK: $uri"
+
+# Create a group through the backend with a service-auth token, then list it.
+AUD='did:web:localhost%253A8080%23bspoke_api' # did:web:localhost%3A8080#bspoke_api, URL-encoded
+sa() { curl -sS --fail-with-body -H "authorization: Bearer $token" \
+  "$PDS/xrpc/com.atproto.server.getServiceAuth?aud=$AUD&lxm=$1" | j "['token']"; }
+group=$(curl -sS --fail-with-body -H "authorization: Bearer $(sa social.bspoke.group.createGroup)" -H 'content-type: application/json' \
+  -d "{\"name\":\"Smoke group\",\"clientKey\":\"$name-group\"}" $API/xrpc/social.bspoke.group.createGroup | j "['space']")
+listed=$(curl -sS --fail-with-body -H "authorization: Bearer $(sa social.bspoke.group.getGroups)" \
+  $API/xrpc/social.bspoke.group.getGroups | j "['groups'][0]['space']")
+[ "$listed" = "$group" ] || { echo "getGroups returned $listed, want $group"; exit 1; }
+echo "group created and listed: $group"

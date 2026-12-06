@@ -83,6 +83,12 @@ services:
       # did:web:localhost%3A8080#bspoke_api.
       PUBLIC_HOST: localhost:8080
       PLC_URL: http://plc:2582
+      # Group accounts on the local PDS (dev-only values).
+      PDS_URL: http://pds:2583
+      PDS_ADMIN_PASSWORD: dev-admin-password
+      GROUP_ACCOUNT_SECRET: dev-group-account-secret-not-for-production
+      GROUP_HANDLE_DOMAIN: test
+      GROUP_EMAIL_DOMAIN: example.test
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
       postgres: { condition: service_healthy }
