@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Embed public/ into compose.yaml as a base64 tarball in the container command.
+"""Embed public/ and the Caddyfile into compose.yaml as a base64 tarball in the container command.
 
 Coolify's `content:` mounts keep their first-deploy version (see
 deploy/embed-backup.py), so the site's files travel in the command and
@@ -19,11 +19,14 @@ import tarfile
 here = pathlib.Path(__file__).parent
 compose_path = here / "compose.yaml"
 
+# public/ is served from /srv/site; the Caddyfile sits beside it, outside
+# the served root.
 files = {
-    str(path.relative_to(here / "public")): path.read_bytes()
+    "site/" + str(path.relative_to(here / "public")): path.read_bytes()
     for path in sorted((here / "public").rglob("*"))
     if path.is_file()
 }
+files["Caddyfile"] = (here / "Caddyfile").read_bytes()
 
 buf = io.BytesIO()
 # Fixed mtimes keep the output stable for the same files and zlib.
@@ -40,7 +43,7 @@ item = (
     "      - >-\n"
     "        mkdir -p /srv &&\n"
     f"        echo {encoded} | base64 -d | tar xz -C /srv &&\n"
-    "        exec caddy file-server --root /srv --listen :8080\n"
+    "        exec caddy run --config /srv/Caddyfile --adapter caddyfile\n"
 )
 compose = compose_path.read_text()
 pattern = re.compile(re.escape(begin) + r".*?" + re.escape(end), re.S)

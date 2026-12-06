@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Join a group on bspoke</title>
+<style>
+  :root { color-scheme: light dark; --accent: #5b5bd6; }
+  body { font-family: system-ui, sans-serif; max-width: 26rem; margin: 0 auto; padding: 4rem 1.25rem; line-height: 1.5; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; overflow-wrap: anywhere; }
+  .muted { opacity: .7; margin: 0 0 2rem; }
+  .button { display: block; text-align: center; padding: .9rem 1rem; border-radius: .75rem; text-decoration: none;
+            font-weight: 600; background: var(--accent); color: #fff; margin-bottom: 1rem; }
+  .button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  [hidden] { display: none !important; }
+  small { display: block; opacity: .7; margin-top: 2rem; }
+</style>
+<body>
+<main>
+  <p class="muted" id="loading">Loading invite…</p>
+
+  <section id="invite" hidden>
+    <p class="muted" style="margin:0">You're invited to join</p>
+    <h1 id="name"></h1>
+    <p class="muted">on bspoke, group chat for friends.</p>
+    <a class="button" id="open">Open in bspoke</a>
+    <div id="install">
+      <a class="button secondary" id="android" hidden>Get bspoke for Android (test build)</a>
+      <p id="noinstall">Don't have bspoke yet? It isn't in the app stores yet: ask the person who invited you for a test build, then come back to this link.</p>
+    </div>
+  </section>
+
+  <section id="invalid" hidden>
+    <h1>This invite link is no longer valid</h1>
+    <p class="muted">Ask the person who sent it for a new one.</p>
+  </section>
+
+  <section id="error" hidden>
+    <h1>Couldn't load this invite</h1>
+    <p class="muted">Check your connection and reload the page.</p>
+  </section>
+</main>
+<small>bspoke · <a href="/">bspoke.social</a></small>
+<script>
+  // Set when a test build is available; empty hides the button.
+  const ANDROID_TEST_BUILD = '';
+  const API = 'https://api.bspoke.social';
+
+  const show = (id) => {
+    for (const s of ['loading', 'invite', 'invalid', 'error']) document.getElementById(s).hidden = s !== id;
+  };
+  const code = location.pathname.split('/')[2] || '';
+
+  (async () => {
+    try {
+      const res = await fetch(`${API}/xrpc/social.bspoke.group.getInvitePreview?code=${encodeURIComponent(code)}`);
+      if (res.status === 404 || res.status === 400) return show('invalid');
+      if (!res.ok) return show('error');
+      const { name } = await res.json();
+      document.getElementById('name').textContent = name;
+      document.title = `Join ${name} on bspoke`;
+      document.getElementById('open').href = `social.bspoke://invite/${encodeURIComponent(code)}`;
+      if (ANDROID_TEST_BUILD && /android/i.test(navigator.userAgent)) {
+        const a = document.getElementById('android');
+        a.href = ANDROID_TEST_BUILD;
+        a.hidden = false;
+        document.getElementById('noinstall').hidden = true;
+      }
+      show('invite');
+    } catch {
+      show('error');
+    }
+  })();
+</script>
+</body>
+</html>

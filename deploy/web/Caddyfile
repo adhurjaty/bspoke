@@ -1,0 +1,17 @@
+# The bspoke.social static site, behind Coolify's proxy (which terminates TLS).
+:8080 {
+	root * /srv/site
+
+	# Invite links (https://bspoke.social/i/<code>) all serve one page, which
+	# reads the code from the address. Only the code's shape is checked here.
+	@invite path_regexp ^/i/[A-Za-z0-9_-]{1,64}$
+	rewrite @invite /invite.html
+
+	@wellknown path /.well-known/*
+	header @wellknown Content-Type application/json
+	header @wellknown Cache-Control "public, max-age=300"
+
+	header @invite Cache-Control no-store # header runs before rewrite, so match the original path
+	header -Server
+	file_server
+}
