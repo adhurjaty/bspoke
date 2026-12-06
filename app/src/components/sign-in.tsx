@@ -6,9 +6,10 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { UnsupportedHostError } from '@/lib/hosts';
 import { useSession } from '@/lib/session';
 
-/** Sign in with an existing atproto account (e.g. alice.bsky.social) over OAuth. */
+/** Sign in with an existing atproto account over OAuth. Bluesky-hosted accounts are refused for now. */
 export function SignIn() {
   const { signIn } = useSession();
   const theme = useTheme();
@@ -35,12 +36,12 @@ export function SignIn() {
       <SafeAreaView style={styles.safeArea}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.form}>
           <ThemedText type="title">bspoke</ThemedText>
-          <ThemedText themeColor="textSecondary">Sign in with your Bluesky or atproto account.</ThemedText>
+          <ThemedText themeColor="textSecondary">Sign in with your atproto account.</ThemedText>
           <TextInput
             value={handle}
             onChangeText={setHandle}
             onSubmitEditing={submit}
-            placeholder="alice.bsky.social"
+            placeholder="alice.example.com"
             placeholderTextColor={theme.textSecondary}
             autoCapitalize="none"
             autoCorrect={false}
@@ -75,6 +76,9 @@ export function SignIn() {
 }
 
 function signInError(e: unknown): string {
+  if (e instanceof UnsupportedHostError) {
+    return "Bluesky accounts can't join bspoke yet: Bluesky hasn't turned on the group features we need. Accounts on other atproto hosts work.";
+  }
   const msg = e instanceof Error ? e.message : String(e);
   if (/cancel|dismiss/i.test(msg)) return 'Sign-in was cancelled.';
   if (/resolve|handle/i.test(msg)) return "Couldn't find that handle. Check the spelling.";

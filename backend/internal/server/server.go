@@ -25,9 +25,9 @@ type Server struct {
 }
 
 // New returns a server for the did:web of host. Every XRPC method requires
-// service auth checked by v.
-func New(host, version string, db Pinger, v serviceauth.Validator) *Server {
-	s := &Server{mux: http.NewServeMux(), auth: serviceauth.Middleware(v), db: db, version: version}
+// service auth checked by v, and accounts must pass policy (nil allows all).
+func New(host, version string, db Pinger, v serviceauth.Validator, policy serviceauth.HostPolicy) *Server {
+	s := &Server{mux: http.NewServeMux(), auth: serviceauth.Middleware(v, policy), db: db, version: version}
 	s.mux.HandleFunc("GET /health", s.health)
 	s.mux.Handle("GET /.well-known/did.json", didweb.Handler(host))
 	s.mux.HandleFunc("/xrpc/", func(w http.ResponseWriter, r *http.Request) {

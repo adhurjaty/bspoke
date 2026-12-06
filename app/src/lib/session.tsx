@@ -2,6 +2,7 @@ import type { OAuthSession } from '@atproto/oauth-client-expo';
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createMMKV } from 'react-native-mmkv';
 
+import { assertSupportedHost, isBlueskyHost, UnsupportedHostError } from '@/lib/hosts';
 import { oauthClient, onSessionDeleted } from '@/lib/oauth';
 
 // The OAuth client stores sessions per DID; this remembers which one is current.
@@ -49,7 +50,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const signIn = useCallback(async (handle: string) => {
+    await assertSupportedHost(handle);
     const session = await oauthClient.signIn(handle);
+    if (isBlueskyHost(session.serverMetadata.issuer)) {
+      // Backstop for accounts the lookup above missed.
+      await session.signOut().catch(() => {});
+      throw new UnsupportedHostError();
+    }
     store.set(CURRENT_DID, session.did);
     setState({ status: 'signedIn', session });
   }, []);

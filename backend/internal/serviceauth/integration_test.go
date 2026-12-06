@@ -45,7 +45,7 @@ func TestRealPDSToken(t *testing.T) {
 	do(t, req, &sa)
 
 	v := &auth.ServiceAuthValidator{Audience: didweb.Audience(host), Dir: serviceauth.NewDirectory(os.Getenv("TEST_PLC_URL"), "bspoke-test")}
-	h := serviceauth.Middleware(v)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := serviceauth.Middleware(v, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		did, _ := serviceauth.DID(r.Context())
 		_, _ = w.Write([]byte(did))
 	}))

@@ -23,6 +23,7 @@ import (
 const (
 	host    = "api.bspoke.social"
 	alice   = syntax.DID("did:plc:alice0000000000000000000")
+	bob     = syntax.DID("did:plc:bob000000000000000000000") // hosted by Bluesky
 	getHome = "social.bspoke.feed.getHome"
 	other   = "social.bspoke.feed.other"
 )
@@ -47,13 +48,17 @@ func newFixture(t *testing.T) fixture {
 		t.Fatal(err)
 	}
 	dir := identity.NewMockDirectory()
+	keys := map[string]identity.VerificationMethod{"atproto": {Type: "Multikey", PublicKeyMultibase: pub.Multibase()}}
 	dir.Insert(identity.Identity{
-		DID:    alice,
-		Handle: "alice.bspoke.social",
-		Keys:   map[string]identity.VerificationMethod{"atproto": {Type: "Multikey", PublicKeyMultibase: pub.Multibase()}},
+		DID: alice, Handle: "alice.bspoke.social", Keys: keys,
+		Services: map[string]identity.ServiceEndpoint{"atproto_pds": {Type: "AtprotoPersonalDataServer", URL: "https://pds.bspoke.social"}},
+	})
+	dir.Insert(identity.Identity{
+		DID: bob, Handle: "bob.bsky.social", Keys: keys,
+		Services: map[string]identity.ServiceEndpoint{"atproto_pds": {Type: "AtprotoPersonalDataServer", URL: "https://morel.us-east.host.bsky.network"}},
 	})
 	v := &auth.ServiceAuthValidator{Audience: didweb.Audience(host), Dir: dir}
-	srv := New(host, "test", fakeDB{}, v)
+	srv := New(host, "test", fakeDB{}, v, serviceauth.RejectBlueskyHosted(dir))
 	for _, m := range []string{getHome, other} {
 		srv.HandleXRPC("GET", m, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			did, _ := serviceauth.DID(r.Context())
@@ -65,8 +70,13 @@ func newFixture(t *testing.T) fixture {
 
 func (f fixture) token(t *testing.T, key atcrypto.PrivateKey, aud string, ttl time.Duration, lxm string) string {
 	t.Helper()
+	return f.tokenFor(t, alice, key, aud, ttl, lxm)
+}
+
+func (f fixture) tokenFor(t *testing.T, iss syntax.DID, key atcrypto.PrivateKey, aud string, ttl time.Duration, lxm string) string {
+	t.Helper()
 	nsid := syntax.NSID(lxm)
-	tok, err := auth.SignServiceAuth(alice, aud, ttl, &nsid, key)
+	tok, err := auth.SignServiceAuth(iss, aud, ttl, &nsid, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,6 +166,13 @@ func TestServiceAuth(t *testing.T) {
 		})
 	}
 
+	t.Run("Bluesky-hosted account", func(t *testing.T) {
+		rec := f.call(getHome, f.tokenFor(t, bob, f.key, aud, time.Minute, getHome))
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "AccountHostUnsupported") {
+			t.Fatalf("status %d, want 403 AccountHostUnsupported: %s", rec.Code, rec.Body)
+		}
+	})
+
 	t.Run("unknown method", func(t *testing.T) {
 		if rec := f.call("social.bspoke.nope", valid); rec.Code != http.StatusNotImplemented {
 			t.Fatalf("status %d, want 501", rec.Code)
@@ -191,7 +208,7 @@ func TestHealth(t *testing.T) {
 		{"database down", fakeDB{errors.New("down")}, http.StatusServiceUnavailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := New(host, "v1", tc.db, nil)
+			srv := New(host, "v1", tc.db, nil, nil)
 			rec := httptest.NewRecorder()
 			srv.ServeHTTP(rec, httptest.NewRequest("GET", "/health", nil))
 			if rec.Code != tc.want || !strings.Contains(rec.Body.String(), `"version":"v1"`) {

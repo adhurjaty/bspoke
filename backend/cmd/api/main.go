@@ -51,13 +51,11 @@ func run(ctx context.Context) error {
 	}
 	defer pool.Close()
 
-	validator := &auth.ServiceAuthValidator{
-		Audience: didweb.Audience(host),
-		Dir:      serviceauth.NewDirectory(envOr("PLC_URL", identity.DefaultPLCURL), "bspoke-api/"+version),
-	}
+	dir := serviceauth.NewDirectory(envOr("PLC_URL", identity.DefaultPLCURL), "bspoke-api/"+version)
+	validator := &auth.ServiceAuthValidator{Audience: didweb.Audience(host), Dir: dir}
 	srv := &http.Server{
 		Addr:              ":" + envOr("PORT", "8080"),
-		Handler:           server.New(host, version, pool, validator),
+		Handler:           server.New(host, version, pool, validator, serviceauth.RejectBlueskyHosted(dir)),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {
