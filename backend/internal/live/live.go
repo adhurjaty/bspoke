@@ -6,6 +6,7 @@
 //	client → {"type":"auth","token":"<service auth JWT>"}   first frame, within 10 s
 //	server → {"type":"ready"}
 //	server → {"type":"message","op":"create"|"update"|"delete","space":…,"uri":…,"message":<messageView>}
+//	server → {"type":"ping"}   every 30 s, so the app can tell a dead socket from a quiet one
 //
 // The token is a service-auth token for social.bspoke.chat.getMessages: a
 // live feed reads the same messages, and reusing that method saves another
@@ -206,6 +207,11 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case <-ping.C:
+			// An app-visible ping (control frames aren't visible to app
+			// code), then a control ping to find dead clients.
+			if err := write(ctx, conn, []byte(`{"type":"ping"}`)); err != nil {
+				return
+			}
 			pctx, cancel := context.WithTimeout(ctx, writeWait)
 			err := conn.Ping(pctx)
 			cancel()

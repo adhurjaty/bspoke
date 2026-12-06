@@ -27,6 +27,12 @@ const MIN_BACKOFF_MS = 1_000;
 const MAX_BACKOFF_MS = 30_000;
 // Read with the same method as message history (the backend checks it).
 const AUTH_LXM = 'social.bspoke.chat.getMessages';
+// The server sends a frame at least every 30 s ({"type":"ping"} when
+// there's nothing else). Silence this long means the socket is dead even if
+// it never closed: half-open after sleep, a network change or a redeploy.
+const STALE_MS = 75_000;
+// Back in the foreground after this much silence, don't wait: reconnect.
+const RESUME_STALE_MS = 45_000;
 
 /**
  * One WebSocket to the backend for the signed-in user. It reconnects with
@@ -42,9 +48,18 @@ class LiveConnection {
   private everConnected = false;
   private dialing = false; // between connect() and the socket existing
   private stopped = false;
+  private lastFrameAt = 0;
   private appState = AppState.addEventListener('change', (s) => {
-    if (s === 'active' && this.status === 'disconnected') this.reconnectNow();
+    if (s !== 'active') return;
+    if (this.ws && Date.now() - this.lastFrameAt > RESUME_STALE_MS) this.drop();
+    if (this.status === 'disconnected') this.reconnectNow();
   });
+  private watchdog = setInterval(() => {
+    if (this.ws && Date.now() - this.lastFrameAt > STALE_MS) {
+      this.drop();
+      this.retry();
+    }
+  }, 15_000);
 
   constructor(private session: AppSession) {
     this.connect();
@@ -62,6 +77,7 @@ class LiveConnection {
 
   stop() {
     this.stopped = true;
+    clearInterval(this.watchdog);
     this.appState.remove();
     if (this.timer) clearTimeout(this.timer);
     this.ws?.close();
@@ -71,6 +87,16 @@ class LiveConnection {
   private setStatus(status: LiveStatus, resumed = false) {
     this.status = status;
     for (const fn of this.statusListeners) fn(status, resumed);
+  }
+
+  // Abandons the current socket without waiting for it to close.
+  private drop() {
+    const ws = this.ws;
+    this.ws = null; // its onclose then does nothing
+    this.setStatus('disconnected');
+    try {
+      ws?.close();
+    } catch {}
   }
 
   private reconnectNow() {
@@ -96,8 +122,10 @@ class LiveConnection {
     const ws = new WebSocket(WS_URL);
     this.ws = ws;
     let connectedAt = 0;
+    this.lastFrameAt = Date.now();
     ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', token }));
     ws.onmessage = (e) => {
+      this.lastFrameAt = Date.now();
       let ev: { type?: string };
       try {
         ev = JSON.parse(String(e.data));
