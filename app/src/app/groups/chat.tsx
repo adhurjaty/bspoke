@@ -35,7 +35,13 @@ const STATUS: Record<Outgoing['state'], string> = {
 
 /** A topic's messages and the composer. */
 export default function ChatScreen() {
-  const { space, topic = 'general', name } = useLocalSearchParams<{ space: string; topic?: string; name?: string }>();
+  const { space, topic = 'general', topicName, name } = useLocalSearchParams<{
+    space: string;
+    topic?: string;
+    topicName?: string;
+    name?: string;
+  }>();
+  const label = topicName ?? topic;
   const { state } = useSession();
   const session = state.status === 'signedIn' ? state.session : null;
   const theme = useTheme();
@@ -89,7 +95,7 @@ export default function ChatScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <Stack.Screen options={{ title: name ? `${name} · #${topic}` : `#${topic}` }} />
+      <Stack.Screen options={{ title: name ? `${name} · #${label}` : `#${label}` }} />
       <KeyboardAvoidingView
         style={styles.container}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -124,7 +130,7 @@ export default function ChatScreen() {
           <TextInput
             value={draft}
             onChangeText={setDraft}
-            placeholder={`Message #${topic}`}
+            placeholder={`Message #${label}`}
             placeholderTextColor={theme.textSecondary}
             multiline
             style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}

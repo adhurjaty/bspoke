@@ -12,6 +12,7 @@ export type Group = social.bspoke.group.defs.GroupView;
 export type Member = social.bspoke.group.defs.MemberView;
 export type InviteLink = social.bspoke.group.defs.InviteLink;
 export type MessageView = social.bspoke.chat.defs.MessageView;
+export type Topic = social.bspoke.group.defs.TopicView;
 
 /** An XRPC error from the backend or the PDS. */
 export class ApiError extends Error {
@@ -71,6 +72,11 @@ export function leaveGroup(session: AppSession, space: string): Promise<void> {
 
 export function removeMember(session: AppSession, space: string, member: string): Promise<void> {
   return call(session, 'POST', 'social.bspoke.group.removeMember', { space, member });
+}
+
+/** Pins a topic channel (any member); returns it, or the existing one with the same slug. */
+export function createTopic(session: AppSession, space: string, name: string): Promise<Topic> {
+  return call(session, 'POST', 'social.bspoke.group.createTopic', { space, name });
 }
 
 /** A page of a group's messages, newest first; pass the returned cursor for older ones. */

@@ -18,6 +18,7 @@
     "social.bspoke.group",
     "social.bspoke.group.appInstall",
     "social.bspoke.group.createGroup",
+    "social.bspoke.group.createTopic",
     "social.bspoke.group.defs",
     "social.bspoke.group.getGroups",
     "social.bspoke.group.getInviteLink",
@@ -74,9 +75,13 @@
       "uri": "file://./schemas/social/bspoke/group/createGroup.json",
       "cid": "bafyreiee2nhqznk5nlby66vpxmmk3ethx3t4jczp2yueqdt4ugiej4aozi"
     },
+    "social.bspoke.group.createTopic": {
+      "uri": "file://./schemas/social/bspoke/group/createTopic.json",
+      "cid": "bafyreih6j2oi633uxv36j5nlrtoe47u2vjpgqjy6cdtkiibnzg5dcsnwyq"
+    },
     "social.bspoke.group.defs": {
       "uri": "file://./schemas/social/bspoke/group/defs.json",
-      "cid": "bafyreigkyz57ohtyjuxvist2xtsunihbtexz6gznx32dcw3v33rjokuhii"
+      "cid": "bafyreig6g6vvn332fet4xgcok4bo7qhxipgow3qxqggiuom5e46uk2ud4i"
     },
     "social.bspoke.group.getGroups": {
       "uri": "file://./schemas/social/bspoke/group/getGroups.json",

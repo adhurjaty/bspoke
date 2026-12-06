@@ -25,6 +25,7 @@ func (s *Service) Register(handle, handlePublic func(httpMethod, nsid string, h 
 	handle(http.MethodGet, "social.bspoke.group.getMembers", http.HandlerFunc(s.getMembers))
 	handle(http.MethodPost, "social.bspoke.group.leaveGroup", http.HandlerFunc(s.leaveGroup))
 	handle(http.MethodPost, "social.bspoke.group.removeMember", http.HandlerFunc(s.removeMember))
+	handle(http.MethodPost, "social.bspoke.group.createTopic", http.HandlerFunc(s.createTopic))
 }
 
 func (s *Service) getMembers(w http.ResponseWriter, r *http.Request) {

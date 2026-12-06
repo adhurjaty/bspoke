@@ -134,16 +134,41 @@ export default function GroupScreen() {
         {error && <ThemedText type="small">{error}</ThemedText>}
         {group?.description ? <ThemedText themeColor="textSecondary">{group.description}</ThemedText> : null}
 
-        {/* Until the channel list (M3 T5, T9): one way into the default topic. */}
         {group && (
-          <Pressable
-            onPress={() => router.push({ pathname: '/groups/chat', params: { space, name: group.name } })}
-            accessibilityRole="button"
-            style={[styles.button, styles.chat, { backgroundColor: theme.text }]}>
-            <ThemedText type="smallBold" style={{ color: theme.background }}>
-              Open chat (#general)
-            </ThemedText>
-          </Pressable>
+          <>
+            <View style={styles.sectionHeader}>
+              <ThemedText type="smallBold">Topics</ThemedText>
+              <Pressable
+                onPress={() => router.push({ pathname: '/groups/add-topic', params: { space, groupName: group.name } })}
+                accessibilityRole="button"
+                hitSlop={Spacing.two}>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Add topic
+                </ThemedText>
+              </Pressable>
+            </View>
+            {(group.topics ?? [{ slug: 'general', name: 'general', pinned: true }]).map((t) => (
+              <Pressable
+                key={t.slug}
+                onPress={() =>
+                  router.push({ pathname: '/groups/chat', params: { space, topic: t.slug, topicName: t.name, name: group.name } })
+                }
+                accessibilityRole="button"
+                accessibilityLabel={`#${t.name}`}
+                style={[styles.member, { backgroundColor: theme.backgroundElement }]}>
+                <View style={styles.memberText}>
+                  <ThemedText type="small" numberOfLines={1}>
+                    # {t.name}
+                  </ThemedText>
+                </View>
+                {t.lastMessageAt && (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {ago(t.lastMessageAt)}
+                  </ThemedText>
+                )}
+              </Pressable>
+            ))}
+          </>
         )}
 
         {isOwner && (
@@ -214,6 +239,14 @@ export default function GroupScreen() {
   );
 }
 
+// "5m", "3h", "2d": how long since a topic's last message.
+function ago(iso: string): string {
+  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
+  if (mins < 60) return `${mins}m`;
+  if (mins < 24 * 60) return `${Math.round(mins / 60)}h`;
+  return `${Math.round(mins / (24 * 60))}d`;
+}
+
 function label(m: Member): string {
   return m.handle ? `@${m.handle}` : m.did;
 }
@@ -226,7 +259,7 @@ const styles = StyleSheet.create({
   button: { flex: 1, borderRadius: Spacing.three, paddingVertical: Spacing.three, alignItems: 'center' },
   secondary: { borderWidth: 1 },
   leave: { flex: 0, marginTop: Spacing.three },
-  chat: { flex: 0 },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   member: { borderRadius: Spacing.three, padding: Spacing.three, flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   memberText: { flex: 1, gap: Spacing.half },
 });

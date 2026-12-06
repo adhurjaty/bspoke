@@ -15,6 +15,8 @@ type GroupDefs_GroupView struct {
 	Owner string `json:"owner" cborgen:"owner"`
 	// space: The group's space. Identifies the group.
 	Space string `json:"space" cborgen:"space"`
+	// topics: The group's channels: general first, then pinned topics by position, then topics only seen in messages, most recently active first.
+	Topics []*GroupDefs_TopicView `json:"topics,omitempty" cborgen:"topics,omitempty"`
 }
 
 // GroupDefs_InviteLink is a "inviteLink" in the social.bspoke.group.defs schema.
@@ -35,4 +37,18 @@ type GroupDefs_MemberView struct {
 	IsOwner *bool   `json:"isOwner,omitempty" cborgen:"isOwner,omitempty"`
 	// joinedAt: Start of their current membership.
 	JoinedAt string `json:"joinedAt" cborgen:"joinedAt"`
+}
+
+// GroupDefs_TopicView is a "topicView" in the social.bspoke.group.defs schema.
+//
+// A topic channel in a group.
+type GroupDefs_TopicView struct {
+	// lastMessageAt: When its newest message was sent; absent if it has none.
+	LastMessageAt *string `json:"lastMessageAt,omitempty" cborgen:"lastMessageAt,omitempty"`
+	// name: The pinned topic's name; the slug for unpinned ones.
+	Name string `json:"name" cborgen:"name"`
+	// pinned: Has a social.bspoke.group.topic record (general always counts as pinned).
+	Pinned bool `json:"pinned" cborgen:"pinned"`
+	// slug: What messages carry in their topic field.
+	Slug string `json:"slug" cborgen:"slug"`
 }

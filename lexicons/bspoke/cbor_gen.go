@@ -2933,6 +2933,140 @@ func (t *GroupCreateGroup_Input) UnmarshalCBOR(r io.Reader) (err error) {
 
 	return nil
 }
+func (t *GroupCreateTopic_Input) MarshalCBOR(w io.Writer) error {
+	if t == nil {
+		_, err := w.Write(cbg.CborNull)
+		return err
+	}
+
+	cw := cbg.NewCborWriter(w)
+
+	if _, err := cw.Write([]byte{162}); err != nil {
+		return err
+	}
+
+	// t.Name (string) (string)
+	if len("name") > 1000000 {
+		return xerrors.Errorf("Value in field \"name\" was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("name"))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string("name")); err != nil {
+		return err
+	}
+
+	if len(t.Name) > 1000000 {
+		return xerrors.Errorf("Value in field t.Name was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len(t.Name))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string(t.Name)); err != nil {
+		return err
+	}
+
+	// t.Space (string) (string)
+	if len("space") > 1000000 {
+		return xerrors.Errorf("Value in field \"space\" was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("space"))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string("space")); err != nil {
+		return err
+	}
+
+	if len(t.Space) > 1000000 {
+		return xerrors.Errorf("Value in field t.Space was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len(t.Space))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string(t.Space)); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (t *GroupCreateTopic_Input) UnmarshalCBOR(r io.Reader) (err error) {
+	*t = GroupCreateTopic_Input{}
+
+	cr := cbg.NewCborReader(r)
+
+	maj, extra, err := cr.ReadHeader()
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err == io.EOF {
+			err = io.ErrUnexpectedEOF
+		}
+	}()
+
+	if maj != cbg.MajMap {
+		return fmt.Errorf("cbor input should be of type map")
+	}
+
+	if extra > cbg.MaxLength {
+		return fmt.Errorf("GroupCreateTopic_Input: map struct too large (%d)", extra)
+	}
+
+	n := extra
+
+	nameBuf := make([]byte, 5)
+	for i := uint64(0); i < n; i++ {
+		nameLen, ok, err := cbg.ReadFullStringIntoBuf(cr, nameBuf, 1000000)
+		if err != nil {
+			return err
+		}
+
+		if !ok {
+			// Field doesn't exist on this type, so ignore it
+			if err := cbg.ScanForLinks(cr, func(cid.Cid) {}); err != nil {
+				return err
+			}
+			continue
+		}
+
+		switch string(nameBuf[:nameLen]) {
+		// t.Name (string) (string)
+		case "name":
+
+			{
+				sval, err := cbg.ReadStringWithMax(cr, 1000000)
+				if err != nil {
+					return err
+				}
+
+				t.Name = string(sval)
+			}
+			// t.Space (string) (string)
+		case "space":
+
+			{
+				sval, err := cbg.ReadStringWithMax(cr, 1000000)
+				if err != nil {
+					return err
+				}
+
+				t.Space = string(sval)
+			}
+
+		default:
+			// Field doesn't exist on this type, so ignore it
+			if err := cbg.ScanForLinks(r, func(cid.Cid) {}); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
 func (t *GroupDefs_GroupView) MarshalCBOR(w io.Writer) error {
 	if t == nil {
 		_, err := w.Write(cbg.CborNull)
@@ -2940,9 +3074,13 @@ func (t *GroupDefs_GroupView) MarshalCBOR(w io.Writer) error {
 	}
 
 	cw := cbg.NewCborWriter(w)
-	fieldCount := 5
+	fieldCount := 6
 
 	if t.Description == nil {
+		fieldCount--
+	}
+
+	if t.Topics == nil {
 		fieldCount--
 	}
 
@@ -3017,6 +3155,35 @@ func (t *GroupDefs_GroupView) MarshalCBOR(w io.Writer) error {
 	}
 	if _, err := cw.WriteString(string(t.Space)); err != nil {
 		return err
+	}
+
+	// t.Topics ([]*bspoke.GroupDefs_TopicView) (slice)
+	if t.Topics != nil {
+
+		if len("topics") > 1000000 {
+			return xerrors.Errorf("Value in field \"topics\" was too long")
+		}
+
+		if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("topics"))); err != nil {
+			return err
+		}
+		if _, err := cw.WriteString(string("topics")); err != nil {
+			return err
+		}
+
+		if len(t.Topics) > 8192 {
+			return xerrors.Errorf("Slice value in field t.Topics was too long")
+		}
+
+		if err := cw.WriteMajorTypeHeader(cbg.MajArray, uint64(len(t.Topics))); err != nil {
+			return err
+		}
+		for _, v := range t.Topics {
+			if err := v.MarshalCBOR(cw); err != nil {
+				return err
+			}
+
+		}
 	}
 
 	// t.CreatedAt (string) (string)
@@ -3149,6 +3316,55 @@ func (t *GroupDefs_GroupView) UnmarshalCBOR(r io.Reader) (err error) {
 				}
 
 				t.Space = string(sval)
+			}
+			// t.Topics ([]*bspoke.GroupDefs_TopicView) (slice)
+		case "topics":
+
+			maj, extra, err = cr.ReadHeader()
+			if err != nil {
+				return err
+			}
+
+			if extra > 8192 {
+				return fmt.Errorf("t.Topics: array too large (%d)", extra)
+			}
+
+			if maj != cbg.MajArray {
+				return fmt.Errorf("expected cbor array")
+			}
+
+			if extra > 0 {
+				t.Topics = make([]*GroupDefs_TopicView, extra)
+			}
+
+			for i := 0; i < int(extra); i++ {
+				{
+					var maj byte
+					var extra uint64
+					var err error
+					_ = maj
+					_ = extra
+					_ = err
+
+					{
+
+						b, err := cr.ReadByte()
+						if err != nil {
+							return err
+						}
+						if b != cbg.CborNull[0] {
+							if err := cr.UnreadByte(); err != nil {
+								return err
+							}
+							t.Topics[i] = new(GroupDefs_TopicView)
+							if err := t.Topics[i].UnmarshalCBOR(cr); err != nil {
+								return xerrors.Errorf("unmarshaling t.Topics[i] pointer: %w", err)
+							}
+						}
+
+					}
+
+				}
 			}
 			// t.CreatedAt (string) (string)
 		case "createdAt":
@@ -3569,6 +3785,232 @@ func (t *GroupDefs_MemberView) UnmarshalCBOR(r io.Reader) (err error) {
 				}
 
 				t.JoinedAt = string(sval)
+			}
+
+		default:
+			// Field doesn't exist on this type, so ignore it
+			if err := cbg.ScanForLinks(r, func(cid.Cid) {}); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+func (t *GroupDefs_TopicView) MarshalCBOR(w io.Writer) error {
+	if t == nil {
+		_, err := w.Write(cbg.CborNull)
+		return err
+	}
+
+	cw := cbg.NewCborWriter(w)
+	fieldCount := 4
+
+	if t.LastMessageAt == nil {
+		fieldCount--
+	}
+
+	if _, err := cw.Write(cbg.CborEncodeMajorType(cbg.MajMap, uint64(fieldCount))); err != nil {
+		return err
+	}
+
+	// t.Name (string) (string)
+	if len("name") > 1000000 {
+		return xerrors.Errorf("Value in field \"name\" was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("name"))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string("name")); err != nil {
+		return err
+	}
+
+	if len(t.Name) > 1000000 {
+		return xerrors.Errorf("Value in field t.Name was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len(t.Name))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string(t.Name)); err != nil {
+		return err
+	}
+
+	// t.Slug (string) (string)
+	if len("slug") > 1000000 {
+		return xerrors.Errorf("Value in field \"slug\" was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("slug"))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string("slug")); err != nil {
+		return err
+	}
+
+	if len(t.Slug) > 1000000 {
+		return xerrors.Errorf("Value in field t.Slug was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len(t.Slug))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string(t.Slug)); err != nil {
+		return err
+	}
+
+	// t.Pinned (bool) (bool)
+	if len("pinned") > 1000000 {
+		return xerrors.Errorf("Value in field \"pinned\" was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("pinned"))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string("pinned")); err != nil {
+		return err
+	}
+
+	if err := cbg.WriteBool(w, t.Pinned); err != nil {
+		return err
+	}
+
+	// t.LastMessageAt (string) (string)
+	if t.LastMessageAt != nil {
+
+		if len("lastMessageAt") > 1000000 {
+			return xerrors.Errorf("Value in field \"lastMessageAt\" was too long")
+		}
+
+		if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("lastMessageAt"))); err != nil {
+			return err
+		}
+		if _, err := cw.WriteString(string("lastMessageAt")); err != nil {
+			return err
+		}
+
+		if t.LastMessageAt == nil {
+			if _, err := cw.Write(cbg.CborNull); err != nil {
+				return err
+			}
+		} else {
+			if len(*t.LastMessageAt) > 1000000 {
+				return xerrors.Errorf("Value in field t.LastMessageAt was too long")
+			}
+
+			if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len(*t.LastMessageAt))); err != nil {
+				return err
+			}
+			if _, err := cw.WriteString(string(*t.LastMessageAt)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (t *GroupDefs_TopicView) UnmarshalCBOR(r io.Reader) (err error) {
+	*t = GroupDefs_TopicView{}
+
+	cr := cbg.NewCborReader(r)
+
+	maj, extra, err := cr.ReadHeader()
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err == io.EOF {
+			err = io.ErrUnexpectedEOF
+		}
+	}()
+
+	if maj != cbg.MajMap {
+		return fmt.Errorf("cbor input should be of type map")
+	}
+
+	if extra > cbg.MaxLength {
+		return fmt.Errorf("GroupDefs_TopicView: map struct too large (%d)", extra)
+	}
+
+	n := extra
+
+	nameBuf := make([]byte, 13)
+	for i := uint64(0); i < n; i++ {
+		nameLen, ok, err := cbg.ReadFullStringIntoBuf(cr, nameBuf, 1000000)
+		if err != nil {
+			return err
+		}
+
+		if !ok {
+			// Field doesn't exist on this type, so ignore it
+			if err := cbg.ScanForLinks(cr, func(cid.Cid) {}); err != nil {
+				return err
+			}
+			continue
+		}
+
+		switch string(nameBuf[:nameLen]) {
+		// t.Name (string) (string)
+		case "name":
+
+			{
+				sval, err := cbg.ReadStringWithMax(cr, 1000000)
+				if err != nil {
+					return err
+				}
+
+				t.Name = string(sval)
+			}
+			// t.Slug (string) (string)
+		case "slug":
+
+			{
+				sval, err := cbg.ReadStringWithMax(cr, 1000000)
+				if err != nil {
+					return err
+				}
+
+				t.Slug = string(sval)
+			}
+			// t.Pinned (bool) (bool)
+		case "pinned":
+
+			maj, extra, err = cr.ReadHeader()
+			if err != nil {
+				return err
+			}
+			if maj != cbg.MajOther {
+				return fmt.Errorf("booleans must be major type 7")
+			}
+			switch extra {
+			case 20:
+				t.Pinned = false
+			case 21:
+				t.Pinned = true
+			default:
+				return fmt.Errorf("booleans are either major type 7, value 20 or 21 (got %d)", extra)
+			}
+			// t.LastMessageAt (string) (string)
+		case "lastMessageAt":
+
+			{
+				b, err := cr.ReadByte()
+				if err != nil {
+					return err
+				}
+				if b != cbg.CborNull[0] {
+					if err := cr.UnreadByte(); err != nil {
+						return err
+					}
+
+					sval, err := cbg.ReadStringWithMax(cr, 1000000)
+					if err != nil {
+						return err
+					}
+
+					t.LastMessageAt = (*string)(&sval)
+				}
 			}
 
 		default:

@@ -5,7 +5,12 @@
     "groupView": {
       "type": "object",
       "description": "A group as the bspoke backend reports it.",
-      "required": ["space", "name", "owner", "createdAt"],
+      "required": [
+        "space",
+        "name",
+        "owner",
+        "createdAt"
+      ],
       "properties": {
         "space": {
           "type": "string",
@@ -31,13 +36,24 @@
         "createdAt": {
           "type": "string",
           "format": "datetime"
+        },
+        "topics": {
+          "type": "array",
+          "items": {
+            "type": "ref",
+            "ref": "#topicView"
+          },
+          "description": "The group's channels: general first, then pinned topics by position, then topics only seen in messages, most recently active first."
         }
       }
     },
     "inviteLink": {
       "type": "object",
       "description": "A group's current invite link. Anyone with it can join the group; resetting it makes the old link stop working.",
-      "required": ["url", "createdAt"],
+      "required": [
+        "url",
+        "createdAt"
+      ],
       "properties": {
         "url": {
           "type": "string",
@@ -52,7 +68,10 @@
     "memberView": {
       "type": "object",
       "description": "A current member of a group.",
-      "required": ["did", "joinedAt"],
+      "required": [
+        "did",
+        "joinedAt"
+      ],
       "properties": {
         "did": {
           "type": "string",
@@ -70,6 +89,39 @@
         },
         "isOwner": {
           "type": "boolean"
+        }
+      }
+    },
+    "topicView": {
+      "type": "object",
+      "description": "A topic channel in a group.",
+      "required": [
+        "slug",
+        "name",
+        "pinned"
+      ],
+      "properties": {
+        "slug": {
+          "type": "string",
+          "format": "record-key",
+          "maxLength": 64,
+          "description": "What messages carry in their topic field."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 640,
+          "maxGraphemes": 64,
+          "description": "The pinned topic's name; the slug for unpinned ones."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Has a social.bspoke.group.topic record (general always counts as pinned)."
+        },
+        "lastMessageAt": {
+          "type": "string",
+          "format": "datetime",
+          "description": "When its newest message was sent; absent if it has none."
         }
       }
     }

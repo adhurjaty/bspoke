@@ -157,14 +157,28 @@ func (s *Service) List(ctx context.Context, did syntax.DID) ([]*bspoke.GroupDefs
 		return nil, err
 	}
 	out := []*bspoke.GroupDefs_GroupView{}
+	ids := []string{}
+	spaces := map[string]string{}
 	for rows.Next() {
 		var g row
 		if err := rows.Scan(&g.id, &g.owner, &g.name, &g.description, &g.authority, &g.space, &g.status, &g.createdAt); err != nil {
 			return nil, err
 		}
 		out = append(out, view(&g))
+		ids = append(ids, g.id)
+		spaces[g.id] = *g.space
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	topics, err := s.topics(ctx, spaces)
+	if err != nil {
+		return nil, err
+	}
+	for i, id := range ids {
+		out[i].Topics = topics[id]
+	}
+	return out, nil
 }
 
 // provision runs every creation step. Each one is safe to repeat, so a
