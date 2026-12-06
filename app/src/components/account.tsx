@@ -1,4 +1,4 @@
-import type { OAuthSession } from '@atproto/oauth-client-expo';
+import type { AppSession } from '@/lib/app-session';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 
@@ -8,7 +8,7 @@ import { Spacing } from '@/constants/theme';
 import { useSession } from '@/lib/session';
 
 /** The signed-in account, read from the user's PDS with the OAuth session. */
-export function Account({ session }: { session: OAuthSession }) {
+export function Account({ session }: { session: AppSession }) {
   const { signOut } = useSession();
   const [handle, setHandle] = useState<string | null>(null);
 
@@ -34,7 +34,7 @@ export function Account({ session }: { session: OAuthSession }) {
   );
 }
 
-async function getHandle(session: OAuthSession): Promise<string> {
+async function getHandle(session: AppSession): Promise<string> {
   const res = await session.fetchHandler('/xrpc/com.atproto.server.getSession');
   if (!res.ok) throw new Error(`getSession: ${res.status}`);
   const body: { handle: string } = await res.json();

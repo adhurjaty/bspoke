@@ -1,10 +1,11 @@
-import type { OAuthSession } from '@atproto/oauth-client-expo';
 import { social } from '@bspoke/lexicons';
+
+import type { AppSession } from '@/lib/app-session';
 
 // The bspoke backend. Calls carry a service-auth token from the user's PDS,
 // scoped to one method (the OAuth scope lists which ones; see
 // deploy/web/public/oauth-client-metadata.json).
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://api.bspoke.social';
+export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://api.bspoke.social';
 const API_AUD = `did:web:${encodeURIComponent(new URL(API_URL).host)}#bspoke_api`;
 
 export type Group = social.bspoke.group.defs.GroupView;
@@ -21,7 +22,7 @@ export class ApiError extends Error {
   }
 }
 
-export function getGroups(session: OAuthSession): Promise<{ groups: Group[] }> {
+export function getGroups(session: AppSession): Promise<{ groups: Group[] }> {
   return call(session, 'GET', 'social.bspoke.group.getGroups');
 }
 
@@ -30,7 +31,7 @@ export function getGroups(session: OAuthSession): Promise<{ groups: Group[] }> {
  * so the backend finishes that group instead of starting another.
  */
 export function createGroup(
-  session: OAuthSession,
+  session: AppSession,
   input: { name: string; description?: string; clientKey: string },
 ): Promise<Group> {
   return call(session, 'POST', 'social.bspoke.group.createGroup', input);
@@ -44,7 +45,7 @@ export function newClientKey(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 }
 
-async function call<T>(session: OAuthSession, method: 'GET' | 'POST', nsid: string, body?: unknown): Promise<T> {
+async function call<T>(session: AppSession, method: 'GET' | 'POST', nsid: string, body?: unknown): Promise<T> {
   const token = await serviceAuth(session, nsid);
   const res = await fetch(`${API_URL}/xrpc/${nsid}`, {
     method,
@@ -57,7 +58,7 @@ async function call<T>(session: OAuthSession, method: 'GET' | 'POST', nsid: stri
   return parse<T>(res);
 }
 
-async function serviceAuth(session: OAuthSession, lxm: string): Promise<string> {
+async function serviceAuth(session: AppSession, lxm: string): Promise<string> {
   const q = new URLSearchParams({ aud: API_AUD, lxm });
   const res = await session.fetchHandler(`/xrpc/com.atproto.server.getServiceAuth?${q}`);
   const { token } = await parse<{ token: string }>(res);
