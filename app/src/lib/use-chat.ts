@@ -5,13 +5,17 @@ import { getMessages, type MessageView } from '@/lib/api';
 import type { AppSession } from '@/lib/app-session';
 import { newMessage, sendMessage } from '@/lib/chat';
 import { apiErrorMessage } from '@/lib/errors';
+import { live } from '@/lib/live';
 
 /** How long a sent message waits for the backend before it's marked delayed. */
 const CONFIRM_TIMEOUT_MS = 60_000;
-// Until live updates (M3 T4) push changes, the screen polls: quickly while
-// one of our messages waits for confirmation, slowly otherwise.
+// Live updates push changes; polling is the fallback (D1). While the socket
+// is down: quickly while one of our messages waits for confirmation, slowly
+// otherwise. While it's up, only a slow safety net for missed confirmations.
 const POLL_PENDING_MS = 2_000;
 const POLL_IDLE_MS = 15_000;
+const POLL_LIVE_PENDING_MS = 10_000;
+const POLL_LIVE_IDLE_MS = 60_000;
 
 /**
  * A message of ours that the backend hasn't confirmed yet.
@@ -80,7 +84,8 @@ export function useChat(session: AppSession | null, space: string, topic: string
         await loadNewest();
         if (stop) return;
         const waiting = outgoingRef.current.some((o) => o.state === 'sent' || o.state === 'delayed');
-        timer = setTimeout(tick, waiting ? POLL_PENDING_MS : POLL_IDLE_MS);
+        const up = live()?.status === 'connected';
+        timer = setTimeout(tick, up ? (waiting ? POLL_LIVE_PENDING_MS : POLL_LIVE_IDLE_MS) : waiting ? POLL_PENDING_MS : POLL_IDLE_MS);
       };
       tick();
       return () => {
@@ -88,6 +93,33 @@ export function useChat(session: AppSession | null, space: string, topic: string
         clearTimeout(timer);
       };
     }, [loadNewest]),
+  );
+
+  // Applies pushed changes for this topic, and refetches after a reconnect
+  // (events during the gap weren't replayed).
+  useFocusEffect(
+    useCallback(() => {
+      const conn = live();
+      if (!conn) return;
+      const offEvents = conn.subscribe((ev) => {
+        if (ev.space !== space) return;
+        if (ev.op === 'delete') {
+          setMessages((prev) => prev?.filter((m) => m.uri !== ev.uri) ?? prev);
+          return;
+        }
+        const m = ev.message;
+        if (!m || m.topic !== topic) return;
+        setMessages((prev) => merge(prev, [m]));
+        setOutgoing((out) => out.filter((o) => o.uri !== m.uri));
+      });
+      const offStatus = conn.onStatus((status, resumed) => {
+        if (status === 'connected' && resumed) loadNewest();
+      });
+      return () => {
+        offEvents();
+        offStatus();
+      };
+    }, [space, topic, loadNewest]),
   );
 
   // Marks sent messages delayed once they've waited too long.

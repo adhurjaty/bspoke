@@ -93,9 +93,15 @@ func TestCreateEditDelete(t *testing.T) {
 		ev(12, space, alice, jetstream.OpUpdate, a, msg("hello!")),
 		ev(13, space, alice, jetstream.OpDelete, b, nil),
 	}
+	var changes []Change
+	ix.cfg.OnChange = func(_ context.Context, cs []Change) { changes = append(changes, cs...) }
 	if err := ix.apply(ctx, stream, 13); err != nil {
 		t.Fatal(err)
 	}
+	if len(changes) != 4 || changes[0].Op != "create" || changes[2].Op != "update" || changes[3].Op != "delete" || changes[3].Space != space {
+		t.Fatalf("changes = %+v; want create, create, update, delete", changes)
+	}
+	changes = nil
 	if r, ok := get(t, pool, alice, a); !ok || r.text != "hello!" || r.topic != "plans" || !r.edited || r.deleted {
 		t.Fatalf("edited message = %+v, %v", r, ok)
 	}
@@ -123,6 +129,9 @@ func TestCreateEditDelete(t *testing.T) {
 	}
 	if c, _ := ix.cursor(ctx); c != 13 {
 		t.Fatalf("cursor = %d after replay, want 13", c)
+	}
+	if len(changes) != 0 {
+		t.Fatalf("replays reported changes %+v; live clients would see duplicates", changes)
 	}
 	if n := count(t, pool); n != 2 {
 		t.Fatalf("%d rows, want 2", n)

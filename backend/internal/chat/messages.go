@@ -99,9 +99,44 @@ func (s *Service) Messages(ctx context.Context, caller syntax.DID, q Query) ([]*
 	if err != nil {
 		return nil, "", err
 	}
+	out, sents, err := scanViews(rows)
+	if err != nil {
+		return nil, "", err
+	}
+	var next string
+	if len(out) > q.Limit {
+		out = out[:q.Limit]
+		next = encodeCursor(sents[q.Limit-1], out[q.Limit-1].Uri)
+	}
+	s.addHandles(ctx, out)
+	return out, next, nil
+}
+
+// View returns one message as a member would see it, for live updates; nil
+// if it's deleted or gone.
+func (s *Service) View(ctx context.Context, uri string) (*bspoke.ChatDefs_MessageView, error) {
+	rows, err := s.DB.Query(ctx, `
+		SELECT m.uri, m.cid, m.author_did, m.text, m.topic, m.created_at, m.sent_at, m.edited_at,
+		       EXISTS (SELECT 1 FROM group_members gm JOIN groups g ON g.id = gm.group_id
+		               WHERE g.space_uri = m.space AND gm.did = m.author_did AND gm.left_at IS NULL)
+		FROM messages m WHERE m.uri = $1 AND m.deleted_at IS NULL`, uri)
+	if err != nil {
+		return nil, err
+	}
+	out, _, err := scanViews(rows)
+	if err != nil || len(out) == 0 {
+		return nil, err
+	}
+	s.addHandles(ctx, out)
+	return out[0], nil
+}
+
+// scanViews reads message rows (the columns Messages and View select) and
+// their exact sent times.
+func scanViews(rows pgx.Rows) ([]*bspoke.ChatDefs_MessageView, []time.Time, error) {
 	defer rows.Close()
 	out := []*bspoke.ChatDefs_MessageView{}
-	var sents []time.Time // exact, for the cursor (sentAt is rounded to ms)
+	var sents []time.Time // exact, for cursors (sentAt is rounded to ms)
 	for rows.Next() {
 		var v bspoke.ChatDefs_MessageView
 		var author bspoke.ChatDefs_AuthorView
@@ -109,7 +144,7 @@ func (s *Service) Messages(ctx context.Context, caller syntax.DID, q Query) ([]*
 		var created, sent time.Time
 		var edited *time.Time
 		if err := rows.Scan(&v.Uri, &cid, &author.Did, &v.Text, &v.Topic, &created, &sent, &edited, &author.IsMember); err != nil {
-			return nil, "", err
+			return nil, nil, err
 		}
 		v.Cid, v.Author = cid, &author
 		v.CreatedAt, v.SentAt = created.UTC().Format(datetimeLayout), sent.UTC().Format(datetimeLayout)
@@ -120,16 +155,7 @@ func (s *Service) Messages(ctx context.Context, caller syntax.DID, q Query) ([]*
 		out = append(out, &v)
 		sents = append(sents, sent)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, "", err
-	}
-	var next string
-	if len(out) > q.Limit {
-		out = out[:q.Limit]
-		next = encodeCursor(sents[q.Limit-1], out[q.Limit-1].Uri)
-	}
-	s.addHandles(ctx, out)
-	return out, next, nil
+	return out, sents, rows.Err()
 }
 
 func (s *Service) addHandles(ctx context.Context, msgs []*bspoke.ChatDefs_MessageView) {

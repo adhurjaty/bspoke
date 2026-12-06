@@ -50,6 +50,9 @@ func (s *Server) HandlePublicXRPC(httpMethod, nsid string, h http.Handler) {
 	s.mux.Handle(httpMethod+" /xrpc/"+nsid, h)
 }
 
+// Handle registers a non-XRPC route (e.g. "GET /ws"); h does its own auth.
+func (s *Server) Handle(pattern string, h http.Handler) { s.mux.Handle(pattern, h) }
+
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.ServeHTTP(w, r) }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {

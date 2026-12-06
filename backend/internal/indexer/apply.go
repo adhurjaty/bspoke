@@ -23,10 +23,16 @@ const clockSlack = time.Minute
 // apply writes one batch and its cursor in a single transaction, so a crash
 // part-way replays the whole batch, and the seq checks make that harmless.
 func (ix *Indexer) apply(ctx context.Context, events []jetstream.Event, cursor uint64) error {
-	return pgx.BeginFunc(ctx, ix.cfg.DB, func(tx pgx.Tx) error {
+	var changes []Change
+	err := pgx.BeginFunc(ctx, ix.cfg.DB, func(tx pgx.Tx) error {
+		changes = changes[:0]
 		for i := range events {
-			if err := applyEvent(ctx, tx, &events[i]); err != nil {
+			c, err := applyEvent(ctx, tx, &events[i])
+			if err != nil {
 				return err
+			}
+			if c != nil {
+				changes = append(changes, *c)
 			}
 		}
 		if cursor == 0 {
@@ -38,6 +44,10 @@ func (ix *Indexer) apply(ctx context.Context, events []jetstream.Event, cursor u
 			cursorName, int64(cursor))
 		return err
 	})
+	if err == nil && len(changes) > 0 && ix.cfg.OnChange != nil {
+		ix.cfg.OnChange(ctx, changes)
+	}
+	return err
 }
 
 func (ix *Indexer) cursor(ctx context.Context) (uint64, error) {
@@ -49,39 +59,39 @@ func (ix *Indexer) cursor(ctx context.Context) (uint64, error) {
 	return uint64(seq), err
 }
 
-func applyEvent(ctx context.Context, tx pgx.Tx, ev *jetstream.Event) error {
+func applyEvent(ctx context.Context, tx pgx.Tx, ev *jetstream.Event) (*Change, error) {
 	c := ev.Commit
 	if c == nil || c.Collection != messageNSID {
-		return nil // sync markers, scope changes, group records
+		return nil, nil // sync markers, scope changes, group records
 	}
 	log := slog.With("space", ev.Space, "author", ev.DID, "rkey", c.Rkey, "seq", ev.Seq)
 	var groupID string
 	err := tx.QueryRow(ctx, `SELECT id FROM groups WHERE space_uri = $1`, ev.Space).Scan(&groupID)
 	if err == pgx.ErrNoRows {
-		return nil // a space of our type that isn't one of our groups
+		return nil, nil // a space of our type that isn't one of our groups
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	tid, err := syntax.ParseTID(c.Rkey)
 	if err != nil {
 		log.Warn("indexer: message rkey isn't a TID; ignored")
-		return nil
+		return nil, nil
 	}
 	uri := ev.Space + "/" + ev.DID + "/" + messageNSID + "/" + c.Rkey
 	at := time.UnixMicro(ev.TimeUS)
 
 	if c.Operation == jetstream.OpDelete {
-		_, err := tx.Exec(ctx, `
+		tag, err := tx.Exec(ctx, `
 			UPDATE messages SET text = '', deleted_at = $2, seq = $3
 			WHERE uri = $1 AND seq < $3`, uri, at, int64(ev.Seq))
-		return err
+		return changed(tag.RowsAffected(), err, "delete", ev.Space, uri)
 	}
 
 	text, topic, created, ok := parseMessage(c.Record)
 	if !ok {
 		log.Warn("indexer: invalid message record; ignored")
-		return nil
+		return nil, nil
 	}
 	sent := tid.Time()
 	if created.IsZero() {
@@ -95,17 +105,17 @@ func applyEvent(ctx context.Context, tx pgx.Tx, ev *jetstream.Event) error {
 		SELECT EXISTS (SELECT 1 FROM group_members
 		WHERE group_id = $1 AND did = $2 AND joined_at <= $3 AND (left_at IS NULL OR left_at >= $4))`,
 		groupID, ev.DID, sent.Add(clockSlack), sent.Add(-clockSlack)).Scan(&member); err != nil {
-		return err
+		return nil, err
 	}
 	if !member {
 		log.Info("indexer: message from outside a membership period; ignored")
-		return nil
+		return nil, nil
 	}
 	var edited *time.Time
 	if c.Operation == jetstream.OpUpdate {
 		edited = &at
 	}
-	_, err = tx.Exec(ctx, `
+	tag, err := tx.Exec(ctx, `
 		INSERT INTO messages (uri, space, author_did, rkey, topic, text, cid, created_at, sent_at, edited_at, seq)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		ON CONFLICT (uri) DO UPDATE SET
@@ -113,7 +123,16 @@ func applyEvent(ctx context.Context, tx pgx.Tx, ev *jetstream.Event) error {
 			edited_at = COALESCE(EXCLUDED.edited_at, messages.edited_at), deleted_at = NULL, seq = EXCLUDED.seq
 		WHERE messages.seq < EXCLUDED.seq`,
 		uri, ev.Space, ev.DID, c.Rkey, topic, text, nullable(c.CID), created, sent, edited, int64(ev.Seq))
-	return err
+	return changed(tag.RowsAffected(), err, string(c.Operation), ev.Space, uri)
+}
+
+// changed reports a row change, or nothing if the write was a no-op (an
+// older seq replayed).
+func changed(rows int64, err error, op, space, uri string) (*Change, error) {
+	if err != nil || rows == 0 {
+		return nil, err
+	}
+	return &Change{Op: op, Space: space, URI: uri}, nil
 }
 
 // parseMessage checks a message record against the lexicon's limits. A

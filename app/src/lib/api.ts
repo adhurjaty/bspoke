@@ -107,7 +107,8 @@ async function call<T>(session: AppSession, method: 'GET' | 'POST', path: string
   return parse<T>(res);
 }
 
-async function serviceAuth(session: AppSession, lxm: string): Promise<string> {
+/** A service-auth token for one backend method (lxm), from the user's PDS. */
+export async function serviceAuth(session: AppSession, lxm: string): Promise<string> {
   const q = new URLSearchParams({ aud: API_AUD, lxm });
   const res = await session.fetchHandler(`/xrpc/com.atproto.server.getServiceAuth?${q}`);
   const { token } = await parse<{ token: string }>(res);

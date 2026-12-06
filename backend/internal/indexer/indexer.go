@@ -58,6 +58,17 @@ type Config struct {
 	BrokerSecret string
 	Spaces       Spaces
 	PDS          Delegator
+	// OnChange, if set, hears about every message row a batch changed,
+	// after the batch commits (live updates). It runs on the stream's
+	// goroutine, so it must return quickly.
+	OnChange func(ctx context.Context, changes []Change)
+}
+
+// Change is a message row the indexer created, updated or deleted.
+type Change struct {
+	Op    string // "create", "update" or "delete"
+	Space string
+	URI   string
 }
 
 // Indexer syncs chat messages into Postgres. Create it with New, then Run.

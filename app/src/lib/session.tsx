@@ -5,6 +5,7 @@ import type { AppSession } from '@/lib/app-session';
 import { signInWithGoogle, signOutOfGoogle } from '@/lib/google';
 import { assertSupportedHost, isBlueskyHost, UnsupportedHostError } from '@/lib/hosts';
 import { getPendingInvite } from '@/lib/invite';
+import { setLiveSession } from '@/lib/live';
 import { oauthClient, onSessionDeleted, requiredScopes } from '@/lib/oauth';
 import { onPasswordSessionDeleted, PasswordSession } from '@/lib/password-session';
 
@@ -85,6 +86,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
     );
   }, []);
+
+  // Live updates follow the signed-in session.
+  const liveSession = state.status === 'signedIn' ? state.session : null;
+  useEffect(() => {
+    setLiveSession(liveSession);
+  }, [liveSession]);
 
   useEffect(() => {
     const ended = (did: string) => {

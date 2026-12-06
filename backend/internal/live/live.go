@@ -1,0 +1,248 @@
+// Package live pushes message changes to members' apps over a WebSocket
+// (M3 T4, decision D1).
+//
+// Protocol, on GET /ws (JSON text frames):
+//
+//	client → {"type":"auth","token":"<service auth JWT>"}   first frame, within 10 s
+//	server → {"type":"ready"}
+//	server → {"type":"message","op":"create"|"update"|"delete","space":…,"uri":…,"message":<messageView>}
+//
+// The token is a service-auth token for social.bspoke.chat.getMessages: a
+// live feed reads the same messages, and reusing that method saves another
+// OAuth scope. It's checked once, at connect. "message" is absent on
+// deletes. A client that falls behind is disconnected; after any reconnect
+// the app refetches history, since nothing is replayed.
+package live
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/coder/websocket"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/adhurjaty/bspoke/backend/internal/indexer"
+	"github.com/adhurjaty/bspoke/backend/internal/serviceauth"
+	"github.com/adhurjaty/bspoke/lexicons/bspoke"
+)
+
+const (
+	authLXM     = syntax.NSID("social.bspoke.chat.getMessages")
+	authTimeout = 10 * time.Second
+	pingEvery   = 30 * time.Second
+	writeWait   = 10 * time.Second
+	queueSize   = 64
+)
+
+// Views hydrates a message for members (chat.Service).
+type Views interface {
+	View(ctx context.Context, uri string) (*bspoke.ChatDefs_MessageView, error)
+}
+
+// Hub tracks connected members and fans changes out to them.
+type Hub struct {
+	DB        *pgxpool.Pool
+	Views     Views
+	Validator serviceauth.Validator
+	Policy    serviceauth.HostPolicy // nil allows every host
+	// Origins are allowed browser origins (apps send none); nil allows only
+	// same-origin browsers.
+	Origins []string
+
+	mu      sync.Mutex
+	clients map[*client]struct{}
+}
+
+type client struct {
+	did  string
+	send chan []byte
+	gone chan struct{} // closed when the hub drops a slow client
+	once sync.Once
+}
+
+// Event is a frame the server sends.
+type Event struct {
+	Type    string                       `json:"type"`
+	Op      string                       `json:"op,omitempty"`
+	Space   string                       `json:"space,omitempty"`
+	URI     string                       `json:"uri,omitempty"`
+	Message *bspoke.ChatDefs_MessageView `json:"message,omitempty"`
+}
+
+// Publish sends indexer changes to the members of each change's space. It
+// fits indexer.Config.OnChange.
+func (h *Hub) Publish(ctx context.Context, changes []indexer.Change) {
+	for _, c := range changes {
+		ev := Event{Type: "message", Op: c.Op, Space: c.Space, URI: c.URI}
+		if c.Op != "delete" {
+			v, err := h.Views.View(ctx, c.URI)
+			if err != nil {
+				slog.Error("live: message view", "uri", c.URI, "err", err)
+				continue
+			}
+			if v == nil {
+				ev.Op = "delete" // deleted again by a later event in the batch
+			}
+			ev.Message = v
+		}
+		frame, err := json.Marshal(ev)
+		if err != nil {
+			continue
+		}
+		members, err := h.members(ctx, c.Space)
+		if err != nil {
+			slog.Error("live: members", "space", c.Space, "err", err)
+			continue
+		}
+		h.fanOut(members, frame)
+	}
+}
+
+func (h *Hub) members(ctx context.Context, space string) (map[string]bool, error) {
+	rows, err := h.DB.Query(ctx, `
+		SELECT m.did FROM group_members m JOIN groups g ON g.id = m.group_id
+		WHERE g.space_uri = $1 AND m.left_at IS NULL`, space)
+	if err != nil {
+		return nil, err
+	}
+	dids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	out := make(map[string]bool, len(dids))
+	for _, d := range dids {
+		out[d] = true
+	}
+	return out, err
+}
+
+func (h *Hub) fanOut(members map[string]bool, frame []byte) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.clients {
+		if !members[c.did] {
+			continue
+		}
+		select {
+		case c.send <- frame:
+		default:
+			h.dropLocked(c) // too far behind: it reconnects and refetches
+		}
+	}
+}
+
+func (h *Hub) add(c *client) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.clients == nil {
+		h.clients = map[*client]struct{}{}
+	}
+	h.clients[c] = struct{}{}
+}
+
+func (h *Hub) remove(c *client) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.clients, c)
+}
+
+func (h *Hub) dropLocked(c *client) {
+	delete(h.clients, c)
+	c.once.Do(func() { close(c.gone) })
+}
+
+// Connected reports how many sockets are open (for logs and tests).
+func (h *Hub) Connected() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.clients)
+}
+
+// ServeHTTP upgrades GET /ws and serves one member's feed.
+func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: h.Origins})
+	if err != nil {
+		return // Accept wrote the response
+	}
+	defer conn.CloseNow()
+	ctx := r.Context()
+
+	did, err := h.authenticate(ctx, conn)
+	if err != nil {
+		slog.InfoContext(ctx, "live: auth refused", "err", err)
+		conn.Close(websocket.StatusPolicyViolation, "authentication failed")
+		return
+	}
+	c := &client{did: did.String(), send: make(chan []byte, queueSize), gone: make(chan struct{})}
+	h.add(c)
+	started := time.Now()
+	slog.InfoContext(ctx, "live: connected", "did", did, "open", h.Connected())
+	defer func() {
+		h.remove(c)
+		slog.InfoContext(ctx, "live: disconnected", "did", did, "after", time.Since(started).Round(time.Second))
+	}()
+	if err := write(ctx, conn, []byte(`{"type":"ready"}`)); err != nil {
+		return
+	}
+
+	// The client sends nothing after auth; reading keeps control frames
+	// (pongs, close) flowing and tells us when it goes away.
+	ctx = conn.CloseRead(ctx)
+	ping := time.NewTicker(pingEvery)
+	defer ping.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-c.gone:
+			conn.Close(websocket.StatusTryAgainLater, "too far behind; reconnect")
+			return
+		case frame := <-c.send:
+			if err := write(ctx, conn, frame); err != nil {
+				return
+			}
+		case <-ping.C:
+			pctx, cancel := context.WithTimeout(ctx, writeWait)
+			err := conn.Ping(pctx)
+			cancel()
+			if err != nil {
+				return
+			}
+		}
+	}
+}
+
+func (h *Hub) authenticate(ctx context.Context, conn *websocket.Conn) (syntax.DID, error) {
+	actx, cancel := context.WithTimeout(ctx, authTimeout)
+	defer cancel()
+	conn.SetReadLimit(16 << 10)
+	_, data, err := conn.Read(actx)
+	if err != nil {
+		return "", err
+	}
+	var msg struct{ Type, Token string }
+	if err := json.Unmarshal(data, &msg); err != nil || msg.Type != "auth" || msg.Token == "" {
+		return "", errors.New("first frame must be auth")
+	}
+	lxm := authLXM
+	did, err := h.Validator.Validate(actx, msg.Token, &lxm)
+	if err != nil {
+		return "", err
+	}
+	if h.Policy != nil {
+		if err := h.Policy(actx, did); err != nil {
+			return "", err
+		}
+	}
+	return did, nil
+}
+
+func write(ctx context.Context, conn *websocket.Conn, frame []byte) error {
+	wctx, cancel := context.WithTimeout(ctx, writeWait)
+	defer cancel()
+	return conn.Write(wctx, websocket.MessageText, frame)
+}
