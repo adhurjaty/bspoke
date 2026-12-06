@@ -17,6 +17,7 @@ var types = []any{
 	bspoke.GroupDefs_GroupView{},
 	bspoke.GroupDefs_InviteLink{},
 	bspoke.GroupGetGroups_Output{},
+	bspoke.GroupGetInvitePreview_Output{},
 	bspoke.GroupMember{},
 	bspoke.GroupProfile{},
 	bspoke.GroupResetInviteLink_Input{},

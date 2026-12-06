@@ -5,13 +5,16 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/adhurjaty/bspoke/backend/internal/serviceauth"
 	"github.com/adhurjaty/bspoke/lexicons/bspoke"
 )
 
-// Register adds the group XRPC methods.
-func (s *Service) Register(handle func(httpMethod, nsid string, h http.Handler)) {
+// Register adds the group XRPC methods: handle for those that need service
+// auth, handlePublic for the invite preview, which the web page calls.
+func (s *Service) Register(handle, handlePublic func(httpMethod, nsid string, h http.Handler)) {
+	handlePublic(http.MethodGet, "social.bspoke.group.getInvitePreview", s.previewLimit(http.HandlerFunc(s.getInvitePreview)))
 	handle(http.MethodPost, "social.bspoke.group.createGroup", http.HandlerFunc(s.createGroup))
 	handle(http.MethodGet, "social.bspoke.group.getGroups", http.HandlerFunc(s.getGroups))
 	handle(http.MethodGet, "social.bspoke.group.getInviteLink", http.HandlerFunc(s.getInviteLink))
@@ -84,6 +87,33 @@ func (s *Service) getGroups(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, bspoke.GroupGetGroups_Output{Groups: groups})
+}
+
+func (s *Service) getInvitePreview(w http.ResponseWriter, r *http.Request) {
+	// The invite page on the website fetches this; a simple GET, so the
+	// allow-origin header is all CORS needs.
+	if origin := r.Header.Get("Origin"); origin != "" && slices.Contains(s.WebOrigins, origin) {
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		w.Header().Add("Vary", "Origin")
+	}
+	w.Header().Set("Cache-Control", "no-store") // a reset must take effect at once
+	name, err := s.InvitePreview(r.Context(), r.URL.Query().Get("code"))
+	switch {
+	case errors.Is(err, ErrInvalidInvite):
+		writeError(w, http.StatusNotFound, "InvalidInvite", "this invite link is no longer valid")
+	case err != nil:
+		slog.ErrorContext(r.Context(), "invite preview failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "InternalServerError", "couldn't load the invite")
+	default:
+		writeJSON(w, http.StatusOK, bspoke.GroupGetInvitePreview_Output{Name: name})
+	}
+}
+
+func (s *Service) previewLimit(h http.Handler) http.Handler {
+	if s.PreviewLimit == nil {
+		return h
+	}
+	return s.PreviewLimit(h)
 }
 
 func writeError(w http.ResponseWriter, code int, name, msg string) {

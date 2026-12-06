@@ -17,6 +17,9 @@
 //	GOOGLE_CLIENT_IDS     comma-separated client IDs accepted as the ID-token audience
 //	                      (default: the bspoke web client)
 //	USER_HANDLE_DOMAIN    Google users get <name>.<domain> (default bspoke.social)
+//	INVITE_BASE_URL       invite links are <url><code> (default https://bspoke.social/i/)
+//	WEB_ORIGINS           comma-separated origins allowed to fetch invite previews
+//	                      (default https://bspoke.social)
 package main
 
 import (
@@ -32,11 +35,13 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/auth"
 	"github.com/bluesky-social/indigo/atproto/identity"
+	"golang.org/x/time/rate"
 
 	"github.com/adhurjaty/bspoke/backend/internal/db"
 	"github.com/adhurjaty/bspoke/backend/internal/didweb"
 	"github.com/adhurjaty/bspoke/backend/internal/groups"
 	"github.com/adhurjaty/bspoke/backend/internal/pds"
+	"github.com/adhurjaty/bspoke/backend/internal/ratelimit"
 	"github.com/adhurjaty/bspoke/backend/internal/server"
 	"github.com/adhurjaty/bspoke/backend/internal/serviceauth"
 	"github.com/adhurjaty/bspoke/backend/internal/signin"
@@ -91,12 +96,15 @@ func run(ctx context.Context) error {
 		HandleDomain:  envOr("GROUP_HANDLE_DOMAIN", "bspoke.social"),
 		EmailDomain:   emailDomain,
 		InviteBaseURL: envOr("INVITE_BASE_URL", "https://bspoke.social/i/"),
+		WebOrigins:    strings.Split(envOr("WEB_ORIGINS", "https://bspoke.social"), ","),
+		// One page view is one call; this allows a burst of 10, then one every 2s.
+		PreviewLimit: ratelimit.PerIP(rate.Every(2*time.Second), 10),
 	}
 
 	dir := serviceauth.NewDirectory(envOr("PLC_URL", identity.DefaultPLCURL), "bspoke-api/"+version)
 	validator := &auth.ServiceAuthValidator{Audience: didweb.Audience(host), Dir: dir}
 	api := server.New(host, version, pool, validator, serviceauth.RejectBlueskyHosted(dir))
-	groupSvc.Register(api.HandleXRPC)
+	groupSvc.Register(api.HandleXRPC, api.HandlePublicXRPC)
 	signinSvc.Register(api.HandlePublicXRPC)
 	srv := &http.Server{
 		Addr:              ":" + envOr("PORT", "8080"),

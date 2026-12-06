@@ -19,6 +19,7 @@
     "social.bspoke.group.defs",
     "social.bspoke.group.getGroups",
     "social.bspoke.group.getInviteLink",
+    "social.bspoke.group.getInvitePreview",
     "social.bspoke.group.member",
     "social.bspoke.group.profile",
     "social.bspoke.group.resetInviteLink",
@@ -70,6 +71,10 @@
     "social.bspoke.group.getInviteLink": {
       "uri": "file://./schemas/social/bspoke/group/getInviteLink.json",
       "cid": "bafyreibbkoaz6xgbqzlsctkvozavqxtjgogfxjedtmu3ay3vfga5lsdso4"
+    },
+    "social.bspoke.group.getInvitePreview": {
+      "uri": "file://./schemas/social/bspoke/group/getInvitePreview.json",
+      "cid": "bafyreih7akqlmi5k6w6kfqis236d6oektcfw5nesyku6rtzme6ppbx23bq"
     },
     "social.bspoke.group.member": {
       "uri": "file://./schemas/social/bspoke/group/member.json",

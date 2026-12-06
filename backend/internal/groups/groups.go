@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -54,6 +55,10 @@ type Service struct {
 	EmailDomain  string // placeholder emails g-<id>@<EmailDomain>
 	// InviteBaseURL prefixes invite codes, e.g. "https://bspoke.social/i/".
 	InviteBaseURL string
+	// WebOrigins may call getInvitePreview from a browser (CORS).
+	WebOrigins []string
+	// PreviewLimit wraps getInvitePreview (per-IP rate limiting); nil for none.
+	PreviewLimit func(http.Handler) http.Handler
 }
 
 // CreateInput is a createGroup request.

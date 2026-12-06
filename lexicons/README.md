@@ -24,6 +24,7 @@ Backend API (XRPC on `did:web:api.bspoke.social#bspoke_api`, service auth):
 | `social.bspoke.group.getGroups` | query |
 | `social.bspoke.group.getInviteLink` | query; owner only, creates the link on first use |
 | `social.bspoke.group.resetInviteLink` | procedure; owner only |
+| `social.bspoke.group.getInvitePreview` | query; **public** (no service auth), rate-limited per IP; the group's name for an invite code |
 | `social.bspoke.group.defs` | shared `groupView`, `inviteLink` |
 
 The space type's `collections` (what a bare `space:social.bspoke.group` OAuth

@@ -49,3 +49,9 @@ reset=$(curl -sS --fail-with-body -H "authorization: Bearer $(sa social.bspoke.g
   -d "{\"space\":\"$group\"}" $API/xrpc/social.bspoke.group.resetInviteLink | j "['url']")
 [ "$reset" != "$first" ] && [ "$(link)" = "$reset" ] || { echo "resetInviteLink didn't replace the link"; exit 1; }
 echo "invite link fetched and reset: ${reset%/*}/…"
+
+# The public preview: the group's name for the current code, InvalidInvite for the old one.
+preview() { curl -sS -o /dev/null -w '%{http_code}' "$API/xrpc/social.bspoke.group.getInvitePreview?code=${1##*/}"; }
+name=$(curl -sS --fail-with-body "$API/xrpc/social.bspoke.group.getInvitePreview?code=${reset##*/}" | j "['name']")
+[ "$name" = "Smoke group" ] && [ "$(preview "$first")" = 404 ] || { echo "preview: got '$name', old link $(preview "$first")"; exit 1; }
+echo "invite preview shows the name; the old link is invalid"

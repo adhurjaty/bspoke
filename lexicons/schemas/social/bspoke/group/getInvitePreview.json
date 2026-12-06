@@ -1,0 +1,31 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.group.getInvitePreview",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "What an invite link's page shows: the group's name, and nothing else. Public (no service auth), rate-limited per IP.",
+      "parameters": {
+        "type": "params",
+        "required": ["code"],
+        "properties": {
+          "code": {"type": "string", "maxLength": 64, "description": "The code from the link (https://bspoke.social/i/<code>)."}
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["name"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1, "maxLength": 640, "maxGraphemes": 64}
+          }
+        }
+      },
+      "errors": [
+        {"name": "InvalidInvite", "description": "The code is unknown, or the link was reset."},
+        {"name": "RateLimitExceeded"}
+      ]
+    }
+  }
+}

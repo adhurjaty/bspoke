@@ -73,6 +73,28 @@ func (s *Service) InviteLink(ctx context.Context, caller syntax.DID, space strin
 	return link, err
 }
 
+// InvitePreview returns the name of the group an invite code belongs to.
+func (s *Service) InvitePreview(ctx context.Context, code string) (string, error) {
+	if !validCode(code) {
+		return "", ErrInvalidInvite
+	}
+	g, err := s.resolveInvite(ctx, code)
+	if err != nil {
+		return "", err
+	}
+	return g.name, nil
+}
+
+// validCode reports whether code has the shape inviteCode produces, so
+// junk is turned away before the database.
+func validCode(code string) bool {
+	if len(code) != 22 {
+		return false
+	}
+	_, err := base64.RawURLEncoding.DecodeString(code)
+	return err == nil
+}
+
 // resolveInvite returns the group an active invite code belongs to.
 func (s *Service) resolveInvite(ctx context.Context, code string) (*row, error) {
 	g, err := s.load(ctx, `

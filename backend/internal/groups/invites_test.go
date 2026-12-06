@@ -3,6 +3,9 @@ package groups
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -110,5 +113,61 @@ func TestInviteLinkConcurrentGets(t *testing.T) {
 		if u != urls[0] {
 			t.Fatalf("concurrent first gets returned different links: %v", urls)
 		}
+	}
+}
+
+func TestInvitePreview(t *testing.T) {
+	ctx, s := context.Background(), newService(t, newFakePDS())
+	space := newGroup(t, s)
+	link, err := s.InviteLink(ctx, owner, space, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name, err := s.InvitePreview(ctx, code(t, link.Url)); err != nil || name != "Hikers" {
+		t.Fatalf("preview = %q, %v; want Hikers", name, err)
+	}
+	if _, err := s.InviteLink(ctx, owner, space, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []string{code(t, link.Url), "AAAAAAAAAAAAAAAAAAAAAA", "", "short", "not base64 at all!!!!!", strings.Repeat("A", 64)} {
+		if _, err := s.InvitePreview(ctx, c); !errors.Is(err, ErrInvalidInvite) {
+			t.Fatalf("preview(%q): err = %v, want ErrInvalidInvite", c, err)
+		}
+	}
+}
+
+func TestInvitePreviewHTTP(t *testing.T) {
+	ctx, s := context.Background(), newService(t, newFakePDS())
+	s.WebOrigins = []string{"https://bspoke.test"}
+	space := newGroup(t, s)
+	link, err := s.InviteLink(ctx, owner, space, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	none := func(string, string, http.Handler) {}
+	s.Register(none, func(method, nsid string, h http.Handler) { mux.Handle(method+" /xrpc/"+nsid, h) })
+
+	get := func(c, origin string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/xrpc/social.bspoke.group.getInvitePreview?code="+url.QueryEscape(c), nil)
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+	w := get(code(t, link.Url), "https://bspoke.test")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"name":"Hikers"`) {
+		t.Fatalf("valid code: %d %s", w.Code, w.Body)
+	}
+	if got := w.Header().Get("Access-Control-Allow-Origin"); got != "https://bspoke.test" {
+		t.Fatalf("allow-origin = %q", got)
+	}
+	if w := get(code(t, link.Url), "https://evil.test"); w.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Fatal("allow-origin set for an unknown origin")
+	}
+	if w := get("AAAAAAAAAAAAAAAAAAAAAA", ""); w.Code != 404 || !strings.Contains(w.Body.String(), "InvalidInvite") {
+		t.Fatalf("unknown code: %d %s", w.Code, w.Body)
 	}
 }
