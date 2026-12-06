@@ -1,5 +1,8 @@
 # spike binaries and local state
 spikes/s1/s1
+spikes/s4/s4
+spikes/s4/s4-cursor-*.txt
+spikes/s4/*.log
 *.cursor.txt
 
 # node
