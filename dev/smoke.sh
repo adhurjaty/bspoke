@@ -52,6 +52,19 @@ echo "invite link fetched and reset: ${reset%/*}/…"
 
 # The public preview: the group's name for the current code, InvalidInvite for the old one.
 preview() { curl -sS -o /dev/null -w '%{http_code}' "$API/xrpc/social.bspoke.group.getInvitePreview?code=${1##*/}"; }
-name=$(curl -sS --fail-with-body "$API/xrpc/social.bspoke.group.getInvitePreview?code=${reset##*/}" | j "['name']")
-[ "$name" = "Smoke group" ] && [ "$(preview "$first")" = 404 ] || { echo "preview: got '$name', old link $(preview "$first")"; exit 1; }
+gname=$(curl -sS --fail-with-body "$API/xrpc/social.bspoke.group.getInvitePreview?code=${reset##*/}" | j "['name']")
+[ "$gname" = "Smoke group" ] && [ "$(preview "$first")" = 404 ] || { echo "preview: got '$gname', old link $(preview "$first")"; exit 1; }
 echo "invite preview shows the name; the old link is invalid"
+
+# A second account joins with the link and then lists the group.
+code=$(curl -sS --fail-with-body -u "$ADMIN" -H 'content-type: application/json' -d '{"useCount":1}' \
+  $PDS/xrpc/com.atproto.server.createInviteCode | j "['code']")
+token=$(curl -sS --fail-with-body -H 'content-type: application/json' \
+  -d "{\"handle\":\"${name}b.test\",\"email\":\"${name}b@example.test\",\"password\":\"smoke-pass\",\"inviteCode\":\"$code\"}" \
+  $PDS/xrpc/com.atproto.server.createAccount | j "['accessJwt']")
+joined=$(curl -sS --fail-with-body -H "authorization: Bearer $(sa social.bspoke.group.joinGroup)" -H 'content-type: application/json' \
+  -d "{\"code\":\"${reset##*/}\"}" $API/xrpc/social.bspoke.group.joinGroup | j "['space']")
+listed=$(curl -sS --fail-with-body -H "authorization: Bearer $(sa social.bspoke.group.getGroups)" \
+  $API/xrpc/social.bspoke.group.getGroups | j "['groups'][0]['space']")
+[ "$joined" = "$group" ] && [ "$listed" = "$group" ] || { echo "join: joined $joined, listed $listed, want $group"; exit 1; }
+echo "second account ${name}b.test joined with the link and lists the group"

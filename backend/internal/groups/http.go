@@ -19,6 +19,27 @@ func (s *Service) Register(handle, handlePublic func(httpMethod, nsid string, h 
 	handle(http.MethodGet, "social.bspoke.group.getGroups", http.HandlerFunc(s.getGroups))
 	handle(http.MethodGet, "social.bspoke.group.getInviteLink", http.HandlerFunc(s.getInviteLink))
 	handle(http.MethodPost, "social.bspoke.group.resetInviteLink", http.HandlerFunc(s.resetInviteLink))
+	handle(http.MethodPost, "social.bspoke.group.joinGroup", http.HandlerFunc(s.joinGroup))
+}
+
+func (s *Service) joinGroup(w http.ResponseWriter, r *http.Request) {
+	var in bspoke.GroupJoinGroup_Input
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, "InvalidRequest", "request body must be JSON")
+		return
+	}
+	caller, _ := serviceauth.DID(r.Context())
+	g, err := s.Join(r.Context(), caller, in.Code)
+	switch {
+	case errors.Is(err, ErrInvalidInvite):
+		writeError(w, http.StatusNotFound, "InvalidInvite", "this invite link is no longer valid")
+	case err != nil:
+		slog.ErrorContext(r.Context(), "joinGroup failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "InternalServerError", "couldn't join the group; try again")
+	default:
+		slog.InfoContext(r.Context(), "joined group", "group", g.Space, "did", caller)
+		writeJSON(w, http.StatusOK, g)
+	}
 }
 
 func (s *Service) getInviteLink(w http.ResponseWriter, r *http.Request) {

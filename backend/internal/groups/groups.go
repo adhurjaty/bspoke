@@ -106,7 +106,7 @@ func (s *Service) Create(ctx context.Context, owner syntax.DID, in CreateInput) 
 func (s *Service) List(ctx context.Context, did syntax.DID) ([]*bspoke.GroupDefs_GroupView, error) {
 	rows, err := s.DB.Query(ctx, `
 		SELECT g.id, g.owner_did, g.name, g.description, g.authority_did, g.space_uri, g.status, g.created_at
-		FROM groups g JOIN group_members m ON m.group_id = g.id
+		FROM groups g JOIN group_members m ON m.group_id = g.id AND m.left_at IS NULL
 		WHERE m.did = $1 AND g.status = 'ready'
 		ORDER BY g.created_at DESC, g.id DESC`, did.String())
 	if err != nil {
@@ -173,7 +173,7 @@ func (s *Service) provision(ctx context.Context, g *row) error {
 	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO group_members (group_id, did, joined_at) VALUES ($1, $2, $3)
-			ON CONFLICT DO NOTHING`, g.id, g.owner, g.createdAt); err != nil {
+			ON CONFLICT (group_id, did) WHERE left_at IS NULL DO NOTHING`, g.id, g.owner, g.createdAt); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `UPDATE groups SET status = 'ready' WHERE id = $1`, g.id)

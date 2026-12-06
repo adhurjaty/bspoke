@@ -1,0 +1,27 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.group.joinGroup",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "Join a group with an invite code. The backend adds the caller to the group's space and writes their membership record. Joining a group the caller already belongs to returns it unchanged.",
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["code"],
+          "properties": {
+            "code": {"type": "string", "maxLength": 64, "description": "The code from the invite link."}
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {"type": "ref", "ref": "social.bspoke.group.defs#groupView"}
+      },
+      "errors": [
+        {"name": "InvalidInvite", "description": "The code is unknown, or the link was reset."}
+      ]
+    }
+  }
+}

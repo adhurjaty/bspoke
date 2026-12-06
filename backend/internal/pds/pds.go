@@ -105,6 +105,16 @@ func (c *Client) PutMembers(ctx context.Context, s *Session, space string, membe
 	return c.call(ctx, "com.atproto.memberspace.putMembers", bearer(s), map[string]any{"space": space, "members": members}, nil)
 }
 
+// ListMembers returns the space's members (first page, up to 100), as its
+// authority sees them.
+func (c *Client) ListMembers(ctx context.Context, s *Session, space string) ([]Member, error) {
+	var out struct {
+		Members []Member `json:"members"`
+	}
+	err := c.do(ctx, http.MethodGet, "com.atproto.memberspace.listMembers?"+url.Values{"space": {space}, "limit": {"100"}}.Encode(), bearer(s), nil, &out)
+	return out.Members, err
+}
+
 func (c *Client) adminAuth() string {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte("admin:"+c.AdminPassword))
 }
@@ -112,19 +122,35 @@ func (c *Client) adminAuth() string {
 func bearer(s *Session) string { return "Bearer " + s.AccessJwt }
 
 func (c *Client) call(ctx context.Context, method, authz string, in, out any) error {
-	body, err := json.Marshal(in)
+	return c.do(ctx, http.MethodPost, method, authz, in, out)
+}
+
+// do sends an XRPC request; method may carry a query string (for GETs).
+func (c *Client) do(ctx context.Context, httpMethod, method, authz string, in, out any) error {
+	var body io.Reader
+	if httpMethod == http.MethodPost {
+		raw, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(raw)
+	}
+	path, query, _ := strings.Cut(method, "?")
+	method = path
+	u, err := url.JoinPath(c.URL, "xrpc", path)
 	if err != nil {
 		return err
 	}
-	u, err := url.JoinPath(c.URL, "xrpc", method)
+	if query != "" {
+		u += "?" + query
+	}
+	req, err := http.NewRequestWithContext(ctx, httpMethod, u, body)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
-	if err != nil {
-		return err
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
-	req.Header.Set("Content-Type", "application/json")
 	if authz != "" {
 		req.Header.Set("Authorization", authz)
 	}

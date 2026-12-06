@@ -90,7 +90,17 @@ func (f *fakePDS) PutMembers(_ context.Context, s *pds.Session, space string, me
 	if err := f.step("PutMembers"); err != nil {
 		return err
 	}
-	f.members[space] = members
+	// Like the real PDS: adds members or updates their access, leaving the rest.
+next:
+	for _, m := range members {
+		for i, cur := range f.members[space] {
+			if cur.DID == m.DID {
+				f.members[space][i] = m
+				continue next
+			}
+		}
+		f.members[space] = append(f.members[space], m)
+	}
 	return nil
 }
 

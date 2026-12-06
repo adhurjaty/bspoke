@@ -35,7 +35,7 @@ func (s *Service) InviteLink(ctx context.Context, caller syntax.DID, space strin
 		var id, owner string
 		err := tx.QueryRow(ctx, `
 			SELECT g.id, g.owner_did FROM groups g
-			JOIN group_members m ON m.group_id = g.id AND m.did = $2
+			JOIN group_members m ON m.group_id = g.id AND m.did = $2 AND m.left_at IS NULL
 			WHERE g.space_uri = $1 AND g.status = 'ready'
 			FOR UPDATE OF g`, space, caller.String()).Scan(&id, &owner)
 		if errors.Is(err, pgx.ErrNoRows) {

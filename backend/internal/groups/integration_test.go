@@ -36,4 +36,32 @@ func TestCreateOnRealPDS(t *testing.T) {
 		t.Fatalf("retry = %+v, %v", again, err)
 	}
 	t.Logf("created %s", g.Space)
+
+	// A second account joins with the invite link and is in the space's member list.
+	link, err := s.InviteLink(ctx, owner, g.Space, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Join(ctx, other, code(t, link.Url)); err != nil {
+		t.Fatal(err)
+	}
+	var id, authority string
+	if err := s.DB.QueryRow(ctx, `SELECT id, authority_did FROM groups WHERE space_uri = $1`, g.Space).Scan(&id, &authority); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := client.CreateSession(ctx, authority, s.password(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	members, err := client.ListMembers(ctx, sess, g.Space)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]bool{}
+	for _, m := range members {
+		found[m.DID] = m.Read && m.Write
+	}
+	if !found[owner.String()] || !found[other.String()] || len(members) != 2 {
+		t.Fatalf("space members after join = %+v, want owner and the new member with read and write", members)
+	}
 }
