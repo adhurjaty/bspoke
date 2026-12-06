@@ -110,9 +110,9 @@ func (s *Service) Remove(ctx context.Context, caller syntax.DID, space string, m
 // period. The PDS steps come first and are safe to repeat (removeMembers
 // ignores non-members; deleting a missing record succeeds), so a failure is
 // fixed by retrying. Only removeMembers, not removeWriter (spike S4).
-// Subgroup spaces will need the same once M3 adds them.
+// Losing a top-level group also takes did out of its subgroups.
 func (s *Service) remove(ctx context.Context, g *row, did, removedBy string) error {
-	sess, err := s.PDS.CreateSession(ctx, *g.authority, s.password(g.id))
+	sess, err := s.accountSession(ctx, g)
 	if err != nil {
 		return fmt.Errorf("group account sign-in: %w", err)
 	}
@@ -126,8 +126,13 @@ func (s *Service) remove(ctx context.Context, g *row, did, removedBy string) err
 	if removedBy != "" {
 		by = &removedBy
 	}
-	_, err = s.DB.Exec(ctx, `
+	if _, err := s.DB.Exec(ctx, `
 		UPDATE group_members SET left_at = now(), removed_by = $3
-		WHERE group_id = $1 AND did = $2 AND left_at IS NULL`, g.id, did, by)
-	return err
+		WHERE group_id = $1 AND did = $2 AND left_at IS NULL`, g.id, did, by); err != nil {
+		return err
+	}
+	if g.parent == nil {
+		return s.removeFromSubgroups(ctx, g.id, did, removedBy)
+	}
+	return nil
 }

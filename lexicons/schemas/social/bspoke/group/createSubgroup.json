@@ -1,0 +1,69 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.group.createSubgroup",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "Creates a subgroup of a top-level group: a new space under the parent's group account, whose members are the caller and the chosen members of the parent. Any member of the parent may. Unless it's secret, a social.bspoke.group.subgroup record lists it in the parent's space. Retry-safe with clientKey.",
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["parent", "name", "clientKey"],
+          "properties": {
+            "parent": {
+              "type": "string",
+              "format": "space-ref",
+              "description": "The parent group's space."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 640,
+              "maxGraphemes": 64
+            },
+            "description": {
+              "type": "string",
+              "maxLength": 3000,
+              "maxGraphemes": 300
+            },
+            "members": {
+              "type": "array",
+              "maxLength": 100,
+              "items": { "type": "string", "format": "did" },
+              "description": "Members of the parent to add besides the caller."
+            },
+            "secret": {
+              "type": "boolean",
+              "default": false,
+              "description": "Not listed in the parent's space; only its members see it."
+            },
+            "clientKey": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 64,
+              "description": "Repeat on retry so the backend finishes the same subgroup."
+            }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "ref",
+          "ref": "social.bspoke.group.defs#groupView"
+        }
+      },
+      "errors": [
+        {
+          "name": "GroupNotFound",
+          "description": "No such top-level group, or the caller isn't a member."
+        },
+        {
+          "name": "NotParentMember",
+          "description": "A chosen member isn't a member of the parent group."
+        }
+      ]
+    }
+  }
+}

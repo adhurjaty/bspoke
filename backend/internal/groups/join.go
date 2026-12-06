@@ -48,7 +48,7 @@ func (s *Service) Join(ctx context.Context, caller syntax.DID, code string) (*bs
 		return view(&g), nil
 	}
 
-	sess, err := s.PDS.CreateSession(ctx, *g.authority, s.password(g.id))
+	sess, err := s.accountSession(ctx, &g)
 	if err != nil {
 		return nil, fmt.Errorf("group account sign-in: %w", err)
 	}

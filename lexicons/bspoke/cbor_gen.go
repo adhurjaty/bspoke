@@ -2933,6 +2933,374 @@ func (t *GroupCreateGroup_Input) UnmarshalCBOR(r io.Reader) (err error) {
 
 	return nil
 }
+func (t *GroupCreateSubgroup_Input) MarshalCBOR(w io.Writer) error {
+	if t == nil {
+		_, err := w.Write(cbg.CborNull)
+		return err
+	}
+
+	cw := cbg.NewCborWriter(w)
+	fieldCount := 6
+
+	if t.Description == nil {
+		fieldCount--
+	}
+
+	if t.Members == nil {
+		fieldCount--
+	}
+
+	if t.Secret == nil {
+		fieldCount--
+	}
+
+	if _, err := cw.Write(cbg.CborEncodeMajorType(cbg.MajMap, uint64(fieldCount))); err != nil {
+		return err
+	}
+
+	// t.Name (string) (string)
+	if len("name") > 1000000 {
+		return xerrors.Errorf("Value in field \"name\" was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("name"))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string("name")); err != nil {
+		return err
+	}
+
+	if len(t.Name) > 1000000 {
+		return xerrors.Errorf("Value in field t.Name was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len(t.Name))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string(t.Name)); err != nil {
+		return err
+	}
+
+	// t.Parent (string) (string)
+	if len("parent") > 1000000 {
+		return xerrors.Errorf("Value in field \"parent\" was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("parent"))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string("parent")); err != nil {
+		return err
+	}
+
+	if len(t.Parent) > 1000000 {
+		return xerrors.Errorf("Value in field t.Parent was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len(t.Parent))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string(t.Parent)); err != nil {
+		return err
+	}
+
+	// t.Secret (bool) (bool)
+	if t.Secret != nil {
+
+		if len("secret") > 1000000 {
+			return xerrors.Errorf("Value in field \"secret\" was too long")
+		}
+
+		if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("secret"))); err != nil {
+			return err
+		}
+		if _, err := cw.WriteString(string("secret")); err != nil {
+			return err
+		}
+
+		if t.Secret == nil {
+			if _, err := cw.Write(cbg.CborNull); err != nil {
+				return err
+			}
+		} else {
+			if err := cbg.WriteBool(w, *t.Secret); err != nil {
+				return err
+			}
+		}
+	}
+
+	// t.Members ([]string) (slice)
+	if t.Members != nil {
+
+		if len("members") > 1000000 {
+			return xerrors.Errorf("Value in field \"members\" was too long")
+		}
+
+		if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("members"))); err != nil {
+			return err
+		}
+		if _, err := cw.WriteString(string("members")); err != nil {
+			return err
+		}
+
+		if len(t.Members) > 8192 {
+			return xerrors.Errorf("Slice value in field t.Members was too long")
+		}
+
+		if err := cw.WriteMajorTypeHeader(cbg.MajArray, uint64(len(t.Members))); err != nil {
+			return err
+		}
+		for _, v := range t.Members {
+			if len(v) > 1000000 {
+				return xerrors.Errorf("Value in field v was too long")
+			}
+
+			if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len(v))); err != nil {
+				return err
+			}
+			if _, err := cw.WriteString(string(v)); err != nil {
+				return err
+			}
+
+		}
+	}
+
+	// t.ClientKey (string) (string)
+	if len("clientKey") > 1000000 {
+		return xerrors.Errorf("Value in field \"clientKey\" was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("clientKey"))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string("clientKey")); err != nil {
+		return err
+	}
+
+	if len(t.ClientKey) > 1000000 {
+		return xerrors.Errorf("Value in field t.ClientKey was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len(t.ClientKey))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string(t.ClientKey)); err != nil {
+		return err
+	}
+
+	// t.Description (string) (string)
+	if t.Description != nil {
+
+		if len("description") > 1000000 {
+			return xerrors.Errorf("Value in field \"description\" was too long")
+		}
+
+		if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("description"))); err != nil {
+			return err
+		}
+		if _, err := cw.WriteString(string("description")); err != nil {
+			return err
+		}
+
+		if t.Description == nil {
+			if _, err := cw.Write(cbg.CborNull); err != nil {
+				return err
+			}
+		} else {
+			if len(*t.Description) > 1000000 {
+				return xerrors.Errorf("Value in field t.Description was too long")
+			}
+
+			if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len(*t.Description))); err != nil {
+				return err
+			}
+			if _, err := cw.WriteString(string(*t.Description)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (t *GroupCreateSubgroup_Input) UnmarshalCBOR(r io.Reader) (err error) {
+	*t = GroupCreateSubgroup_Input{}
+
+	cr := cbg.NewCborReader(r)
+
+	maj, extra, err := cr.ReadHeader()
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err == io.EOF {
+			err = io.ErrUnexpectedEOF
+		}
+	}()
+
+	if maj != cbg.MajMap {
+		return fmt.Errorf("cbor input should be of type map")
+	}
+
+	if extra > cbg.MaxLength {
+		return fmt.Errorf("GroupCreateSubgroup_Input: map struct too large (%d)", extra)
+	}
+
+	n := extra
+
+	nameBuf := make([]byte, 11)
+	for i := uint64(0); i < n; i++ {
+		nameLen, ok, err := cbg.ReadFullStringIntoBuf(cr, nameBuf, 1000000)
+		if err != nil {
+			return err
+		}
+
+		if !ok {
+			// Field doesn't exist on this type, so ignore it
+			if err := cbg.ScanForLinks(cr, func(cid.Cid) {}); err != nil {
+				return err
+			}
+			continue
+		}
+
+		switch string(nameBuf[:nameLen]) {
+		// t.Name (string) (string)
+		case "name":
+
+			{
+				sval, err := cbg.ReadStringWithMax(cr, 1000000)
+				if err != nil {
+					return err
+				}
+
+				t.Name = string(sval)
+			}
+			// t.Parent (string) (string)
+		case "parent":
+
+			{
+				sval, err := cbg.ReadStringWithMax(cr, 1000000)
+				if err != nil {
+					return err
+				}
+
+				t.Parent = string(sval)
+			}
+			// t.Secret (bool) (bool)
+		case "secret":
+
+			{
+				b, err := cr.ReadByte()
+				if err != nil {
+					return err
+				}
+				if b != cbg.CborNull[0] {
+					if err := cr.UnreadByte(); err != nil {
+						return err
+					}
+
+					maj, extra, err = cr.ReadHeader()
+					if err != nil {
+						return err
+					}
+					if maj != cbg.MajOther {
+						return fmt.Errorf("booleans must be major type 7")
+					}
+
+					var val bool
+					switch extra {
+					case 20:
+						val = false
+					case 21:
+						val = true
+					default:
+						return fmt.Errorf("booleans are either major type 7, value 20 or 21 (got %d)", extra)
+					}
+					t.Secret = &val
+				}
+			}
+			// t.Members ([]string) (slice)
+		case "members":
+
+			maj, extra, err = cr.ReadHeader()
+			if err != nil {
+				return err
+			}
+
+			if extra > 8192 {
+				return fmt.Errorf("t.Members: array too large (%d)", extra)
+			}
+
+			if maj != cbg.MajArray {
+				return fmt.Errorf("expected cbor array")
+			}
+
+			if extra > 0 {
+				t.Members = make([]string, extra)
+			}
+
+			for i := 0; i < int(extra); i++ {
+				{
+					var maj byte
+					var extra uint64
+					var err error
+					_ = maj
+					_ = extra
+					_ = err
+
+					{
+						sval, err := cbg.ReadStringWithMax(cr, 1000000)
+						if err != nil {
+							return err
+						}
+
+						t.Members[i] = string(sval)
+					}
+
+				}
+			}
+			// t.ClientKey (string) (string)
+		case "clientKey":
+
+			{
+				sval, err := cbg.ReadStringWithMax(cr, 1000000)
+				if err != nil {
+					return err
+				}
+
+				t.ClientKey = string(sval)
+			}
+			// t.Description (string) (string)
+		case "description":
+
+			{
+				b, err := cr.ReadByte()
+				if err != nil {
+					return err
+				}
+				if b != cbg.CborNull[0] {
+					if err := cr.UnreadByte(); err != nil {
+						return err
+					}
+
+					sval, err := cbg.ReadStringWithMax(cr, 1000000)
+					if err != nil {
+						return err
+					}
+
+					t.Description = (*string)(&sval)
+				}
+			}
+
+		default:
+			// Field doesn't exist on this type, so ignore it
+			if err := cbg.ScanForLinks(r, func(cid.Cid) {}); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
 func (t *GroupCreateTopic_Input) MarshalCBOR(w io.Writer) error {
 	if t == nil {
 		_, err := w.Write(cbg.CborNull)
@@ -3074,13 +3442,29 @@ func (t *GroupDefs_GroupView) MarshalCBOR(w io.Writer) error {
 	}
 
 	cw := cbg.NewCborWriter(w)
-	fieldCount := 6
+	fieldCount := 10
 
 	if t.Description == nil {
 		fieldCount--
 	}
 
+	if t.Parent == nil {
+		fieldCount--
+	}
+
+	if t.Secret == nil {
+		fieldCount--
+	}
+
+	if t.Subgroups == nil {
+		fieldCount--
+	}
+
 	if t.Topics == nil {
+		fieldCount--
+	}
+
+	if t.ViewerIsMember == nil {
 		fieldCount--
 	}
 
@@ -3157,6 +3541,63 @@ func (t *GroupDefs_GroupView) MarshalCBOR(w io.Writer) error {
 		return err
 	}
 
+	// t.Parent (string) (string)
+	if t.Parent != nil {
+
+		if len("parent") > 1000000 {
+			return xerrors.Errorf("Value in field \"parent\" was too long")
+		}
+
+		if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("parent"))); err != nil {
+			return err
+		}
+		if _, err := cw.WriteString(string("parent")); err != nil {
+			return err
+		}
+
+		if t.Parent == nil {
+			if _, err := cw.Write(cbg.CborNull); err != nil {
+				return err
+			}
+		} else {
+			if len(*t.Parent) > 1000000 {
+				return xerrors.Errorf("Value in field t.Parent was too long")
+			}
+
+			if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len(*t.Parent))); err != nil {
+				return err
+			}
+			if _, err := cw.WriteString(string(*t.Parent)); err != nil {
+				return err
+			}
+		}
+	}
+
+	// t.Secret (bool) (bool)
+	if t.Secret != nil {
+
+		if len("secret") > 1000000 {
+			return xerrors.Errorf("Value in field \"secret\" was too long")
+		}
+
+		if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("secret"))); err != nil {
+			return err
+		}
+		if _, err := cw.WriteString(string("secret")); err != nil {
+			return err
+		}
+
+		if t.Secret == nil {
+			if _, err := cw.Write(cbg.CborNull); err != nil {
+				return err
+			}
+		} else {
+			if err := cbg.WriteBool(w, *t.Secret); err != nil {
+				return err
+			}
+		}
+	}
+
 	// t.Topics ([]*bspoke.GroupDefs_TopicView) (slice)
 	if t.Topics != nil {
 
@@ -3209,6 +3650,35 @@ func (t *GroupDefs_GroupView) MarshalCBOR(w io.Writer) error {
 		return err
 	}
 
+	// t.Subgroups ([]*bspoke.GroupDefs_GroupView) (slice)
+	if t.Subgroups != nil {
+
+		if len("subgroups") > 1000000 {
+			return xerrors.Errorf("Value in field \"subgroups\" was too long")
+		}
+
+		if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("subgroups"))); err != nil {
+			return err
+		}
+		if _, err := cw.WriteString(string("subgroups")); err != nil {
+			return err
+		}
+
+		if len(t.Subgroups) > 8192 {
+			return xerrors.Errorf("Slice value in field t.Subgroups was too long")
+		}
+
+		if err := cw.WriteMajorTypeHeader(cbg.MajArray, uint64(len(t.Subgroups))); err != nil {
+			return err
+		}
+		for _, v := range t.Subgroups {
+			if err := v.MarshalCBOR(cw); err != nil {
+				return err
+			}
+
+		}
+	}
+
 	// t.Description (string) (string)
 	if t.Description != nil {
 
@@ -3236,6 +3706,31 @@ func (t *GroupDefs_GroupView) MarshalCBOR(w io.Writer) error {
 				return err
 			}
 			if _, err := cw.WriteString(string(*t.Description)); err != nil {
+				return err
+			}
+		}
+	}
+
+	// t.ViewerIsMember (bool) (bool)
+	if t.ViewerIsMember != nil {
+
+		if len("viewerIsMember") > 1000000 {
+			return xerrors.Errorf("Value in field \"viewerIsMember\" was too long")
+		}
+
+		if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("viewerIsMember"))); err != nil {
+			return err
+		}
+		if _, err := cw.WriteString(string("viewerIsMember")); err != nil {
+			return err
+		}
+
+		if t.ViewerIsMember == nil {
+			if _, err := cw.Write(cbg.CborNull); err != nil {
+				return err
+			}
+		} else {
+			if err := cbg.WriteBool(w, *t.ViewerIsMember); err != nil {
 				return err
 			}
 		}
@@ -3268,7 +3763,7 @@ func (t *GroupDefs_GroupView) UnmarshalCBOR(r io.Reader) (err error) {
 
 	n := extra
 
-	nameBuf := make([]byte, 11)
+	nameBuf := make([]byte, 14)
 	for i := uint64(0); i < n; i++ {
 		nameLen, ok, err := cbg.ReadFullStringIntoBuf(cr, nameBuf, 1000000)
 		if err != nil {
@@ -3316,6 +3811,60 @@ func (t *GroupDefs_GroupView) UnmarshalCBOR(r io.Reader) (err error) {
 				}
 
 				t.Space = string(sval)
+			}
+			// t.Parent (string) (string)
+		case "parent":
+
+			{
+				b, err := cr.ReadByte()
+				if err != nil {
+					return err
+				}
+				if b != cbg.CborNull[0] {
+					if err := cr.UnreadByte(); err != nil {
+						return err
+					}
+
+					sval, err := cbg.ReadStringWithMax(cr, 1000000)
+					if err != nil {
+						return err
+					}
+
+					t.Parent = (*string)(&sval)
+				}
+			}
+			// t.Secret (bool) (bool)
+		case "secret":
+
+			{
+				b, err := cr.ReadByte()
+				if err != nil {
+					return err
+				}
+				if b != cbg.CborNull[0] {
+					if err := cr.UnreadByte(); err != nil {
+						return err
+					}
+
+					maj, extra, err = cr.ReadHeader()
+					if err != nil {
+						return err
+					}
+					if maj != cbg.MajOther {
+						return fmt.Errorf("booleans must be major type 7")
+					}
+
+					var val bool
+					switch extra {
+					case 20:
+						val = false
+					case 21:
+						val = true
+					default:
+						return fmt.Errorf("booleans are either major type 7, value 20 or 21 (got %d)", extra)
+					}
+					t.Secret = &val
+				}
 			}
 			// t.Topics ([]*bspoke.GroupDefs_TopicView) (slice)
 		case "topics":
@@ -3377,6 +3926,55 @@ func (t *GroupDefs_GroupView) UnmarshalCBOR(r io.Reader) (err error) {
 
 				t.CreatedAt = string(sval)
 			}
+			// t.Subgroups ([]*bspoke.GroupDefs_GroupView) (slice)
+		case "subgroups":
+
+			maj, extra, err = cr.ReadHeader()
+			if err != nil {
+				return err
+			}
+
+			if extra > 8192 {
+				return fmt.Errorf("t.Subgroups: array too large (%d)", extra)
+			}
+
+			if maj != cbg.MajArray {
+				return fmt.Errorf("expected cbor array")
+			}
+
+			if extra > 0 {
+				t.Subgroups = make([]*GroupDefs_GroupView, extra)
+			}
+
+			for i := 0; i < int(extra); i++ {
+				{
+					var maj byte
+					var extra uint64
+					var err error
+					_ = maj
+					_ = extra
+					_ = err
+
+					{
+
+						b, err := cr.ReadByte()
+						if err != nil {
+							return err
+						}
+						if b != cbg.CborNull[0] {
+							if err := cr.UnreadByte(); err != nil {
+								return err
+							}
+							t.Subgroups[i] = new(GroupDefs_GroupView)
+							if err := t.Subgroups[i].UnmarshalCBOR(cr); err != nil {
+								return xerrors.Errorf("unmarshaling t.Subgroups[i] pointer: %w", err)
+							}
+						}
+
+					}
+
+				}
+			}
 			// t.Description (string) (string)
 		case "description":
 
@@ -3396,6 +3994,39 @@ func (t *GroupDefs_GroupView) UnmarshalCBOR(r io.Reader) (err error) {
 					}
 
 					t.Description = (*string)(&sval)
+				}
+			}
+			// t.ViewerIsMember (bool) (bool)
+		case "viewerIsMember":
+
+			{
+				b, err := cr.ReadByte()
+				if err != nil {
+					return err
+				}
+				if b != cbg.CborNull[0] {
+					if err := cr.UnreadByte(); err != nil {
+						return err
+					}
+
+					maj, extra, err = cr.ReadHeader()
+					if err != nil {
+						return err
+					}
+					if maj != cbg.MajOther {
+						return fmt.Errorf("booleans must be major type 7")
+					}
+
+					var val bool
+					switch extra {
+					case 20:
+						val = false
+					case 21:
+						val = true
+					default:
+						return fmt.Errorf("booleans are either major type 7, value 20 or 21 (got %d)", extra)
+					}
+					t.ViewerIsMember = &val
 				}
 			}
 

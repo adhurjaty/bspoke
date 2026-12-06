@@ -7,6 +7,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
+  findGroup,
   getGroups,
   getInviteLink,
   getMembers,
@@ -20,7 +21,11 @@ import {
 import { apiErrorMessage } from '@/lib/errors';
 import { useSession } from '@/lib/session';
 
-/** A group: its members, and for the owner, the invite link. */
+/**
+ * A group or subgroup: topics, subgroups (top-level groups only), members,
+ * and for a top-level group's owner, the invite link. A non-secret subgroup
+ * the viewer isn't in shows only its name.
+ */
 export default function GroupScreen() {
   const { space } = useLocalSearchParams<{ space: string }>();
   const { state } = useSession();
@@ -33,15 +38,27 @@ export default function GroupScreen() {
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const isOwner = !!session && group?.owner === session.did;
+  const isSubgroup = !!group?.parent;
+  const outsider = group?.viewerIsMember === false;
+  const kind = isSubgroup ? 'subgroup' : 'group';
 
   const load = useCallback(async () => {
     if (!session) return;
     try {
-      const [{ groups }, { members }] = await Promise.all([getGroups(session), getMembers(session, space)]);
-      const g = groups.find((x) => x.space === space) ?? null;
+      const { groups } = await getGroups(session);
+      const g = findGroup(groups, space);
       setGroup(g);
-      setMembers(members);
-      if (g && g.owner === session.did) setLink(await getInviteLink(session, space));
+      if (!g) {
+        setError('This group isn’t available to you.');
+        return;
+      }
+      if (g.viewerIsMember === false) {
+        setMembers(null);
+        setError(null);
+        return;
+      }
+      setMembers((await getMembers(session, space)).members);
+      if (g.owner === session.did && !g.parent) setLink(await getInviteLink(session, space));
       setError(null);
     } catch (e) {
       setError(apiErrorMessage(e, 'load the group'));
@@ -88,7 +105,10 @@ export default function GroupScreen() {
     ]);
 
   const remove = (m: Member) =>
-    Alert.alert(`Remove ${label(m)}?`, 'Their messages stay. They can rejoin with a current invite link.', [
+    Alert.alert(
+      `Remove ${label(m)}?`,
+      isSubgroup ? 'Their messages stay.' : 'Their messages stay. They can rejoin with a current invite link. They’ll also leave its subgroups.',
+      [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Remove',
@@ -99,21 +119,28 @@ export default function GroupScreen() {
             setMembers((ms) => ms?.filter((x) => x.did !== m.did) ?? null);
           }),
       },
-    ]);
+      ],
+    );
 
   const leave = () =>
-    Alert.alert(`Leave ${group?.name ?? 'this group'}?`, 'Your messages stay. You can rejoin with a current invite link.', [
+    Alert.alert(
+      `Leave ${group?.name ?? 'this group'}?`,
+      isSubgroup
+        ? 'Your messages stay. There’s no way to rejoin a subgroup yet.'
+        : 'Your messages stay. You can rejoin with a current invite link. You’ll also leave its subgroups.',
+      [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Leave',
         style: 'destructive',
         onPress: () =>
-          act('leave the group', async () => {
+          act(`leave the ${kind}`, async () => {
             await leaveGroup(session!, space);
             router.dismissTo('/groups');
           }),
       },
-    ]);
+      ],
+    );
 
   if (!group && !error) {
     return (
@@ -134,7 +161,18 @@ export default function GroupScreen() {
         {error && <ThemedText type="small">{error}</ThemedText>}
         {group?.description ? <ThemedText themeColor="textSecondary">{group.description}</ThemedText> : null}
 
-        {group && (
+        {isSubgroup && (
+          <ThemedText type="small" themeColor="textSecondary">
+            {group?.secret ? 'Secret subgroup: only its members know it exists.' : 'Subgroup'}
+          </ThemedText>
+        )}
+        {outsider && (
+          <ThemedText type="small" themeColor="textSecondary">
+            You’re not in this subgroup. Ask someone in it to add you.
+          </ThemedText>
+        )}
+
+        {group && !outsider && (
           <>
             <View style={styles.sectionHeader}>
               <ThemedText type="smallBold">Topics</ThemedText>
@@ -171,7 +209,47 @@ export default function GroupScreen() {
           </>
         )}
 
-        {isOwner && (
+        {group && !isSubgroup && (
+          <>
+            <View style={styles.sectionHeader}>
+              <ThemedText type="smallBold">Subgroups</ThemedText>
+              <Pressable
+                onPress={() => router.push({ pathname: '/groups/new-subgroup', params: { parent: space } })}
+                accessibilityRole="button"
+                hitSlop={Spacing.two}>
+                <ThemedText type="small" themeColor="textSecondary">
+                  New subgroup
+                </ThemedText>
+              </Pressable>
+            </View>
+            {!group.subgroups?.length && (
+              <ThemedText type="small" themeColor="textSecondary">
+                A smaller circle inside this group, with its own chat.
+              </ThemedText>
+            )}
+            {group.subgroups?.map((sg) => (
+              <Pressable
+                key={sg.space}
+                onPress={() => router.push({ pathname: '/groups/[space]', params: { space: sg.space } })}
+                accessibilityRole="button"
+                accessibilityLabel={sg.name}
+                style={[styles.member, { backgroundColor: theme.backgroundElement }]}>
+                <View style={styles.memberText}>
+                  <ThemedText type="small" numberOfLines={1}>
+                    {sg.name}
+                  </ThemedText>
+                  {(sg.secret || sg.viewerIsMember === false) && (
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {sg.secret ? 'Secret' : 'You’re not in it'}
+                    </ThemedText>
+                  )}
+                </View>
+              </Pressable>
+            ))}
+          </>
+        )}
+
+        {isOwner && !isSubgroup && (
           <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
             <ThemedText type="smallBold">Invite link</ThemedText>
             <ThemedText type="small" themeColor="textSecondary" selectable>
@@ -201,7 +279,7 @@ export default function GroupScreen() {
           </View>
         )}
 
-        <ThemedText type="smallBold">Members{members ? ` (${members.length})` : ''}</ThemedText>
+        {!outsider && <ThemedText type="smallBold">Members{members ? ` (${members.length})` : ''}</ThemedText>}
         {members?.map((m) => (
           <View key={m.did} style={[styles.member, { backgroundColor: theme.backgroundElement }]}>
             <View style={styles.memberText}>
@@ -225,13 +303,13 @@ export default function GroupScreen() {
           </View>
         ))}
 
-        {group && !isOwner && (
+        {group && !isOwner && !outsider && (
           <Pressable
             onPress={leave}
             disabled={busy}
             accessibilityRole="button"
             style={[styles.button, styles.secondary, styles.leave, { borderColor: theme.text, opacity: busy ? 0.4 : 1 }]}>
-            <ThemedText type="smallBold">Leave group</ThemedText>
+            <ThemedText type="smallBold">Leave {kind}</ThemedText>
           </Pressable>
         )}
       </ScrollView>

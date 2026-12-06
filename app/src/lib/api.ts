@@ -41,6 +41,28 @@ export function createGroup(
   return call(session, 'POST', 'social.bspoke.group.createGroup', input);
 }
 
+/**
+ * Creates a subgroup of a top-level group: the caller plus the chosen
+ * members of the parent. A secret one isn't listed to the parent's other
+ * members. Retry with the same clientKey, as for createGroup.
+ */
+export function createSubgroup(
+  session: AppSession,
+  input: { parent: string; name: string; members: string[]; secret: boolean; clientKey: string },
+): Promise<Group> {
+  return call(session, 'POST', 'social.bspoke.group.createSubgroup', input);
+}
+
+/** Finds a group or subgroup by space in getGroups' two-level list. */
+export function findGroup(groups: Group[], space: string): Group | null {
+  for (const g of groups) {
+    if (g.space === space) return g;
+    const sub = g.subgroups?.find((s) => s.space === space);
+    if (sub) return sub;
+  }
+  return null;
+}
+
 /** The name of the group an invite code belongs to. Public: no session needed. */
 export async function getInvitePreview(code: string): Promise<{ name: string }> {
   const res = await fetch(`${API_URL}/xrpc/social.bspoke.group.getInvitePreview?${new URLSearchParams({ code })}`);

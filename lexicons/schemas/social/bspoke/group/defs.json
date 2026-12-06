@@ -44,6 +44,27 @@
             "ref": "#topicView"
           },
           "description": "The group's channels: general first, then pinned topics by position, then topics only seen in messages, most recently active first."
+        },
+        "parent": {
+          "type": "string",
+          "format": "space-ref",
+          "description": "The parent group's space, for a subgroup."
+        },
+        "secret": {
+          "type": "boolean",
+          "description": "A secret subgroup: only its members see it."
+        },
+        "viewerIsMember": {
+          "type": "boolean",
+          "description": "For a subgroup: whether the caller is in it. Non-secret subgroups are listed to every member of the parent."
+        },
+        "subgroups": {
+          "type": "array",
+          "items": {
+            "type": "ref",
+            "ref": "#groupView"
+          },
+          "description": "In getGroups, a top-level group's subgroups: those the caller is in, and the non-secret ones."
         }
       }
     },

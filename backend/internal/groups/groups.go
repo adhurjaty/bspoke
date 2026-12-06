@@ -91,7 +91,26 @@ type row struct {
 	id, owner, name, status string
 	description             *string
 	authority, space        *string
+	parent                  *string // parent group's ID, for a subgroup
+	secret                  bool
 	createdAt               time.Time
+}
+
+// groupColumns are what scanRow reads, in order (prefix with an alias as needed).
+const groupColumns = `id, owner_did, name, description, authority_did, space_uri, status, created_at, parent_id, secret`
+
+func scanRow(r pgx.Row, g *row) error {
+	return r.Scan(&g.id, &g.owner, &g.name, &g.description, &g.authority, &g.space, &g.status, &g.createdAt, &g.parent, &g.secret)
+}
+
+// accountSession signs in as the group's account: its own for a top-level
+// group, the parent's for a subgroup (whose space lives under it).
+func (s *Service) accountSession(ctx context.Context, g *row) (*pds.Session, error) {
+	id := g.id
+	if g.parent != nil {
+		id = *g.parent
+	}
+	return s.PDS.CreateSession(ctx, *g.authority, s.password(id))
 }
 
 // Create creates a top-level group owned by owner, or finishes the one a
@@ -146,27 +165,41 @@ func (s *Service) mayCreate(ctx context.Context, caller syntax.DID, clientKey st
 	return nil
 }
 
-// List returns the groups did belongs to, newest first.
+// List returns the top-level groups did belongs to, newest first, each
+// with its subgroups: those did is in, and the non-secret ones (marked
+// viewerIsMember false). Groups did is in carry their topics.
 func (s *Service) List(ctx context.Context, did syntax.DID) ([]*bspoke.GroupDefs_GroupView, error) {
 	rows, err := s.DB.Query(ctx, `
-		SELECT g.id, g.owner_did, g.name, g.description, g.authority_did, g.space_uri, g.status, g.created_at
-		FROM groups g JOIN group_members m ON m.group_id = g.id AND m.left_at IS NULL
-		WHERE m.did = $1 AND g.status = 'ready'
+		SELECT `+prefixed("g")+`,
+		       EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.did = $1 AND m.left_at IS NULL)
+		FROM groups g
+		WHERE g.status = 'ready' AND (
+		      (g.parent_id IS NULL AND EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.did = $1 AND m.left_at IS NULL))
+		   OR (g.parent_id IN (SELECT m.group_id FROM group_members m WHERE m.did = $1 AND m.left_at IS NULL)
+		       AND (NOT g.secret OR EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.did = $1 AND m.left_at IS NULL))))
 		ORDER BY g.created_at DESC, g.id DESC`, did.String())
 	if err != nil {
 		return nil, err
 	}
-	out := []*bspoke.GroupDefs_GroupView{}
-	ids := []string{}
-	spaces := map[string]string{}
+	type item struct {
+		g      row
+		member bool
+		view   *bspoke.GroupDefs_GroupView
+	}
+	var items []*item
+	byID := map[string]*item{}
+	spaces := map[string]string{} // groups did is in: id -> space, for topics
 	for rows.Next() {
-		var g row
-		if err := rows.Scan(&g.id, &g.owner, &g.name, &g.description, &g.authority, &g.space, &g.status, &g.createdAt); err != nil {
+		it := &item{}
+		if err := rows.Scan(&it.g.id, &it.g.owner, &it.g.name, &it.g.description, &it.g.authority, &it.g.space, &it.g.status, &it.g.createdAt, &it.g.parent, &it.g.secret, &it.member); err != nil {
 			return nil, err
 		}
-		out = append(out, view(&g))
-		ids = append(ids, g.id)
-		spaces[g.id] = *g.space
+		it.view = view(&it.g)
+		items = append(items, it)
+		byID[it.g.id] = it
+		if it.member {
+			spaces[it.g.id] = *it.g.space
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -175,10 +208,33 @@ func (s *Service) List(ctx context.Context, did syntax.DID) ([]*bspoke.GroupDefs
 	if err != nil {
 		return nil, err
 	}
-	for i, id := range ids {
-		out[i].Topics = topics[id]
+	out := []*bspoke.GroupDefs_GroupView{}
+	for _, it := range items {
+		it.view.Topics = topics[it.g.id]
+		if it.g.parent == nil {
+			out = append(out, it.view)
+			continue
+		}
+		parent := byID[*it.g.parent]
+		if parent == nil {
+			continue
+		}
+		member := it.member
+		it.view.ViewerIsMember = &member
+		it.view.Parent = parent.g.space
+		// Oldest first within a parent, so new subgroups go to the end.
+		parent.view.Subgroups = append([]*bspoke.GroupDefs_GroupView{it.view}, parent.view.Subgroups...)
 	}
 	return out, nil
+}
+
+// prefixed is groupColumns with each column qualified by alias.
+func prefixed(alias string) string {
+	cols := strings.Split(groupColumns, ", ")
+	for i, c := range cols {
+		cols[i] = alias + "." + c
+	}
+	return strings.Join(cols, ", ")
 }
 
 // provision runs every creation step. Each one is safe to repeat, so a
@@ -202,7 +258,7 @@ func (s *Service) provision(ctx context.Context, g *row) error {
 			return err
 		}
 		g.authority = &sess.DID
-	} else if sess, err = s.PDS.CreateSession(ctx, *g.authority, password); err != nil {
+	} else if sess, err = s.accountSession(ctx, g); err != nil {
 		return fmt.Errorf("group account sign-in: %w", err)
 	}
 
@@ -269,7 +325,7 @@ func (s *Service) SpaceSession(ctx context.Context, space string) (*pds.Session,
 	if err != nil {
 		return nil, err
 	}
-	return s.PDS.CreateSession(ctx, *g.authority, s.password(g.id))
+	return s.accountSession(ctx, g)
 }
 
 func handleTaken(err error) bool {
@@ -279,10 +335,7 @@ func handleTaken(err error) bool {
 
 func (s *Service) load(ctx context.Context, where string, args ...any) (*row, error) {
 	var g row
-	err := s.DB.QueryRow(ctx, `
-		SELECT id, owner_did, name, description, authority_did, space_uri, status, created_at
-		FROM groups `+where, args...).
-		Scan(&g.id, &g.owner, &g.name, &g.description, &g.authority, &g.space, &g.status, &g.createdAt)
+	err := scanRow(s.DB.QueryRow(ctx, `SELECT `+groupColumns+` FROM groups `+where, args...), &g)
 	return &g, err
 }
 
@@ -310,6 +363,10 @@ func view(g *row) *bspoke.GroupDefs_GroupView {
 	v := &bspoke.GroupDefs_GroupView{Name: g.name, Description: g.description, Owner: g.owner, CreatedAt: g.createdAt.UTC().Format(datetimeLayout)}
 	if g.space != nil {
 		v.Space = *g.space
+	}
+	if g.secret {
+		secret := true
+		v.Secret = &secret
 	}
 	return v
 }

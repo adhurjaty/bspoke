@@ -75,6 +75,15 @@ q=$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1], s
 msgs=$(curl -sS --fail-with-body -H "authorization: Bearer $(sa social.bspoke.chat.getMessages)" \
   "$API/xrpc/social.bspoke.chat.getMessages?space=$q&topic=general" | j "['messages'].__len__()")
 [ "$msgs" = 0 ] || { echo "messages: $msgs (want 0)"; exit 1; }
+# The second account makes a subgroup with the first: a second space under
+# the same group account, listed (not secret) and nested in getGroups.
+sub=$(curl -sS --fail-with-body -H "authorization: Bearer $(sa social.bspoke.group.createSubgroup)" -H 'content-type: application/json' \
+  -d "{\"parent\":\"$group\",\"name\":\"Smoke subgroup\",\"members\":[\"$did\"],\"clientKey\":\"$name-sub\"}" \
+  $API/xrpc/social.bspoke.group.createSubgroup | j "['space']")
+nested=$(curl -sS --fail-with-body -H "authorization: Bearer $(sa social.bspoke.group.getGroups)" \
+  $API/xrpc/social.bspoke.group.getGroups | j "['groups'][0]['subgroups'][0]['space']")
+[ "$nested" = "$sub" ] && [ "${sub%/*/*}" = "${group%/*/*}" ] || { echo "subgroup $sub, nested $nested; want it under $group's account"; exit 1; }
+echo "subgroup created under the group's account and nested in getGroups"
 count=$(curl -sS --fail-with-body -H "authorization: Bearer $(sa social.bspoke.group.getMembers)" \
   "$API/xrpc/social.bspoke.group.getMembers?space=$q" | j "['members'].__len__()")
 curl -sS --fail-with-body -o /dev/null -H "authorization: Bearer $(sa social.bspoke.group.leaveGroup)" -H 'content-type: application/json' \

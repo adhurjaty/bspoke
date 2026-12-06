@@ -13,10 +13,18 @@ type GroupDefs_GroupView struct {
 	Name        string  `json:"name" cborgen:"name"`
 	// owner: The member who created the group.
 	Owner string `json:"owner" cborgen:"owner"`
+	// parent: The parent group's space, for a subgroup.
+	Parent *string `json:"parent,omitempty" cborgen:"parent,omitempty"`
+	// secret: A secret subgroup: only its members see it.
+	Secret *bool `json:"secret,omitempty" cborgen:"secret,omitempty"`
 	// space: The group's space. Identifies the group.
 	Space string `json:"space" cborgen:"space"`
+	// subgroups: In getGroups, a top-level group's subgroups: those the caller is in, and the non-secret ones.
+	Subgroups []*GroupDefs_GroupView `json:"subgroups,omitempty" cborgen:"subgroups,omitempty"`
 	// topics: The group's channels: general first, then pinned topics by position, then topics only seen in messages, most recently active first.
 	Topics []*GroupDefs_TopicView `json:"topics,omitempty" cborgen:"topics,omitempty"`
+	// viewerIsMember: For a subgroup: whether the caller is in it. Non-secret subgroups are listed to every member of the parent.
+	ViewerIsMember *bool `json:"viewerIsMember,omitempty" cborgen:"viewerIsMember,omitempty"`
 }
 
 // GroupDefs_InviteLink is a "inviteLink" in the social.bspoke.group.defs schema.

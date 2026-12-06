@@ -17,6 +17,7 @@ var types = []any{
 	bspoke.ChatReaction{},
 	bspoke.GroupAppInstall{},
 	bspoke.GroupCreateGroup_Input{},
+	bspoke.GroupCreateSubgroup_Input{},
 	bspoke.GroupCreateTopic_Input{},
 	bspoke.GroupDefs_GroupView{},
 	bspoke.GroupDefs_InviteLink{},

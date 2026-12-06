@@ -53,7 +53,7 @@ func (s *Service) CreateTopic(ctx context.Context, caller syntax.DID, space, nam
 		return nil, err
 	}
 	now := time.Now().UTC()
-	sess, err := s.PDS.CreateSession(ctx, *g.authority, s.password(g.id))
+	sess, err := s.accountSession(ctx, g)
 	if err != nil {
 		return nil, fmt.Errorf("group account sign-in: %w", err)
 	}

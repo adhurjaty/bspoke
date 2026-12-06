@@ -29,7 +29,9 @@ Backend API (XRPC on `did:web:api.bspoke.social#bspoke_api`, service auth):
 | `social.bspoke.group.leaveGroup` | procedure; not the owner |
 | `social.bspoke.group.removeMember` | procedure; owner only |
 | `social.bspoke.group.getInvitePreview` | query; **public** (no service auth), rate-limited per IP; the group's name for an invite code |
-| `social.bspoke.group.defs` | shared `groupView`, `inviteLink`, `memberView` |
+| `social.bspoke.group.createTopic` | procedure; members; pins a topic (group account writes `group.topic`) |
+| `social.bspoke.group.createSubgroup` | procedure; members of a top-level group; retry-safe with `clientKey`; members limited to the parent's |
+| `social.bspoke.group.defs` | shared `groupView` (with `topics`, `subgroups`), `topicView`, `inviteLink`, `memberView` |
 | `social.bspoke.chat.getMessages` | query; members only; newest first, by topic or all, cursor paging |
 | `social.bspoke.chat.defs` | shared `messageView`, `authorView` |
 
