@@ -1,0 +1,69 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.chat.defs",
+  "defs": {
+    "messageView": {
+      "type": "object",
+      "description": "A chat message as the bspoke backend indexed it from the author's repo.",
+      "required": ["uri", "author", "text", "topic", "createdAt", "sentAt"],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "description": "The message record's URI (at:space/<authority>/<type>/<skey>/<author>/social.bspoke.chat.message/<rkey>)."
+        },
+        "cid": {
+          "type": "string",
+          "format": "cid"
+        },
+        "author": {
+          "type": "ref",
+          "ref": "#authorView"
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 20000,
+          "maxGraphemes": 2000
+        },
+        "topic": {
+          "type": "string",
+          "format": "record-key",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "datetime",
+          "description": "The record's createdAt, as the author's app set it."
+        },
+        "sentAt": {
+          "type": "string",
+          "format": "datetime",
+          "description": "When the author's PDS accepted it (from the record key). Messages are ordered by this."
+        },
+        "editedAt": {
+          "type": "string",
+          "format": "datetime",
+          "description": "When the message was last edited, if it was."
+        }
+      }
+    },
+    "authorView": {
+      "type": "object",
+      "required": ["did", "isMember"],
+      "properties": {
+        "did": {
+          "type": "string",
+          "format": "did"
+        },
+        "handle": {
+          "type": "string",
+          "format": "handle",
+          "description": "Absent when the handle doesn't verify."
+        },
+        "isMember": {
+          "type": "boolean",
+          "description": "False when the author has left or was removed: their messages stay, shown as \"(removed)\"."
+        }
+      }
+    }
+  }
+}

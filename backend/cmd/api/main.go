@@ -44,6 +44,7 @@ import (
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"golang.org/x/time/rate"
 
+	"github.com/adhurjaty/bspoke/backend/internal/chat"
 	"github.com/adhurjaty/bspoke/backend/internal/db"
 	"github.com/adhurjaty/bspoke/backend/internal/didweb"
 	"github.com/adhurjaty/bspoke/backend/internal/groups"
@@ -127,6 +128,7 @@ func run(ctx context.Context) error {
 	validator := &auth.ServiceAuthValidator{Audience: didweb.Audience(host), Dir: dir}
 	api := server.New(host, version, pool, validator, serviceauth.RejectBlueskyHosted(dir))
 	groupSvc.Register(api.HandleXRPC, api.HandlePublicXRPC)
+	(&chat.Service{DB: pool, Handles: groupSvc.Handles}).Register(api.HandleXRPC)
 	signinSvc.Register(api.HandlePublicXRPC)
 	srv := &http.Server{
 		Addr:              ":" + envOr("PORT", "8080"),

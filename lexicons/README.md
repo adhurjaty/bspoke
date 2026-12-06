@@ -30,6 +30,8 @@ Backend API (XRPC on `did:web:api.bspoke.social#bspoke_api`, service auth):
 | `social.bspoke.group.removeMember` | procedure; owner only |
 | `social.bspoke.group.getInvitePreview` | query; **public** (no service auth), rate-limited per IP; the group's name for an invite code |
 | `social.bspoke.group.defs` | shared `groupView`, `inviteLink`, `memberView` |
+| `social.bspoke.chat.getMessages` | query; members only; newest first, by topic or all, cursor paging |
+| `social.bspoke.chat.defs` | shared `messageView`, `authorView` |
 
 The space type's `collections` (what a bare `space:social.bspoke.group` OAuth
 grant expands to) lists only the member collections. `group.*` records are

@@ -1,0 +1,63 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.chat.getMessages",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "A group's messages, newest first. Deleted messages are left out. Members only.",
+      "parameters": {
+        "type": "params",
+        "required": ["space"],
+        "properties": {
+          "space": {
+            "type": "string",
+            "format": "space-ref",
+            "description": "The group's space."
+          },
+          "topic": {
+            "type": "string",
+            "format": "record-key",
+            "maxLength": 64,
+            "description": "Only this topic's messages. Omit for every topic."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50
+          },
+          "cursor": {
+            "type": "string",
+            "description": "From the previous page's output; returns the messages before it."
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["messages"],
+          "properties": {
+            "messages": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "social.bspoke.chat.defs#messageView"
+              }
+            },
+            "cursor": {
+              "type": "string",
+              "description": "Absent on the last page."
+            }
+          }
+        }
+      },
+      "errors": [
+        {
+          "name": "GroupNotFound",
+          "description": "No such group, or the caller isn't a member."
+        }
+      ]
+    }
+  }
+}

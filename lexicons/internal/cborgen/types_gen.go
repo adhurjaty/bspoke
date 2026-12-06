@@ -7,6 +7,9 @@ import "github.com/adhurjaty/bspoke/lexicons/bspoke"
 var types = []any{
 	bspoke.AuthSignInWithGoogle_Input{},
 	bspoke.AuthSignInWithGoogle_Output{},
+	bspoke.ChatDefs_AuthorView{},
+	bspoke.ChatDefs_MessageView{},
+	bspoke.ChatGetMessages_Output{},
 	bspoke.ChatMessage{},
 	bspoke.ChatMessage_ImageEmbed{},
 	bspoke.ChatMessage_RecordEmbed{},

@@ -70,6 +70,11 @@ listed=$(curl -sS --fail-with-body -H "authorization: Bearer $(sa social.bspoke.
 echo "second account ${name}b.test joined with the link and lists the group"
 
 q=$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1], safe=''))" "$group")
+# No indexer locally (no sync service), so history is empty; this checks the
+# route, service auth and membership check.
+msgs=$(curl -sS --fail-with-body -H "authorization: Bearer $(sa social.bspoke.chat.getMessages)" \
+  "$API/xrpc/social.bspoke.chat.getMessages?space=$q&topic=general" | j "['messages'].__len__()")
+[ "$msgs" = 0 ] || { echo "messages: $msgs (want 0)"; exit 1; }
 count=$(curl -sS --fail-with-body -H "authorization: Bearer $(sa social.bspoke.group.getMembers)" \
   "$API/xrpc/social.bspoke.group.getMembers?space=$q" | j "['members'].__len__()")
 curl -sS --fail-with-body -o /dev/null -H "authorization: Bearer $(sa social.bspoke.group.leaveGroup)" -H 'content-type: application/json' \

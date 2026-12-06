@@ -11,6 +11,8 @@
     "app.bsky.richtext.facet",
     "com.atproto.repo.strongRef",
     "social.bspoke.auth.signInWithGoogle",
+    "social.bspoke.chat.defs",
+    "social.bspoke.chat.getMessages",
     "social.bspoke.chat.message",
     "social.bspoke.chat.reaction",
     "social.bspoke.group",
@@ -43,6 +45,14 @@
     "social.bspoke.auth.signInWithGoogle": {
       "uri": "file://./schemas/social/bspoke/auth/signInWithGoogle.json",
       "cid": "bafyreib5quq4dgvgniytje6hyiuchb5gw6fir3pjohqut3ds2ahvl7zkei"
+    },
+    "social.bspoke.chat.defs": {
+      "uri": "file://./schemas/social/bspoke/chat/defs.json",
+      "cid": "bafyreicrrra2rzr32fztga6yypdvwm2mdmfeeg4imukmsrcr3uqi6mexx4"
+    },
+    "social.bspoke.chat.getMessages": {
+      "uri": "file://./schemas/social/bspoke/chat/getMessages.json",
+      "cid": "bafyreihlppeg4n3oem2sog64lk2xkupczqmt52elo5ppakgq3pa7wwjmji"
     },
     "social.bspoke.chat.message": {
       "uri": "file://./schemas/social/bspoke/chat/message.json",
