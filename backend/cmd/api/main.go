@@ -85,11 +85,12 @@ func run(ctx context.Context) error {
 		EmailDomain:  emailDomain,
 	}
 	groupSvc := &groups.Service{
-		DB:           pool,
-		PDS:          pdsClient,
-		Secret:       []byte(groupSecret),
-		HandleDomain: envOr("GROUP_HANDLE_DOMAIN", "bspoke.social"),
-		EmailDomain:  emailDomain,
+		DB:            pool,
+		PDS:           pdsClient,
+		Secret:        []byte(groupSecret),
+		HandleDomain:  envOr("GROUP_HANDLE_DOMAIN", "bspoke.social"),
+		EmailDomain:   emailDomain,
+		InviteBaseURL: envOr("INVITE_BASE_URL", "https://bspoke.social/i/"),
 	}
 
 	dir := serviceauth.NewDirectory(envOr("PLC_URL", identity.DefaultPLCURL), "bspoke-api/"+version)

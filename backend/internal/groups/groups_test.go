@@ -95,7 +95,7 @@ func (f *fakePDS) PutMembers(_ context.Context, s *pds.Session, space string, me
 }
 
 func newService(t *testing.T, p PDS) *Service {
-	return &Service{DB: dbtest.Open(t), PDS: p, Secret: []byte("test-secret-test-secret-test-secret"), HandleDomain: "test", EmailDomain: "example.test"}
+	return &Service{DB: dbtest.Open(t), PDS: p, Secret: []byte("test-secret-test-secret-test-secret"), HandleDomain: "test", EmailDomain: "example.test", InviteBaseURL: "https://bspoke.test/i/"}
 }
 
 func TestCreateAndList(t *testing.T) {

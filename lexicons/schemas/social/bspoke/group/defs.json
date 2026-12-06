@@ -33,6 +33,21 @@
           "format": "datetime"
         }
       }
+    },
+    "inviteLink": {
+      "type": "object",
+      "description": "A group's current invite link. Anyone with it can join the group; resetting it makes the old link stop working.",
+      "required": ["url", "createdAt"],
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "datetime"
+        }
+      }
     }
   }
 }

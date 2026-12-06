@@ -18,8 +18,10 @@
     "social.bspoke.group.createGroup",
     "social.bspoke.group.defs",
     "social.bspoke.group.getGroups",
+    "social.bspoke.group.getInviteLink",
     "social.bspoke.group.member",
     "social.bspoke.group.profile",
+    "social.bspoke.group.resetInviteLink",
     "social.bspoke.group.role",
     "social.bspoke.group.subgroup",
     "social.bspoke.group.topic"
@@ -59,11 +61,15 @@
     },
     "social.bspoke.group.defs": {
       "uri": "file://./schemas/social/bspoke/group/defs.json",
-      "cid": "bafyreib5nves5lotekvp7nlklzyhll3eg2cyembephrhtlmn3lxu4ka3xi"
+      "cid": "bafyreigjb72kdlgcbgf22bkprjdxx6jbjowdk3jbohojcghiz3fjinevwe"
     },
     "social.bspoke.group.getGroups": {
       "uri": "file://./schemas/social/bspoke/group/getGroups.json",
       "cid": "bafyreihruwjvhkpcuz5k6mmubbtrztkcusc7jt3f6dwqwgtsiuqot42gre"
+    },
+    "social.bspoke.group.getInviteLink": {
+      "uri": "file://./schemas/social/bspoke/group/getInviteLink.json",
+      "cid": "bafyreibbkoaz6xgbqzlsctkvozavqxtjgogfxjedtmu3ay3vfga5lsdso4"
     },
     "social.bspoke.group.member": {
       "uri": "file://./schemas/social/bspoke/group/member.json",
@@ -72,6 +78,10 @@
     "social.bspoke.group.profile": {
       "uri": "file://./schemas/social/bspoke/group/profile.json",
       "cid": "bafyreidd22cekxclay5qhv6b2at7pl26u6bsu6julwahbzmgek6oj3rc4q"
+    },
+    "social.bspoke.group.resetInviteLink": {
+      "uri": "file://./schemas/social/bspoke/group/resetInviteLink.json",
+      "cid": "bafyreihvr5apvln76thzodfp2hrhsxosukvoitzgtkitfe46l2rusdtdsy"
     },
     "social.bspoke.group.role": {
       "uri": "file://./schemas/social/bspoke/group/role.json",

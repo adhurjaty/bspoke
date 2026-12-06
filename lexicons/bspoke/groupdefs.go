@@ -16,3 +16,11 @@ type GroupDefs_GroupView struct {
 	// space: The group's space. Identifies the group.
 	Space string `json:"space" cborgen:"space"`
 }
+
+// GroupDefs_InviteLink is a "inviteLink" in the social.bspoke.group.defs schema.
+//
+// A group's current invite link. Anyone with it can join the group; resetting it makes the old link stop working.
+type GroupDefs_InviteLink struct {
+	CreatedAt string `json:"createdAt" cborgen:"createdAt"`
+	Url       string `json:"url" cborgen:"url"`
+}

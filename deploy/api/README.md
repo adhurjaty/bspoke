@@ -20,8 +20,11 @@ file records it.
   with the PDS admin API (`com.atproto.admin.updateAccountPassword`).
   `BRIDGE_SECRET` (copy in `~/.config/bspoke/bridge-secret`) does the same
   for Google (and later Apple) users' accounts, with the same warning.
+  The group secret also derives invite codes (only their hashes are stored),
+  so changing it breaks every outstanding invite link too.
   Optional: `GOOGLE_CLIENT_IDS` overrides the accepted Google client IDs
-  (default: the web client in `backend/cmd/api/main.go`).
+  (default: the web client in `backend/cmd/api/main.go`); `INVITE_BASE_URL`
+  (default `https://bspoke.social/i/`).
 - **Database:** Coolify Postgres `postgres` (`gjplf0hzcuaufmnaryjqyjte`),
   `postgres:18-alpine`, user and database `bspoke`, reachable only on the
   `coolify` network. Password in `~/.config/bspoke/postgres-password` on the

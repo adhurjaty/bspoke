@@ -39,3 +39,13 @@ listed=$(curl -sS --fail-with-body -H "authorization: Bearer $(sa social.bspoke.
   $API/xrpc/social.bspoke.group.getGroups | j "['groups'][0]['space']")
 [ "$listed" = "$group" ] || { echo "getGroups returned $listed, want $group"; exit 1; }
 echo "group created and listed: $group"
+
+# The owner's invite link: stable until reset.
+q=$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1], safe=''))" "$group")
+link() { curl -sS --fail-with-body -H "authorization: Bearer $(sa social.bspoke.group.getInviteLink)" \
+  "$API/xrpc/social.bspoke.group.getInviteLink?space=$q" | j "['url']"; }
+first=$(link); [ "$(link)" = "$first" ] || { echo "getInviteLink changed without a reset"; exit 1; }
+reset=$(curl -sS --fail-with-body -H "authorization: Bearer $(sa social.bspoke.group.resetInviteLink)" -H 'content-type: application/json' \
+  -d "{\"space\":\"$group\"}" $API/xrpc/social.bspoke.group.resetInviteLink | j "['url']")
+[ "$reset" != "$first" ] && [ "$(link)" = "$reset" ] || { echo "resetInviteLink didn't replace the link"; exit 1; }
+echo "invite link fetched and reset: ${reset%/*}/…"

@@ -52,6 +52,8 @@ type Service struct {
 	Secret       []byte // derives group account passwords; never rotate without migrating them
 	HandleDomain string // group accounts are g-<id>.<HandleDomain>
 	EmailDomain  string // placeholder emails g-<id>@<EmailDomain>
+	// InviteBaseURL prefixes invite codes, e.g. "https://bspoke.social/i/".
+	InviteBaseURL string
 }
 
 // CreateInput is a createGroup request.
