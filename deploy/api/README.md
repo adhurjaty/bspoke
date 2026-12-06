@@ -22,6 +22,13 @@ file records it.
   for Google (and later Apple) users' accounts, with the same warning.
   The group secret also derives invite codes (only their hashes are stored),
   so changing it breaks every outstanding invite link too.
+  `SYNC_URL=http://bspoke-sync-7i4cnxyxcglo3e623nh7v3za:3002` and
+  `BROKER_SECRET` (copy in `~/.config/bspoke/broker-token`) turn on the
+  indexer (T1): the API dials the sync service's broker port over Coolify's
+  shared `coolify` network, so the sync service needs "Connect to predefined
+  network" (`connect_to_docker_network`) on. Unset `SYNC_URL` and the API runs
+  without indexing. Only one broker connection works at a time: stop any spike
+  consumer first. The cursor lives in `sync_cursors`, so restarts resume.
   Optional: `GOOGLE_CLIENT_IDS` overrides the accepted Google client IDs
   (default: the web client in `backend/cmd/api/main.go`); `INVITE_BASE_URL`
   (default `https://bspoke.social/i/`); `WEB_ORIGINS` (default
