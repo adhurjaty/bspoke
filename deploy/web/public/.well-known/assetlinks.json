@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "social.bspoke",
+      "sha256_cert_fingerprints": [
+        "EC:3C:60:8E:4A:09:6A:C4:BA:B5:70:AF:E1:27:35:2C:C2:58:8F:79:85:DC:2A:84:39:0E:F4:69:A7:08:31:43",
+        "FA:C6:17:45:DC:09:03:78:6F:B9:ED:E6:2A:96:2B:39:9F:73:48:F0:BB:6F:89:9B:83:32:66:75:91:03:3B:9C"
+      ]
+    }
+  }
+]
