@@ -7,6 +7,8 @@ import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { SignInCancelled } from '@/lib/google';
+import { setPendingInvite, usePendingInvite } from '@/lib/invite';
+import { useInvitePreview } from '@/lib/use-invite-preview';
 import { UnsupportedHostError } from '@/lib/hosts';
 import { useSession } from '@/lib/session';
 
@@ -20,6 +22,8 @@ export function SignIn() {
   const [handle, setHandle] = useState('');
   const [busy, setBusy] = useState<'google' | 'handle' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const invite = usePendingInvite();
+  const preview = useInvitePreview(invite);
 
   const submit = async () => {
     const input = handle.trim().replace(/^@/, '');
@@ -46,6 +50,18 @@ export function SignIn() {
       <SafeAreaView style={styles.safeArea}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.form}>
           <ThemedText type="title">bspoke</ThemedText>
+          {invite && preview.status === 'ok' && (
+            <ThemedText>
+              Sign in to join <ThemedText type="smallBold">{preview.name}</ThemedText>.
+            </ThemedText>
+          )}
+          {invite && preview.status === 'invalid' && (
+            <Pressable onPress={() => setPendingInvite(null)} accessibilityRole="button">
+              <ThemedText type="small" themeColor="textSecondary">
+                That invite link is no longer valid: ask for a new one. (Dismiss)
+              </ThemedText>
+            </Pressable>
+          )}
           <Pressable
             onPress={google}
             disabled={busy !== null}

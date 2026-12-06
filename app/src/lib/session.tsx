@@ -4,7 +4,8 @@ import { createMMKV } from 'react-native-mmkv';
 import type { AppSession } from '@/lib/app-session';
 import { signInWithGoogle, signOutOfGoogle } from '@/lib/google';
 import { assertSupportedHost, isBlueskyHost, UnsupportedHostError } from '@/lib/hosts';
-import { oauthClient, onSessionDeleted } from '@/lib/oauth';
+import { getPendingInvite } from '@/lib/invite';
+import { oauthClient, onSessionDeleted, requiredScopes } from '@/lib/oauth';
 import { onPasswordSessionDeleted, PasswordSession } from '@/lib/password-session';
 
 // Sessions are stored per DID (by the OAuth client, or PasswordSession for
@@ -22,7 +23,15 @@ async function restoreSession(did: string): Promise<AppSession> {
     if (!session) throw new Error('no stored session');
     return session;
   }
-  return oauthClient.restore(did);
+  const session = await oauthClient.restore(did);
+  // A session granted before an update lacks the scopes for newer backend
+  // methods, and the PDS won't widen it: end it so the user signs in again.
+  const granted = new Set((await session.getTokenInfo(false)).scope.split(' '));
+  if (requiredScopes.some((s) => !granted.has(s))) {
+    await session.signOut().catch(() => {});
+    throw new Error('session predates the current scopes');
+  }
+  return session;
 }
 
 type State =
@@ -105,7 +114,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signInGoogle = useCallback(async () => {
-    const { created, ...data } = await signInWithGoogle();
+    const { created, ...data } = await signInWithGoogle(getPendingInvite());
     const session = await PasswordSession.create(data);
     store.set(CURRENT_DID, session.did);
     store.set(CURRENT_KIND, 'google');

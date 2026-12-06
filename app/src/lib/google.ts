@@ -20,9 +20,10 @@ export class SignInCancelled extends Error {
 
 /**
  * Runs Google's sign-in, then exchanges the ID token with the backend for a
- * session on our PDS (creating the account on first sign-in).
+ * session on our PDS. A first sign-in creates the account, which needs an
+ * invite code; existing accounts don't.
  */
-export async function signInWithGoogle(): Promise<SessionData & { created: boolean }> {
+export async function signInWithGoogle(inviteCode?: string | null): Promise<SessionData & { created: boolean }> {
   let idToken: string | null;
   try {
     await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
@@ -38,10 +39,15 @@ export async function signInWithGoogle(): Promise<SessionData & { created: boole
   const res = await fetch(`${API_URL}/xrpc/social.bspoke.auth.signInWithGoogle`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ idToken }),
+    body: JSON.stringify(inviteCode ? { idToken, inviteCode } : { idToken }),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.message ?? `sign-in failed (${res.status})`);
+  if (!res.ok) {
+    // Forget the account choice, so trying again (say, with another
+    // account, or once invited) shows the picker.
+    await signOutOfGoogle();
+    throw new Error(data.message ?? `sign-in failed (${res.status})`);
+  }
   return data as SessionData & { created: boolean };
 }
 

@@ -6,6 +6,15 @@ import metadataJson from '../../../deploy/web/public/oauth-client-metadata.json'
 // Parsed (not cast) so a malformed metadata file fails loudly at startup.
 const clientMetadata = oauthClientMetadataSchema.parse(metadataJson);
 
+/**
+ * The backend methods the app asks for (its rpc: scopes; adding a method adds
+ * one). Only these are compared with a session's grant: the PDS rewrites the
+ * space: scope (it adds the collections), but returns rpc: scopes verbatim.
+ */
+export const requiredScopes: readonly string[] = (clientMetadata.scope ?? '')
+  .split(' ')
+  .filter((s) => s.startsWith('rpc:'));
+
 type DeletedListener = (did: string) => void;
 const deletedListeners = new Set<DeletedListener>();
 

@@ -85,7 +85,10 @@ export default function GroupsScreen() {
             )
           }
           renderItem={({ item }) => (
-            <View style={[styles.row, { backgroundColor: theme.backgroundElement }]}>
+            <Pressable
+              onPress={() => router.push({ pathname: '/groups/[space]', params: { space: item.space } })}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.row, { backgroundColor: theme.backgroundElement, opacity: pressed ? 0.7 : 1 }]}>
               <ThemedText type="smallBold">{item.name}</ThemedText>
               {item.description ? (
                 <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
@@ -97,7 +100,7 @@ export default function GroupsScreen() {
                   You own this group
                 </ThemedText>
               ) : null}
-            </View>
+            </Pressable>
           )}
         />
       )}

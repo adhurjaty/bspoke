@@ -9,6 +9,8 @@ export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://api.bspoke.so
 const API_AUD = `did:web:${encodeURIComponent(new URL(API_URL).host)}#bspoke_api`;
 
 export type Group = social.bspoke.group.defs.GroupView;
+export type Member = social.bspoke.group.defs.MemberView;
+export type InviteLink = social.bspoke.group.defs.InviteLink;
 
 /** An XRPC error from the backend or the PDS. */
 export class ApiError extends Error {
@@ -37,6 +39,39 @@ export function createGroup(
   return call(session, 'POST', 'social.bspoke.group.createGroup', input);
 }
 
+/** The name of the group an invite code belongs to. Public: no session needed. */
+export async function getInvitePreview(code: string): Promise<{ name: string }> {
+  const res = await fetch(`${API_URL}/xrpc/social.bspoke.group.getInvitePreview?${new URLSearchParams({ code })}`);
+  return parse(res);
+}
+
+/** Joins the group an invite code belongs to (a no-op if already a member). */
+export function joinGroup(session: AppSession, code: string): Promise<Group> {
+  return call(session, 'POST', 'social.bspoke.group.joinGroup', { code });
+}
+
+/** The group's invite link (owner only), created on first use. */
+export function getInviteLink(session: AppSession, space: string): Promise<InviteLink> {
+  return call(session, 'GET', `social.bspoke.group.getInviteLink?${new URLSearchParams({ space })}`);
+}
+
+/** Replaces the group's invite link; the old one stops working. */
+export function resetInviteLink(session: AppSession, space: string): Promise<InviteLink> {
+  return call(session, 'POST', 'social.bspoke.group.resetInviteLink', { space });
+}
+
+export function getMembers(session: AppSession, space: string): Promise<{ members: Member[] }> {
+  return call(session, 'GET', `social.bspoke.group.getMembers?${new URLSearchParams({ space })}`);
+}
+
+export function leaveGroup(session: AppSession, space: string): Promise<void> {
+  return call(session, 'POST', 'social.bspoke.group.leaveGroup', { space });
+}
+
+export function removeMember(session: AppSession, space: string, member: string): Promise<void> {
+  return call(session, 'POST', 'social.bspoke.group.removeMember', { space, member });
+}
+
 /**
  * A key for createGroup's clientKey. It only has to be unique among one
  * user's own create requests (it's not a secret), so Math.random is enough.
@@ -45,9 +80,10 @@ export function newClientKey(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 }
 
-async function call<T>(session: AppSession, method: 'GET' | 'POST', nsid: string, body?: unknown): Promise<T> {
-  const token = await serviceAuth(session, nsid);
-  const res = await fetch(`${API_URL}/xrpc/${nsid}`, {
+// path is the method's NSID, plus a query string for GETs.
+async function call<T>(session: AppSession, method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  const token = await serviceAuth(session, path.split('?')[0]);
+  const res = await fetch(`${API_URL}/xrpc/${path}`, {
     method,
     headers: {
       authorization: `Bearer ${token}`,

@@ -5,7 +5,9 @@ import { useColorScheme } from 'react-native';
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import AppTabs from '@/components/app-tabs';
 import { ChooseHandle } from '@/components/choose-handle';
+import { JoinInvite } from '@/components/join-invite';
 import { SignIn } from '@/components/sign-in';
+import { usePendingInvite } from '@/lib/invite';
 import { SessionProvider, useSession } from '@/lib/session';
 
 SplashScreen.preventAutoHideAsync();
@@ -24,7 +26,16 @@ export default function TabLayout() {
 
 function Root() {
   const { state } = useSession();
+  const invite = usePendingInvite();
   if (state.status === 'restoring') return null;
   if (state.status !== 'signedIn') return <SignIn />;
-  return state.handle === 'ok' ? <AppTabs /> : <ChooseHandle />;
+  if (state.handle !== 'ok') return <ChooseHandle />;
+  // The join screen sits over the tabs (not instead of them) so that joining
+  // can navigate to the group.
+  return (
+    <>
+      <AppTabs />
+      {invite && <JoinInvite code={invite} />}
+    </>
+  );
 }
