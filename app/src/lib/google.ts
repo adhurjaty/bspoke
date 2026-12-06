@@ -11,6 +11,14 @@ GoogleSignin.configure({
   iosClientId: '708171874870-tku2rra3c36r08tul00kptuhcpf5pbsj.apps.googleusercontent.com',
 });
 
+/** The backend turned the sign-in down; the message is written for the user. */
+export class SignInRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SignInRefused';
+  }
+}
+
 export class SignInCancelled extends Error {
   constructor() {
     super('Sign-in was cancelled');
@@ -46,6 +54,7 @@ export async function signInWithGoogle(inviteCode?: string | null): Promise<Sess
     // Forget the account choice, so trying again (say, with another
     // account, or once invited) shows the picker.
     await signOutOfGoogle();
+    if (typeof data.message === 'string' && res.status === 403) throw new SignInRefused(data.message);
     throw new Error(data.message ?? `sign-in failed (${res.status})`);
   }
   return data as SessionData & { created: boolean };

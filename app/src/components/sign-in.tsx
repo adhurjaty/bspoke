@@ -6,7 +6,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { SignInCancelled } from '@/lib/google';
+import { SignInCancelled, SignInRefused } from '@/lib/google';
 import { setPendingInvite, usePendingInvite } from '@/lib/invite';
 import { useInvitePreview } from '@/lib/use-invite-preview';
 import { UnsupportedHostError } from '@/lib/hosts';
@@ -124,6 +124,7 @@ function signInError(e: unknown): string {
     return "Bluesky accounts can't join bspoke yet: Bluesky hasn't turned on the group features we need. Accounts on other atproto hosts work.";
   }
   if (e instanceof SignInCancelled) return 'Sign-in was cancelled.';
+  if (e instanceof SignInRefused) return e.message;
   const msg = e instanceof Error ? e.message : String(e);
   if (/cancel|dismiss/i.test(msg)) return 'Sign-in was cancelled.';
   if (/resolve|handle/i.test(msg)) return "Couldn't find that handle. Check the spelling.";
