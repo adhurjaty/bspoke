@@ -8,5 +8,5 @@ The [v1 project plan](https://claude.ai/artifact/3QdFF2zChKgmjAucqTB1sw) lays ou
 | M1 | Accounts and groups | [M1.md](M1.md) |
 | M2 | Invitations: invite links, joining, member list, leave and remove | [M2.md](M2.md) |
 | M3 | Subgroups, topics, messages and home feed | [M3.md](M3.md) |
-| M4 | Push notifications and moderation (report, block, takedowns) | not started |
+| M4 | Push notifications and moderation (report, block, takedowns) | [M4.md](M4.md) |
 | M5 | Hardening and launch (reconciler, metrics, restore drill, TestFlight and Play testing) | not started |
