@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -8,7 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import type { FeedItem } from '@/lib/api';
+import { findGroup, getGroups, type FeedItem, type Group } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useHome } from '@/lib/use-home';
 
@@ -22,11 +22,33 @@ export default function HomeScreen() {
   const theme = useTheme();
   const home = useHome(session);
   const [showAccount, setShowAccount] = useState(false);
+  // Feed items carry the topic's slug; its display name comes from getGroups.
+  const [groups, setGroups] = useState<Group[]>([]);
+  useFocusEffect(
+    useCallback(() => {
+      if (!session) return;
+      let current = true;
+      getGroups(session)
+        .then((r) => current && setGroups(r.groups))
+        .catch(() => {}); // the slug will do
+      return () => {
+        current = false;
+      };
+    }, [session]),
+  );
+  const topicName = (space: string, slug: string) =>
+    findGroup(groups, space)?.topics?.find((t) => t.slug === slug)?.name ?? slug;
 
   const open = (it: FeedItem) =>
     router.push({
       pathname: '/groups/chat',
-      params: { space: it.group.space, topic: it.message.topic, name: it.group.name, from: 'home' },
+      params: {
+        space: it.group.space,
+        topic: it.message.topic,
+        topicName: topicName(it.group.space, it.message.topic),
+        name: it.group.name,
+        from: 'home',
+      },
     });
 
   const renderItem = ({ item }: { item: FeedItem }) => {
@@ -34,14 +56,15 @@ export default function HomeScreen() {
     const mine = m.author.did === session?.did;
     const who = mine ? 'You' : m.author.handle ? `@${m.author.handle}` : m.author.did;
     const where = item.group.parent ? `${item.group.parent.name} › ${item.group.name}` : item.group.name;
+    const topic = topicName(item.group.space, m.topic);
     return (
       <Pressable
         onPress={() => open(item)}
         accessibilityRole="button"
-        accessibilityLabel={`${who} in ${where}, #${m.topic}: ${m.text}`}
+        accessibilityLabel={`${who} in ${where}, #${topic}: ${m.text}`}
         style={[styles.item, { backgroundColor: theme.backgroundElement }]}>
         <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-          {where} · #{m.topic}
+          {where} · #{topic}
         </ThemedText>
         <ThemedText type="smallBold" numberOfLines={1}>
           {who}
