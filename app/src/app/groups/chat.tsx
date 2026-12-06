@@ -1,9 +1,10 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -68,6 +69,24 @@ export default function ChatScreen() {
   // The message being edited: the composer saves into it instead of sending.
   const [editing, setEditing] = useState<MessageView | null>(null);
   const [saving, setSaving] = useState(false);
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  // Android draws edge to edge, so the window doesn't shrink for the keyboard
+  // and KeyboardAvoidingView (which measures against its parent, not the
+  // window) under-pads. Pad by the keyboard's actual overlap instead.
+  const container = useRef<ComponentRef<typeof View>>(null);
+  const [keyboardInset, setKeyboardInset] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const show = Keyboard.addListener('keyboardDidShow', (e) => {
+      // The measured box includes the padding, so this holds while padded too.
+      container.current?.measureInWindow((_x, y, _w, h) => setKeyboardInset(Math.max(0, y + h - e.endCoordinates.screenY)));
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardInset(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   // Inverted list: index 0 is at the bottom, so newest first, ours last sent at the very bottom.
   const rows: Row[] = [
@@ -122,6 +141,8 @@ export default function ChatScreen() {
           setEditing(m);
           setDraft(m.text);
           setComposeError(null);
+          // After the alert has closed, or the focus goes nowhere.
+          setTimeout(() => input.current?.focus(), 250);
         },
       },
     ]);
@@ -185,62 +206,65 @@ export default function ChatScreen() {
         style={styles.container}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={HEADER_OFFSET}>
-        {chat.messages === null && !chat.error ? (
-          <ActivityIndicator style={styles.container} />
-        ) : (
-          <FlatList
-            inverted
-            data={rows}
-            keyExtractor={(r) => (r.kind === 'message' ? r.m.uri : r.o.id)}
-            renderItem={renderRow}
-            contentContainerStyle={styles.list}
-            onEndReached={chat.loadOlder}
-            onEndReachedThreshold={0.5}
-            refreshControl={<RefreshControl refreshing={chat.refreshing} onRefresh={chat.refresh} />}
-            ListFooterComponent={
-              rows.length === 0 ? (
-                <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
-                  No messages yet. Say hello.
-                </ThemedText>
-              ) : undefined
-            }
-          />
-        )}
-        {(chat.error || composeError) && (
-          <ThemedText type="small" style={styles.error}>
-            {composeError ?? chat.error}
-          </ThemedText>
-        )}
-        {editing && (
-          <View style={[styles.editing, { borderTopColor: theme.backgroundSelected }]}>
-            <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={styles.container}>
-              Editing your message
+        <View ref={container} style={[styles.container, { paddingBottom: keyboardInset }]}>
+          {chat.messages === null && !chat.error ? (
+            <ActivityIndicator style={styles.container} />
+          ) : (
+            <FlatList
+              inverted
+              data={rows}
+              keyExtractor={(r) => (r.kind === 'message' ? r.m.uri : r.o.id)}
+              renderItem={renderRow}
+              contentContainerStyle={styles.list}
+              onEndReached={chat.loadOlder}
+              onEndReachedThreshold={0.5}
+              refreshControl={<RefreshControl refreshing={chat.refreshing} onRefresh={chat.refresh} />}
+              ListFooterComponent={
+                rows.length === 0 ? (
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
+                    No messages yet. Say hello.
+                  </ThemedText>
+                ) : undefined
+              }
+            />
+          )}
+          {(chat.error || composeError) && (
+            <ThemedText type="small" style={styles.error}>
+              {composeError ?? chat.error}
             </ThemedText>
-            <Pressable onPress={stopEditing} accessibilityRole="button" hitSlop={Spacing.two}>
-              <ThemedText type="smallBold">Cancel</ThemedText>
+          )}
+          {editing && (
+            <View style={[styles.editing, { borderTopColor: theme.backgroundSelected }]}>
+              <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={styles.container}>
+                Editing your message
+              </ThemedText>
+              <Pressable onPress={stopEditing} accessibilityRole="button" hitSlop={Spacing.two}>
+                <ThemedText type="smallBold">Cancel</ThemedText>
+              </Pressable>
+            </View>
+          )}
+          <View style={[styles.composer, { borderTopColor: theme.backgroundSelected }]}>
+            <TextInput
+              ref={input}
+              value={draft}
+              onChangeText={setDraft}
+              placeholder={editing ? 'Edit message' : `Message #${label}`}
+              placeholderTextColor={theme.textSecondary}
+              multiline
+              style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
+              accessibilityLabel="Message"
+            />
+            <Pressable
+              onPress={submit}
+              disabled={!draft.trim() || !session || saving}
+              accessibilityRole="button"
+              accessibilityLabel={editing ? 'Save' : 'Send'}
+              style={[styles.send, { backgroundColor: theme.text, opacity: draft.trim() && !saving ? 1 : 0.4 }]}>
+              <ThemedText type="smallBold" style={{ color: theme.background }}>
+                {editing ? 'Save' : 'Send'}
+              </ThemedText>
             </Pressable>
           </View>
-        )}
-        <View style={[styles.composer, { borderTopColor: theme.backgroundSelected }]}>
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            placeholder={editing ? 'Edit message' : `Message #${label}`}
-            placeholderTextColor={theme.textSecondary}
-            multiline
-            style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
-            accessibilityLabel="Message"
-          />
-          <Pressable
-            onPress={submit}
-            disabled={!draft.trim() || !session || saving}
-            accessibilityRole="button"
-            accessibilityLabel={editing ? 'Save' : 'Send'}
-            style={[styles.send, { backgroundColor: theme.text, opacity: draft.trim() && !saving ? 1 : 0.4 }]}>
-            <ThemedText type="smallBold" style={{ color: theme.background }}>
-              {editing ? 'Save' : 'Send'}
-            </ThemedText>
-          </Pressable>
         </View>
       </KeyboardAvoidingView>
     </ThemedView>
