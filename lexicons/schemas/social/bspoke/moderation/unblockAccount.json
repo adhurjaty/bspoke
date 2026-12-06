@@ -1,0 +1,25 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.moderation.unblockAccount",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "Undo a block. Unblocking an account that isn't blocked does nothing.",
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "subject"
+          ],
+          "properties": {
+            "subject": {
+              "type": "string",
+              "format": "did"
+            }
+          }
+        }
+      }
+    }
+  }
+}

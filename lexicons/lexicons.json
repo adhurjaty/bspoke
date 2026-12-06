@@ -35,7 +35,17 @@
     "social.bspoke.group.resetInviteLink",
     "social.bspoke.group.role",
     "social.bspoke.group.subgroup",
-    "social.bspoke.group.topic"
+    "social.bspoke.group.topic",
+    "social.bspoke.moderation.blockAccount",
+    "social.bspoke.moderation.createReport",
+    "social.bspoke.moderation.defs",
+    "social.bspoke.moderation.dismissReports",
+    "social.bspoke.moderation.getBlocks",
+    "social.bspoke.moderation.getReports",
+    "social.bspoke.moderation.takedown",
+    "social.bspoke.moderation.unblockAccount",
+    "social.bspoke.notification.registerPush",
+    "social.bspoke.notification.unregisterPush"
   ],
   "resolutions": {
     "app.bsky.richtext.facet": {
@@ -149,6 +159,46 @@
     "social.bspoke.group.topic": {
       "uri": "file://./schemas/social/bspoke/group/topic.json",
       "cid": "bafyreiaahbmwhqfq7r3a5ifrxeyy3pckc2d4ojh4rbh2plp4qhw2lvr6ii"
+    },
+    "social.bspoke.moderation.blockAccount": {
+      "uri": "file://./schemas/social/bspoke/moderation/blockAccount.json",
+      "cid": "bafyreifwg332ehzv7hgb6rwquu7yhnae3x62ffdssx6fy57boj5tzz677e"
+    },
+    "social.bspoke.moderation.createReport": {
+      "uri": "file://./schemas/social/bspoke/moderation/createReport.json",
+      "cid": "bafyreifqs3tgpc5chrpm7wjq2ipv2hmscyikbjngaeork2r6jriqlmkxdi"
+    },
+    "social.bspoke.moderation.defs": {
+      "uri": "file://./schemas/social/bspoke/moderation/defs.json",
+      "cid": "bafyreigo7bhak5huhb4ba363ucrpv5lppgkvzb4snvwmzddedoewnjyr7e"
+    },
+    "social.bspoke.moderation.dismissReports": {
+      "uri": "file://./schemas/social/bspoke/moderation/dismissReports.json",
+      "cid": "bafyreiea6epfqicc2drjqiuj74jxemjvsy3bq4ek44e4hi6ir55d5cplo4"
+    },
+    "social.bspoke.moderation.getBlocks": {
+      "uri": "file://./schemas/social/bspoke/moderation/getBlocks.json",
+      "cid": "bafyreid4toscl3f2wn7j5dqcm3uhet6q4hjqc5xjbfcuvk3xkofkdjadm4"
+    },
+    "social.bspoke.moderation.getReports": {
+      "uri": "file://./schemas/social/bspoke/moderation/getReports.json",
+      "cid": "bafyreidzg6l2tdfxyhebypxvhcgk52rd7k27sugo45niv2ejrel7lal76q"
+    },
+    "social.bspoke.moderation.takedown": {
+      "uri": "file://./schemas/social/bspoke/moderation/takedown.json",
+      "cid": "bafyreiglpy23mfxdd44wthuzfs4g6vzwv5rayui2bowg7mohqvciq4g62m"
+    },
+    "social.bspoke.moderation.unblockAccount": {
+      "uri": "file://./schemas/social/bspoke/moderation/unblockAccount.json",
+      "cid": "bafyreihn44hb7mudqrij2cizfvhke7szjjq5j323l7aonan66ljtej6hey"
+    },
+    "social.bspoke.notification.registerPush": {
+      "uri": "file://./schemas/social/bspoke/notification/registerPush.json",
+      "cid": "bafyreigavnuvxcodvgeeelhflqkvxtzhy6oyuojcg4q5ih37k3noroouvu"
+    },
+    "social.bspoke.notification.unregisterPush": {
+      "uri": "file://./schemas/social/bspoke/notification/unregisterPush.json",
+      "cid": "bafyreiajg4knbtlj7t4d3fsgr4zejjrdpvn55ac5yiuuibv6vbgryljdnu"
     }
   }
 }

@@ -1,0 +1,82 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.moderation.defs",
+  "defs": {
+    "reportView": {
+      "type": "object",
+      "description": "An open report, as the group's owner sees it.",
+      "required": [
+        "id",
+        "reason",
+        "reporter",
+        "message",
+        "createdAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "tid"
+        },
+        "reason": {
+          "type": "string",
+          "knownValues": [
+            "spam",
+            "harassment",
+            "other"
+          ]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 3000,
+          "maxGraphemes": 300
+        },
+        "reporter": {
+          "type": "ref",
+          "ref": "social.bspoke.chat.defs#authorView"
+        },
+        "message": {
+          "type": "ref",
+          "ref": "social.bspoke.chat.defs#messageView"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "datetime"
+        }
+      }
+    },
+    "blockView": {
+      "type": "object",
+      "required": [
+        "subject",
+        "createdAt"
+      ],
+      "properties": {
+        "subject": {
+          "type": "ref",
+          "ref": "#blockedAccount"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "datetime"
+        }
+      }
+    },
+    "blockedAccount": {
+      "type": "object",
+      "required": [
+        "did"
+      ],
+      "properties": {
+        "did": {
+          "type": "string",
+          "format": "did"
+        },
+        "handle": {
+          "type": "string",
+          "format": "handle",
+          "description": "Absent when the handle doesn't verify."
+        }
+      }
+    }
+  }
+}
