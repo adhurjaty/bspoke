@@ -129,6 +129,16 @@ func (c *Client) ListMembers(ctx context.Context, s *Session, space string) ([]M
 	return out.Members, err
 }
 
+// GetDelegationToken returns a delegation token for the session's account
+// to read space, which the sync service exchanges for a space credential.
+func (c *Client) GetDelegationToken(ctx context.Context, s *Session, space string) (string, error) {
+	var out struct {
+		Token string `json:"token"`
+	}
+	err := c.do(ctx, http.MethodGet, "com.atproto.space.getDelegationToken?"+url.Values{"space": {space}}.Encode(), bearer(s), nil, &out)
+	return out.Token, err
+}
+
 func (c *Client) adminAuth() string {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte("admin:"+c.AdminPassword))
 }

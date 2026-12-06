@@ -205,3 +205,22 @@ func (l *lockedPDS) DeleteRecord(ctx context.Context, sess *pds.Session, sp, c, 
 	defer l.mu.Unlock()
 	return l.fakePDS.DeleteRecord(ctx, sess, sp, c, k)
 }
+
+// The indexer hears about a new space and a new member right away.
+func TestSpaceChangedHints(t *testing.T) {
+	ctx := context.Background()
+	s := newService(t, newFakePDS())
+	var hints []string
+	s.SpaceChanged = func(space string) { hints = append(hints, space) }
+	space := newGroup(t, s)
+	if _, err := s.Join(ctx, other, inviteCode(t, s, space)); err != nil {
+		t.Fatal(err)
+	}
+	if len(hints) != 2 || hints[0] != space || hints[1] != space {
+		t.Fatalf("hints = %v, want the space on create and on join", hints)
+	}
+	got, err := s.Spaces(ctx)
+	if err != nil || len(got) != 1 || got[0] != space {
+		t.Fatalf("Spaces = %v, %v", got, err)
+	}
+}

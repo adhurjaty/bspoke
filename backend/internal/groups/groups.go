@@ -77,6 +77,9 @@ type Service struct {
 	Creators []string
 	// Handles names members in getMembers; nil leaves handles out.
 	Handles Handles
+	// SpaceChanged, if set, is told when a space is created or gains a
+	// member, so the indexer picks it up at once (it must not block).
+	SpaceChanged func(space string)
 }
 
 // CreateInput is a createGroup request.
@@ -211,7 +214,7 @@ func (s *Service) provision(ctx context.Context, g *row) error {
 		return fmt.Errorf("member record: %w", err)
 	}
 
-	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO group_members (group_id, did, joined_at) VALUES ($1, $2, $3)
 			ON CONFLICT (group_id, did) WHERE left_at IS NULL DO NOTHING`, g.id, g.owner, g.createdAt); err != nil {
@@ -221,6 +224,38 @@ func (s *Service) provision(ctx context.Context, g *row) error {
 		g.status = "ready"
 		return err
 	})
+	if err == nil {
+		s.spaceChanged(space)
+	}
+	return err
+}
+
+func (s *Service) spaceChanged(space string) {
+	if s.SpaceChanged != nil {
+		s.SpaceChanged(space)
+	}
+}
+
+// Spaces returns every ready group's space: the spaces the indexer syncs.
+func (s *Service) Spaces(ctx context.Context) ([]string, error) {
+	rows, err := s.DB.Query(ctx, `SELECT space_uri FROM groups WHERE status = 'ready' AND space_uri IS NOT NULL`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// SpaceSession signs in as the account that owns space (its group's
+// account). It returns ErrGroupNotFound for a space that isn't a ready group's.
+func (s *Service) SpaceSession(ctx context.Context, space string) (*pds.Session, error) {
+	g, err := s.load(ctx, `WHERE space_uri = $1 AND status = 'ready'`, space)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrGroupNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.PDS.CreateSession(ctx, *g.authority, s.password(g.id))
 }
 
 func handleTaken(err error) bool {

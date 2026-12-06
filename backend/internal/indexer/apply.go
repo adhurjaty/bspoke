@@ -1,0 +1,144 @@
+package indexer
+
+import (
+	"context"
+	"log/slog"
+	"time"
+	"unicode/utf8"
+
+	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/bluesky-social/jetstream-spaces/jetstream"
+	"github.com/jackc/pgx/v5"
+	"github.com/rivo/uniseg"
+
+	"github.com/adhurjaty/bspoke/backend/internal/chat"
+)
+
+const messageNSID = "social.bspoke.chat.message"
+
+// clockSlack allows for the gap between our clock (membership periods) and
+// the author's PDS clock (the rkey TID) at either end of a membership.
+const clockSlack = time.Minute
+
+// apply writes one batch and its cursor in a single transaction, so a crash
+// part-way replays the whole batch, and the seq checks make that harmless.
+func (ix *Indexer) apply(ctx context.Context, events []jetstream.Event, cursor uint64) error {
+	return pgx.BeginFunc(ctx, ix.cfg.DB, func(tx pgx.Tx) error {
+		for i := range events {
+			if err := applyEvent(ctx, tx, &events[i]); err != nil {
+				return err
+			}
+		}
+		if cursor == 0 {
+			return nil
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO sync_cursors (name, seq) VALUES ($1, $2)
+			ON CONFLICT (name) DO UPDATE SET seq = GREATEST(sync_cursors.seq, EXCLUDED.seq), updated_at = now()`,
+			cursorName, int64(cursor))
+		return err
+	})
+}
+
+func (ix *Indexer) cursor(ctx context.Context) (uint64, error) {
+	var seq int64
+	err := ix.cfg.DB.QueryRow(ctx, `SELECT seq FROM sync_cursors WHERE name = $1`, cursorName).Scan(&seq)
+	if err == pgx.ErrNoRows {
+		return 0, nil
+	}
+	return uint64(seq), err
+}
+
+func applyEvent(ctx context.Context, tx pgx.Tx, ev *jetstream.Event) error {
+	c := ev.Commit
+	if c == nil || c.Collection != messageNSID {
+		return nil // sync markers, scope changes, group records
+	}
+	log := slog.With("space", ev.Space, "author", ev.DID, "rkey", c.Rkey, "seq", ev.Seq)
+	var groupID string
+	err := tx.QueryRow(ctx, `SELECT id FROM groups WHERE space_uri = $1`, ev.Space).Scan(&groupID)
+	if err == pgx.ErrNoRows {
+		return nil // a space of our type that isn't one of our groups
+	}
+	if err != nil {
+		return err
+	}
+	tid, err := syntax.ParseTID(c.Rkey)
+	if err != nil {
+		log.Warn("indexer: message rkey isn't a TID; ignored")
+		return nil
+	}
+	uri := ev.Space + "/" + ev.DID + "/" + messageNSID + "/" + c.Rkey
+	at := time.UnixMicro(ev.TimeUS)
+
+	if c.Operation == jetstream.OpDelete {
+		_, err := tx.Exec(ctx, `
+			UPDATE messages SET text = '', deleted_at = $2, seq = $3
+			WHERE uri = $1 AND seq < $3`, uri, at, int64(ev.Seq))
+		return err
+	}
+
+	text, topic, created, ok := parseMessage(c.Record)
+	if !ok {
+		log.Warn("indexer: invalid message record; ignored")
+		return nil
+	}
+	sent := tid.Time()
+	if created.IsZero() {
+		created = sent
+	}
+	// Only messages written while the author was a member count (M2-D5):
+	// each rejoin backfills the author's old messages again, which are kept,
+	// but nothing they wrote outside a membership period is.
+	var member bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM group_members
+		WHERE group_id = $1 AND did = $2 AND joined_at <= $3 AND (left_at IS NULL OR left_at >= $4))`,
+		groupID, ev.DID, sent.Add(clockSlack), sent.Add(-clockSlack)).Scan(&member); err != nil {
+		return err
+	}
+	if !member {
+		log.Info("indexer: message from outside a membership period; ignored")
+		return nil
+	}
+	var edited *time.Time
+	if c.Operation == jetstream.OpUpdate {
+		edited = &at
+	}
+	_, err = tx.Exec(ctx, `
+		INSERT INTO messages (uri, space, author_did, rkey, topic, text, cid, created_at, sent_at, edited_at, seq)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		ON CONFLICT (uri) DO UPDATE SET
+			topic = EXCLUDED.topic, text = EXCLUDED.text, cid = EXCLUDED.cid, created_at = EXCLUDED.created_at,
+			edited_at = COALESCE(EXCLUDED.edited_at, messages.edited_at), deleted_at = NULL, seq = EXCLUDED.seq
+		WHERE messages.seq < EXCLUDED.seq`,
+		uri, ev.Space, ev.DID, c.Rkey, topic, text, nullable(c.CID), created, sent, edited, int64(ev.Seq))
+	return err
+}
+
+// parseMessage checks a message record against the lexicon's limits. A
+// missing or invalid topic falls back to the default; createdAt is zero if
+// it doesn't parse.
+func parseMessage(rec map[string]any) (text, topic string, created time.Time, ok bool) {
+	text, ok = rec["text"].(string)
+	if !ok || len(text) > 20000 || !utf8.ValidString(text) || uniseg.GraphemeClusterCount(text) > 2000 {
+		return "", "", time.Time{}, false
+	}
+	topic, _ = rec["topic"].(string)
+	if _, err := syntax.ParseRecordKey(topic); err != nil || len(topic) > 64 {
+		topic = chat.DefaultTopic
+	}
+	if s, _ := rec["createdAt"].(string); s != "" {
+		if dt, err := syntax.ParseDatetimeLenient(s); err == nil {
+			created = dt.Time()
+		}
+	}
+	return text, topic, created, true
+}
+
+func nullable(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}

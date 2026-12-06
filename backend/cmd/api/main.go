@@ -22,11 +22,15 @@
 //	                      (default https://bspoke.social)
 //	GROUP_CREATOR_DIDS    comma-separated DIDs that may create groups without
 //	                      belonging to one (everyone else must; see docs/M2.md D2)
+//	SYNC_URL              the sync service's private root (e.g. http://bspoke-sync:3002);
+//	                      unset turns the message indexer off
+//	BROKER_SECRET         the sync service's broker token (required with SYNC_URL)
 package main
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -43,6 +47,7 @@ import (
 	"github.com/adhurjaty/bspoke/backend/internal/db"
 	"github.com/adhurjaty/bspoke/backend/internal/didweb"
 	"github.com/adhurjaty/bspoke/backend/internal/groups"
+	"github.com/adhurjaty/bspoke/backend/internal/indexer"
 	"github.com/adhurjaty/bspoke/backend/internal/pds"
 	"github.com/adhurjaty/bspoke/backend/internal/ratelimit"
 	"github.com/adhurjaty/bspoke/backend/internal/server"
@@ -105,6 +110,17 @@ func run(ctx context.Context) error {
 		Creators:     splitList(os.Getenv("GROUP_CREATOR_DIDS")),
 	}
 	signinSvc.Invites = groupSvc
+
+	if syncURL := os.Getenv("SYNC_URL"); syncURL != "" {
+		ix, err := indexer.New(indexer.Config{DB: pool, SyncURL: syncURL, BrokerSecret: os.Getenv("BROKER_SECRET"), Spaces: groupSvc, PDS: pdsClient})
+		if err != nil {
+			return fmt.Errorf("indexer: %w", err)
+		}
+		groupSvc.SpaceChanged = ix.SpaceChanged
+		go ix.Run(ctx)
+	} else {
+		slog.Warn("SYNC_URL not set: messages aren't indexed")
+	}
 
 	dir := serviceauth.NewDirectory(envOr("PLC_URL", identity.DefaultPLCURL), "bspoke-api/"+version)
 	groupSvc.Handles = directoryHandles{dir}

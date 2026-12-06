@@ -74,5 +74,6 @@ func (s *Service) Join(ctx context.Context, caller syntax.DID, code string) (*bs
 	if err != nil {
 		return nil, err
 	}
+	s.spaceChanged(*g.space)
 	return view(&g), nil
 }
