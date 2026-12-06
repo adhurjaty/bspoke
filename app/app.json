@@ -40,6 +40,12 @@
     "platforms": [
       "ios",
       "android"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "d21bfc42-e935-405a-9c69-c2580dbfe9b5"
+      }
+    },
+    "owner": "adhurjaty"
   }
 }
