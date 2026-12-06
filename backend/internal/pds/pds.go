@@ -99,7 +99,8 @@ type Member struct {
 	Write bool   `json:"write"`
 }
 
-// PutMembers sets the space's member list (it replaces the whole list).
+// PutMembers adds members to the space or updates their access; members not
+// listed are left alone (removal is com.atproto.memberspace.removeMembers).
 func (c *Client) PutMembers(ctx context.Context, s *Session, space string, members []Member) error {
 	return c.call(ctx, "com.atproto.memberspace.putMembers", bearer(s), map[string]any{"space": space, "members": members}, nil)
 }
