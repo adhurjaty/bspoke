@@ -193,3 +193,15 @@ func (l *lockedPDS) PutMembers(ctx context.Context, sess *pds.Session, sp string
 	defer l.mu.Unlock()
 	return l.fakePDS.PutMembers(ctx, sess, sp, m)
 }
+
+func (l *lockedPDS) RemoveMembers(ctx context.Context, sess *pds.Session, sp string, d []string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.fakePDS.RemoveMembers(ctx, sess, sp, d)
+}
+
+func (l *lockedPDS) DeleteRecord(ctx context.Context, sess *pds.Session, sp, c, k string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.fakePDS.DeleteRecord(ctx, sess, sp, c, k)
+}

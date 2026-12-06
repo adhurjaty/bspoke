@@ -48,6 +48,14 @@ type PDS interface {
 	CreateSpace(ctx context.Context, s *pds.Session, spaceType, skey string) (string, error)
 	PutRecord(ctx context.Context, s *pds.Session, space, collection, rkey string, record any) error
 	PutMembers(ctx context.Context, s *pds.Session, space string, members []pds.Member) error
+	RemoveMembers(ctx context.Context, s *pds.Session, space string, dids []string) error
+	DeleteRecord(ctx context.Context, s *pds.Session, space, collection, rkey string) error
+}
+
+// Handles resolves members' DIDs to handles for the member list; "" when a
+// handle doesn't verify.
+type Handles interface {
+	Handle(ctx context.Context, did syntax.DID) string
 }
 
 // Service creates and lists groups.
@@ -67,6 +75,8 @@ type Service struct {
 	// else must already be a member of some group. "*" lets anyone (local
 	// development only).
 	Creators []string
+	// Handles names members in getMembers; nil leaves handles out.
+	Handles Handles
 }
 
 // CreateInput is a createGroup request.

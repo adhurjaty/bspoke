@@ -105,6 +105,20 @@ func (c *Client) PutMembers(ctx context.Context, s *Session, space string, membe
 	return c.call(ctx, "com.atproto.memberspace.putMembers", bearer(s), map[string]any{"space": space, "members": members}, nil)
 }
 
+// RemoveMembers removes members from the space; DIDs that aren't members
+// are ignored, so it's safe to repeat.
+func (c *Client) RemoveMembers(ctx context.Context, s *Session, space string, dids []string) error {
+	return c.call(ctx, "com.atproto.memberspace.removeMembers", bearer(s), map[string]any{"space": space, "dids": dids}, nil)
+}
+
+// DeleteRecord deletes a record from a space, in the session's repo. A
+// record that's already gone is not an error.
+func (c *Client) DeleteRecord(ctx context.Context, s *Session, space, collection, rkey string) error {
+	return c.call(ctx, "com.atproto.space.deleteRecord", bearer(s), map[string]any{
+		"space": space, "repo": s.DID, "collection": collection, "rkey": rkey,
+	}, nil)
+}
+
 // ListMembers returns the space's members (first page, up to 100), as its
 // authority sees them.
 func (c *Client) ListMembers(ctx context.Context, s *Session, space string) ([]Member, error) {

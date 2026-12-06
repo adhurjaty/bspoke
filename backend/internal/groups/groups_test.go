@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -101,6 +102,28 @@ next:
 		}
 		f.members[space] = append(f.members[space], m)
 	}
+	return nil
+}
+
+func (f *fakePDS) RemoveMembers(_ context.Context, s *pds.Session, space string, dids []string) error {
+	if err := f.step("RemoveMembers"); err != nil {
+		return err
+	}
+	kept := f.members[space][:0]
+	for _, m := range f.members[space] {
+		if !slices.Contains(dids, m.DID) {
+			kept = append(kept, m)
+		}
+	}
+	f.members[space] = kept
+	return nil
+}
+
+func (f *fakePDS) DeleteRecord(_ context.Context, s *pds.Session, space, collection, rkey string) error {
+	if err := f.step("DeleteRecord"); err != nil {
+		return err
+	}
+	delete(f.records, space+"/"+collection+"/"+rkey)
 	return nil
 }
 

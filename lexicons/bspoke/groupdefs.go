@@ -24,3 +24,15 @@ type GroupDefs_InviteLink struct {
 	CreatedAt string `json:"createdAt" cborgen:"createdAt"`
 	Url       string `json:"url" cborgen:"url"`
 }
+
+// GroupDefs_MemberView is a "memberView" in the social.bspoke.group.defs schema.
+//
+// A current member of a group.
+type GroupDefs_MemberView struct {
+	Did string `json:"did" cborgen:"did"`
+	// handle: Absent if the member's handle doesn't currently verify.
+	Handle  *string `json:"handle,omitempty" cborgen:"handle,omitempty"`
+	IsOwner *bool   `json:"isOwner,omitempty" cborgen:"isOwner,omitempty"`
+	// joinedAt: Start of their current membership.
+	JoinedAt string `json:"joinedAt" cborgen:"joinedAt"`
+}

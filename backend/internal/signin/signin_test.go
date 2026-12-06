@@ -58,7 +58,7 @@ func newService(t *testing.T, f *fakePDS) *Service {
 	return &Service{
 		DB: dbtest.Open(t), PDS: f, Secret: []byte("test-bridge-secret-test-bridge-secret"),
 		HandleDomain: "bspoke.test", EmailDomain: "users.bspoke.test",
-		Invites:      fakeInvites{validCode: true},
+		Invites: fakeInvites{validCode: true},
 		Verifier: fakeVerifier{
 			"alice":  {Subject: "sub-alice", GivenName: "Alice", Email: "alice@example.com"},
 			"alice2": {Subject: "sub-alice2", GivenName: "Alice", Email: "alice.two@example.com"},

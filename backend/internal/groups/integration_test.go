@@ -64,4 +64,20 @@ func TestCreateOnRealPDS(t *testing.T) {
 	if !found[owner.String()] || !found[other.String()] || len(members) != 2 {
 		t.Fatalf("space members after join = %+v, want owner and the new member with read and write", members)
 	}
+
+	// Removing them takes them out of the real space too, and retrying is harmless.
+	for range 2 {
+		if _, err := s.DB.Exec(ctx, `UPDATE group_members SET left_at = NULL WHERE did = $1`, other.String()); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Remove(ctx, owner, g.Space, other); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if members, err = client.ListMembers(ctx, sess, g.Space); err != nil {
+		t.Fatal(err)
+	}
+	if len(members) != 1 || members[0].DID != owner.String() {
+		t.Fatalf("space members after removal = %+v, want only the owner", members)
+	}
 }

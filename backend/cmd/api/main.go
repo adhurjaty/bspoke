@@ -37,6 +37,7 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/auth"
 	"github.com/bluesky-social/indigo/atproto/identity"
+	"github.com/bluesky-social/indigo/atproto/syntax"
 	"golang.org/x/time/rate"
 
 	"github.com/adhurjaty/bspoke/backend/internal/db"
@@ -106,6 +107,7 @@ func run(ctx context.Context) error {
 	signinSvc.Invites = groupSvc
 
 	dir := serviceauth.NewDirectory(envOr("PLC_URL", identity.DefaultPLCURL), "bspoke-api/"+version)
+	groupSvc.Handles = directoryHandles{dir}
 	validator := &auth.ServiceAuthValidator{Audience: didweb.Audience(host), Dir: dir}
 	api := server.New(host, version, pool, validator, serviceauth.RejectBlueskyHosted(dir))
 	groupSvc.Register(api.HandleXRPC, api.HandlePublicXRPC)
@@ -144,4 +146,15 @@ func splitList(v string) []string {
 		}
 	}
 	return out
+}
+
+// directoryHandles names group members from the identity directory.
+type directoryHandles struct{ dir identity.Directory }
+
+func (d directoryHandles) Handle(ctx context.Context, did syntax.DID) string {
+	ident, err := d.dir.LookupDID(ctx, did)
+	if err != nil || ident.Handle == syntax.HandleInvalid {
+		return ""
+	}
+	return ident.Handle.String()
 }

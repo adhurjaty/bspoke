@@ -68,3 +68,13 @@ listed=$(curl -sS --fail-with-body -H "authorization: Bearer $(sa social.bspoke.
   $API/xrpc/social.bspoke.group.getGroups | j "['groups'][0]['space']")
 [ "$joined" = "$group" ] && [ "$listed" = "$group" ] || { echo "join: joined $joined, listed $listed, want $group"; exit 1; }
 echo "second account ${name}b.test joined with the link and lists the group"
+
+q=$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1], safe=''))" "$group")
+count=$(curl -sS --fail-with-body -H "authorization: Bearer $(sa social.bspoke.group.getMembers)" \
+  "$API/xrpc/social.bspoke.group.getMembers?space=$q" | j "['members'].__len__()")
+curl -sS --fail-with-body -o /dev/null -H "authorization: Bearer $(sa social.bspoke.group.leaveGroup)" -H 'content-type: application/json' \
+  -d "{\"space\":\"$group\"}" $API/xrpc/social.bspoke.group.leaveGroup
+left=$(curl -sS --fail-with-body -H "authorization: Bearer $(sa social.bspoke.group.getGroups)" \
+  $API/xrpc/social.bspoke.group.getGroups | j "['groups'].__len__()")
+[ "$count" = 2 ] && [ "$left" = 0 ] || { echo "members: $count (want 2); groups after leaving: $left (want 0)"; exit 1; }
+echo "member list has both accounts; ${name}b.test left the group"

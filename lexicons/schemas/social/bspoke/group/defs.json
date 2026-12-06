@@ -48,6 +48,30 @@
           "format": "datetime"
         }
       }
+    },
+    "memberView": {
+      "type": "object",
+      "description": "A current member of a group.",
+      "required": ["did", "joinedAt"],
+      "properties": {
+        "did": {
+          "type": "string",
+          "format": "did"
+        },
+        "handle": {
+          "type": "string",
+          "format": "handle",
+          "description": "Absent if the member's handle doesn't currently verify."
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "datetime",
+          "description": "Start of their current membership."
+        },
+        "isOwner": {
+          "type": "boolean"
+        }
+      }
     }
   }
 }

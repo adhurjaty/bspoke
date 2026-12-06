@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/bluesky-social/indigo/atproto/syntax"
+
 	"github.com/adhurjaty/bspoke/backend/internal/serviceauth"
 	"github.com/adhurjaty/bspoke/lexicons/bspoke"
 )
@@ -20,6 +22,70 @@ func (s *Service) Register(handle, handlePublic func(httpMethod, nsid string, h 
 	handle(http.MethodGet, "social.bspoke.group.getInviteLink", http.HandlerFunc(s.getInviteLink))
 	handle(http.MethodPost, "social.bspoke.group.resetInviteLink", http.HandlerFunc(s.resetInviteLink))
 	handle(http.MethodPost, "social.bspoke.group.joinGroup", http.HandlerFunc(s.joinGroup))
+	handle(http.MethodGet, "social.bspoke.group.getMembers", http.HandlerFunc(s.getMembers))
+	handle(http.MethodPost, "social.bspoke.group.leaveGroup", http.HandlerFunc(s.leaveGroup))
+	handle(http.MethodPost, "social.bspoke.group.removeMember", http.HandlerFunc(s.removeMember))
+}
+
+func (s *Service) getMembers(w http.ResponseWriter, r *http.Request) {
+	caller, _ := serviceauth.DID(r.Context())
+	members, err := s.Members(r.Context(), caller, r.URL.Query().Get("space"))
+	if err != nil {
+		s.membershipError(w, r, "getMembers", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, bspoke.GroupGetMembers_Output{Members: members})
+}
+
+func (s *Service) leaveGroup(w http.ResponseWriter, r *http.Request) {
+	var in bspoke.GroupLeaveGroup_Input
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, "InvalidRequest", "request body must be JSON")
+		return
+	}
+	caller, _ := serviceauth.DID(r.Context())
+	if err := s.Leave(r.Context(), caller, in.Space); err != nil {
+		s.membershipError(w, r, "leaveGroup", err)
+		return
+	}
+	slog.InfoContext(r.Context(), "left group", "group", in.Space, "did", caller)
+	w.WriteHeader(http.StatusOK)
+}
+
+func (s *Service) removeMember(w http.ResponseWriter, r *http.Request) {
+	var in bspoke.GroupRemoveMember_Input
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, "InvalidRequest", "request body must be JSON")
+		return
+	}
+	member, err := syntax.ParseDID(in.Member)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "InvalidRequest", "member must be a DID")
+		return
+	}
+	caller, _ := serviceauth.DID(r.Context())
+	if err := s.Remove(r.Context(), caller, in.Space, member); err != nil {
+		s.membershipError(w, r, "removeMember", err)
+		return
+	}
+	slog.InfoContext(r.Context(), "removed member", "group", in.Space, "did", member, "by", caller)
+	w.WriteHeader(http.StatusOK)
+}
+
+func (s *Service) membershipError(w http.ResponseWriter, r *http.Request, method string, err error) {
+	switch {
+	case errors.Is(err, ErrGroupNotFound):
+		writeError(w, http.StatusNotFound, "GroupNotFound", err.Error())
+	case errors.Is(err, ErrNotOwner):
+		writeError(w, http.StatusForbidden, "NotGroupOwner", "only the group's owner can remove members")
+	case errors.Is(err, ErrOwnerCannotLeave):
+		writeError(w, http.StatusBadRequest, "OwnerCannotLeave", err.Error())
+	case errors.Is(err, ErrMemberNotFound):
+		writeError(w, http.StatusNotFound, "MemberNotFound", err.Error())
+	default:
+		slog.ErrorContext(r.Context(), method+" failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "InternalServerError", "something went wrong; try again")
+	}
 }
 
 func (s *Service) joinGroup(w http.ResponseWriter, r *http.Request) {
