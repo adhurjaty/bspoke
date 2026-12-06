@@ -55,7 +55,13 @@
           "iosUrlScheme": "com.googleusercontent.apps.708171874870-tku2rra3c36r08tul00kptuhcpf5pbsj"
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "color": "#208AEF"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
