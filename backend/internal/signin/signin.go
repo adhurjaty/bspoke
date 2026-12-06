@@ -32,8 +32,22 @@ type PDS interface {
 	CreateSession(ctx context.Context, identifier, password string) (*pds.Session, error)
 }
 
+// Invites checks invite codes; bspoke only creates accounts for people
+// joining with one. groups.Service implements it.
+type Invites interface {
+	ValidInvite(ctx context.Context, code string) (bool, error)
+}
+
+var (
+	// ErrInviteRequired: a new account was needed and no code was given.
+	ErrInviteRequired = errors.New("an invite is required to create an account")
+	// ErrInvalidInvite: a new account was needed and the code isn't valid.
+	ErrInvalidInvite = errors.New("invalid invite")
+)
+
 // Service signs Google users in.
 type Service struct {
+	Invites      Invites // gates account creation
 	DB           *pgxpool.Pool
 	PDS          PDS
 	Verifier     Verifier // Google ID tokens
@@ -51,17 +65,36 @@ type Result struct {
 // maxHandleAttempts bounds how many handles are tried for a new account.
 const maxHandleAttempts = 8
 
-// Google signs in with a Google ID token, creating the account on first use.
-func (s *Service) Google(ctx context.Context, idToken string) (*Result, error) {
+// Google signs in with a Google ID token. A first sign-in creates the
+// account, which needs a valid invite code; later ones ignore the code.
+func (s *Service) Google(ctx context.Context, idToken, inviteCode string) (*Result, error) {
 	c, err := s.Verifier.Verify(ctx, idToken)
 	if err != nil {
 		return nil, err
 	}
-	return s.signIn(ctx, "google", c)
+	return s.signIn(ctx, "google", c, inviteCode)
 }
 
-func (s *Service) signIn(ctx context.Context, provider string, c *Claims) (*Result, error) {
+func (s *Service) signIn(ctx context.Context, provider string, c *Claims, inviteCode string) (*Result, error) {
 	password := s.password(provider, c.Subject)
+	var existing *string
+	err := s.DB.QueryRow(ctx, `SELECT did FROM identities WHERE provider = $1 AND subject = $2`, provider, c.Subject).Scan(&existing)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	if existing == nil {
+		// Checked before anything is written, so turned-away sign-ins leave no trace.
+		if inviteCode == "" {
+			return nil, ErrInviteRequired
+		}
+		ok, err := s.Invites.ValidInvite(ctx, inviteCode)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, ErrInvalidInvite
+		}
+	}
 	if _, err := s.DB.Exec(ctx, `
 		INSERT INTO identities (provider, subject) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
 		provider, c.Subject); err != nil {

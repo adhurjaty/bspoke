@@ -85,6 +85,15 @@ func (s *Service) InvitePreview(ctx context.Context, code string) (string, error
 	return g.name, nil
 }
 
+// ValidInvite reports whether code is an active invite (for the sign-up gate).
+func (s *Service) ValidInvite(ctx context.Context, code string) (bool, error) {
+	_, err := s.InvitePreview(ctx, code)
+	if errors.Is(err, ErrInvalidInvite) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // validCode reports whether code has the shape inviteCode produces, so
 // junk is turned away before the database.
 func validCode(code string) bool {

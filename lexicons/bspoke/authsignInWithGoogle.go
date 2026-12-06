@@ -14,6 +14,8 @@ import (
 type AuthSignInWithGoogle_Input struct {
 	// idToken: The ID token from Google Sign-In, issued for the bspoke web client ID.
 	IdToken string `json:"idToken" cborgen:"idToken"`
+	// inviteCode: The code from the invite link the user is joining with. Required only when this sign-in would create the account.
+	InviteCode *string `json:"inviteCode,omitempty" cborgen:"inviteCode,omitempty"`
 }
 
 // AuthSignInWithGoogle_Output is the output of a social.bspoke.auth.signInWithGoogle call.

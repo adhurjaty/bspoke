@@ -20,6 +20,8 @@
 //	INVITE_BASE_URL       invite links are <url><code> (default https://bspoke.social/i/)
 //	WEB_ORIGINS           comma-separated origins allowed to fetch invite previews
 //	                      (default https://bspoke.social)
+//	GROUP_CREATOR_DIDS    comma-separated DIDs that may create groups without
+//	                      belonging to one (everyone else must; see docs/M2.md D2)
 package main
 
 import (
@@ -99,7 +101,9 @@ func run(ctx context.Context) error {
 		WebOrigins:    strings.Split(envOr("WEB_ORIGINS", "https://bspoke.social"), ","),
 		// One page view is one call; this allows a burst of 10, then one every 2s.
 		PreviewLimit: ratelimit.PerIP(rate.Every(2*time.Second), 10),
+		Creators:     splitList(os.Getenv("GROUP_CREATOR_DIDS")),
 	}
+	signinSvc.Invites = groupSvc
 
 	dir := serviceauth.NewDirectory(envOr("PLC_URL", identity.DefaultPLCURL), "bspoke-api/"+version)
 	validator := &auth.ServiceAuthValidator{Audience: didweb.Audience(host), Dir: dir}
@@ -129,4 +133,15 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// splitList splits a comma-separated setting, dropping empty entries.
+func splitList(v string) []string {
+	var out []string
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

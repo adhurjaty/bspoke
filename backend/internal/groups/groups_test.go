@@ -105,7 +105,7 @@ next:
 }
 
 func newService(t *testing.T, p PDS) *Service {
-	return &Service{DB: dbtest.Open(t), PDS: p, Secret: []byte("test-secret-test-secret-test-secret"), HandleDomain: "test", EmailDomain: "example.test", InviteBaseURL: "https://bspoke.test/i/"}
+	return &Service{DB: dbtest.Open(t), PDS: p, Secret: []byte("test-secret-test-secret-test-secret"), HandleDomain: "test", EmailDomain: "example.test", InviteBaseURL: "https://bspoke.test/i/", Creators: []string{owner.String()}}
 }
 
 func TestCreateAndList(t *testing.T) {
@@ -212,5 +212,30 @@ func TestValidation(t *testing.T) {
 	}
 	if err := validate(CreateInput{Name: strings.Repeat("👍🏽", 64), ClientKey: "key-00000001"}); err != nil {
 		t.Errorf("64 emoji graphemes should be allowed: %v", err)
+	}
+}
+
+func TestCreationNeedsMembership(t *testing.T) {
+	ctx, s := context.Background(), newService(t, newFakePDS())
+	if _, err := s.Create(ctx, other, CreateInput{Name: "Mine", ClientKey: "client-key-2"}); !errors.Is(err, ErrCreationNotAllowed) {
+		t.Fatalf("stranger: err = %v, want ErrCreationNotAllowed", err)
+	}
+	g, err := s.Create(ctx, owner, CreateInput{Name: "Hikers", ClientKey: "client-key-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, err := s.InviteLink(ctx, owner, g.Space, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Join(ctx, other, code(t, link.Url)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Create(ctx, other, CreateInput{Name: "Mine", ClientKey: "client-key-2"}); err != nil {
+		t.Fatalf("member of a group: %v", err)
+	}
+	s.Creators = []string{"*"}
+	if _, err := s.Create(ctx, "did:plc:anyone00000000000000000", CreateInput{Name: "Any", ClientKey: "client-key-3"}); err != nil {
+		t.Fatalf("with Creators = *: %v", err)
 	}
 }

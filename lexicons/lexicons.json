@@ -39,7 +39,7 @@
     },
     "social.bspoke.auth.signInWithGoogle": {
       "uri": "file://./schemas/social/bspoke/auth/signInWithGoogle.json",
-      "cid": "bafyreidmkqoz4ugxzoiym4nio4jisydzx7p27lhmbkt2k5ilg625j45tgu"
+      "cid": "bafyreib5quq4dgvgniytje6hyiuchb5gw6fir3pjohqut3ds2ahvl7zkei"
     },
     "social.bspoke.chat.message": {
       "uri": "file://./schemas/social/bspoke/chat/message.json",
@@ -59,7 +59,7 @@
     },
     "social.bspoke.group.createGroup": {
       "uri": "file://./schemas/social/bspoke/group/createGroup.json",
-      "cid": "bafyreicxrkw3jmkmv2zysjdef7sd5pvq2oblvw3wj7iwbjabtjsvmtg2jy"
+      "cid": "bafyreiee2nhqznk5nlby66vpxmmk3ethx3t4jczp2yueqdt4ugiej4aozi"
     },
     "social.bspoke.group.defs": {
       "uri": "file://./schemas/social/bspoke/group/defs.json",

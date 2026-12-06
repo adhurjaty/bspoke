@@ -58,6 +58,7 @@ func newService(t *testing.T, f *fakePDS) *Service {
 	return &Service{
 		DB: dbtest.Open(t), PDS: f, Secret: []byte("test-bridge-secret-test-bridge-secret"),
 		HandleDomain: "bspoke.test", EmailDomain: "users.bspoke.test",
+		Invites:      fakeInvites{validCode: true},
 		Verifier: fakeVerifier{
 			"alice":  {Subject: "sub-alice", GivenName: "Alice", Email: "alice@example.com"},
 			"alice2": {Subject: "sub-alice2", GivenName: "Alice", Email: "alice.two@example.com"},
@@ -66,25 +67,55 @@ func newService(t *testing.T, f *fakePDS) *Service {
 	}
 }
 
+const validCode = "valid-invite-code"
+
+type fakeInvites map[string]bool
+
+func (f fakeInvites) ValidInvite(_ context.Context, code string) (bool, error) { return f[code], nil }
+
+func TestGoogleSignUpNeedsInvite(t *testing.T) {
+	ctx := context.Background()
+	f := &fakePDS{accounts: map[string]string{}, reserved: map[string]bool{}}
+	s := newService(t, f)
+
+	if _, err := s.Google(ctx, "alice", ""); !errors.Is(err, ErrInviteRequired) {
+		t.Fatalf("no code: err = %v, want ErrInviteRequired", err)
+	}
+	if _, err := s.Google(ctx, "alice", "reset-code"); !errors.Is(err, ErrInvalidInvite) {
+		t.Fatalf("bad code: err = %v, want ErrInvalidInvite", err)
+	}
+	var n int
+	if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM identities`).Scan(&n); err != nil || n != 0 || f.creates != 0 {
+		t.Fatalf("refused sign-ups left %d identities and %d account creations", n, f.creates)
+	}
+	if r, err := s.Google(ctx, "alice", validCode); err != nil || !r.Created {
+		t.Fatalf("with a code: %+v, %v", r, err)
+	}
+	// Once the account exists, no code is needed.
+	if r, err := s.Google(ctx, "alice", ""); err != nil || r.Created {
+		t.Fatalf("existing account without a code: %+v, %v", r, err)
+	}
+}
+
 func TestGoogleSignIn(t *testing.T) {
 	ctx := context.Background()
 	f := &fakePDS{accounts: map[string]string{}, reserved: map[string]bool{}}
 	s := newService(t, f)
 
-	first, err := s.Google(ctx, "alice")
+	first, err := s.Google(ctx, "alice", validCode)
 	if err != nil || !first.Created || first.Session.Handle != "alice.bspoke.test" {
 		t.Fatalf("first sign-in = %+v, %v", first, err)
 	}
-	again, err := s.Google(ctx, "alice")
+	again, err := s.Google(ctx, "alice", validCode)
 	if err != nil || again.Created || again.Session.DID != first.Session.DID {
 		t.Fatalf("second sign-in = %+v, %v; want the same account", again, err)
 	}
 	// Another Alice gets a numbered handle.
-	other, err := s.Google(ctx, "alice2")
+	other, err := s.Google(ctx, "alice2", validCode)
 	if err != nil || !strings.HasPrefix(other.Session.Handle, "alice-") || other.Session.DID == first.Session.DID {
 		t.Fatalf("second Alice = %+v, %v", other, err)
 	}
-	if _, err := s.Google(ctx, "forged"); !errors.Is(err, ErrInvalidToken) {
+	if _, err := s.Google(ctx, "forged", validCode); !errors.Is(err, ErrInvalidToken) {
 		t.Fatalf("bad token: %v", err)
 	}
 	var n int
@@ -98,12 +129,12 @@ func TestGoogleSignInFallbacks(t *testing.T) {
 	ctx := context.Background()
 	f := &fakePDS{accounts: map[string]string{}, reserved: map[string]bool{"alice.bspoke.test": true}}
 	s := newService(t, f)
-	r, err := s.Google(ctx, "alice")
+	r, err := s.Google(ctx, "alice", validCode)
 	if err != nil || !strings.HasPrefix(r.Session.Handle, "alice-") {
 		t.Fatalf("reserved base: %+v, %v", r, err)
 	}
 	// No usable name: falls back to the email's letters.
-	r, err = s.Google(ctx, "emoji")
+	r, err = s.Google(ctx, "emoji", validCode)
 	if err != nil || r.Session.Handle != "zoeobrien.bspoke.test" {
 		t.Fatalf("emoji name: %+v, %v", r, err)
 	}
@@ -115,10 +146,10 @@ func TestGoogleSignInRetryAfterLostResponse(t *testing.T) {
 	ctx := context.Background()
 	f := &fakePDS{accounts: map[string]string{}, reserved: map[string]bool{}, failCreate: true}
 	s := newService(t, f)
-	if _, err := s.Google(ctx, "alice"); err == nil {
+	if _, err := s.Google(ctx, "alice", validCode); err == nil {
 		t.Fatal("first attempt should fail")
 	}
-	r, err := s.Google(ctx, "alice")
+	r, err := s.Google(ctx, "alice", validCode)
 	if err != nil || !r.Created || r.Session.Handle != "alice.bspoke.test" {
 		t.Fatalf("retry = %+v, %v", r, err)
 	}

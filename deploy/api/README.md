@@ -25,7 +25,11 @@ file records it.
   Optional: `GOOGLE_CLIENT_IDS` overrides the accepted Google client IDs
   (default: the web client in `backend/cmd/api/main.go`); `INVITE_BASE_URL`
   (default `https://bspoke.social/i/`); `WEB_ORIGINS` (default
-  `https://bspoke.social`), the origins allowed to fetch invite previews.
+  `https://bspoke.social`), the origins allowed to fetch invite previews; `GROUP_CREATOR_DIDS`
+  (default empty), DIDs that may create a group without already belonging
+  to one (M2-D2). Unset in production: every existing owner is a member of
+  their own group, and new people arrive through invites. Never set it to
+  `*` here; that's for the local stack.
 - **Client IPs:** the invite preview's rate limit keys on the rightmost
   `X-Forwarded-For` entry, which is only trustworthy because Caddy faces
   clients directly and replaces that header. If Cloudflare proxying is ever

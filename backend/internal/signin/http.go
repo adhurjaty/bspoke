@@ -20,7 +20,19 @@ func (s *Service) signInWithGoogle(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "InvalidRequest", "idToken is required")
 		return
 	}
-	res, err := s.Google(r.Context(), in.IdToken)
+	code := ""
+	if in.InviteCode != nil {
+		code = *in.InviteCode
+	}
+	res, err := s.Google(r.Context(), in.IdToken, code)
+	if errors.Is(err, ErrInviteRequired) {
+		writeError(w, http.StatusForbidden, "InviteRequired", "bspoke is invite-only for now: ask a friend for an invite link")
+		return
+	}
+	if errors.Is(err, ErrInvalidInvite) {
+		writeError(w, http.StatusForbidden, "InvalidInvite", "this invite link is no longer valid: ask for a new one")
+		return
+	}
 	if errors.Is(err, ErrInvalidToken) {
 		slog.InfoContext(r.Context(), "google sign-in rejected", "err", err)
 		writeError(w, http.StatusUnauthorized, "InvalidToken", "the Google sign-in couldn't be verified")

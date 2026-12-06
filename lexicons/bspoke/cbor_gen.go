@@ -28,8 +28,13 @@ func (t *AuthSignInWithGoogle_Input) MarshalCBOR(w io.Writer) error {
 	}
 
 	cw := cbg.NewCborWriter(w)
+	fieldCount := 2
 
-	if _, err := cw.Write([]byte{161}); err != nil {
+	if t.InviteCode == nil {
+		fieldCount--
+	}
+
+	if _, err := cw.Write(cbg.CborEncodeMajorType(cbg.MajMap, uint64(fieldCount))); err != nil {
 		return err
 	}
 
@@ -54,6 +59,38 @@ func (t *AuthSignInWithGoogle_Input) MarshalCBOR(w io.Writer) error {
 	}
 	if _, err := cw.WriteString(string(t.IdToken)); err != nil {
 		return err
+	}
+
+	// t.InviteCode (string) (string)
+	if t.InviteCode != nil {
+
+		if len("inviteCode") > 1000000 {
+			return xerrors.Errorf("Value in field \"inviteCode\" was too long")
+		}
+
+		if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("inviteCode"))); err != nil {
+			return err
+		}
+		if _, err := cw.WriteString(string("inviteCode")); err != nil {
+			return err
+		}
+
+		if t.InviteCode == nil {
+			if _, err := cw.Write(cbg.CborNull); err != nil {
+				return err
+			}
+		} else {
+			if len(*t.InviteCode) > 1000000 {
+				return xerrors.Errorf("Value in field t.InviteCode was too long")
+			}
+
+			if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len(*t.InviteCode))); err != nil {
+				return err
+			}
+			if _, err := cw.WriteString(string(*t.InviteCode)); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -83,7 +120,7 @@ func (t *AuthSignInWithGoogle_Input) UnmarshalCBOR(r io.Reader) (err error) {
 
 	n := extra
 
-	nameBuf := make([]byte, 7)
+	nameBuf := make([]byte, 10)
 	for i := uint64(0); i < n; i++ {
 		nameLen, ok, err := cbg.ReadFullStringIntoBuf(cr, nameBuf, 1000000)
 		if err != nil {
@@ -109,6 +146,27 @@ func (t *AuthSignInWithGoogle_Input) UnmarshalCBOR(r io.Reader) (err error) {
 				}
 
 				t.IdToken = string(sval)
+			}
+			// t.InviteCode (string) (string)
+		case "inviteCode":
+
+			{
+				b, err := cr.ReadByte()
+				if err != nil {
+					return err
+				}
+				if b != cbg.CborNull[0] {
+					if err := cr.UnreadByte(); err != nil {
+						return err
+					}
+
+					sval, err := cbg.ReadStringWithMax(cr, 1000000)
+					if err != nil {
+						return err
+					}
+
+					t.InviteCode = (*string)(&sval)
+				}
 			}
 
 		default:

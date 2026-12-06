@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -37,6 +38,9 @@ const (
 // ErrInvalid wraps input errors (the handler returns 400 InvalidRequest).
 var ErrInvalid = errors.New("invalid request")
 
+// ErrCreationNotAllowed: the caller belongs to no group and isn't a listed creator.
+var ErrCreationNotAllowed = errors.New("only members of a group can create groups")
+
 // PDS is the subset of the PDS client the service uses.
 type PDS interface {
 	CreateAccount(ctx context.Context, handle, email, password string) (*pds.Session, error)
@@ -59,6 +63,10 @@ type Service struct {
 	WebOrigins []string
 	// PreviewLimit wraps getInvitePreview (per-IP rate limiting); nil for none.
 	PreviewLimit func(http.Handler) http.Handler
+	// Creators may create groups without belonging to one (M2-D2); everyone
+	// else must already be a member of some group. "*" lets anyone (local
+	// development only).
+	Creators []string
 }
 
 // CreateInput is a createGroup request.
@@ -84,6 +92,9 @@ func (s *Service) Create(ctx context.Context, owner syntax.DID, in CreateInput) 
 	if in.Description != "" {
 		desc = &in.Description
 	}
+	if err := s.mayCreate(ctx, owner, in.ClientKey); err != nil {
+		return nil, err
+	}
 	if _, err := s.DB.Exec(ctx, `
 		INSERT INTO groups (id, owner_did, client_key, name, description) VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (owner_did, client_key) DO NOTHING`,
@@ -100,6 +111,26 @@ func (s *Service) Create(ctx context.Context, owner syntax.DID, in CreateInput) 
 		}
 	}
 	return view(g), nil
+}
+
+// mayCreate applies M2-D2: a caller may create a group if they already
+// belong to one or are a listed creator. A retry of a creation that already
+// started is always allowed.
+func (s *Service) mayCreate(ctx context.Context, caller syntax.DID, clientKey string) error {
+	if slices.Contains(s.Creators, caller.String()) || slices.Contains(s.Creators, "*") {
+		return nil
+	}
+	var ok bool
+	err := s.DB.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM group_members WHERE did = $1 AND left_at IS NULL)
+		    OR EXISTS (SELECT 1 FROM groups WHERE owner_did = $1 AND client_key = $2)`, caller.String(), clientKey).Scan(&ok)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrCreationNotAllowed
+	}
+	return nil
 }
 
 // List returns the groups did belongs to, newest first.

@@ -91,6 +91,10 @@ func (s *Service) createGroup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "InvalidRequest", err.Error())
 		return
 	}
+	if errors.Is(err, ErrCreationNotAllowed) {
+		writeError(w, http.StatusForbidden, "GroupCreationNotAllowed", "join a group with an invite link before creating your own")
+		return
+	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "createGroup failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "InternalServerError", "couldn't create the group; retry with the same clientKey")
