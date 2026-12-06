@@ -10,3 +10,7 @@ node_modules/
 
 # Expo state if expo is started from the root by mistake (run it from app/)
 .expo/
+spikes/s5/s5
+spikes/s5/s5-cursor.txt
+spikes/s5/*.log
+spikes/s5/missing.txt
