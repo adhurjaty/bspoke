@@ -5,6 +5,7 @@
 //
 //	client → {"type":"auth","token":"<service auth JWT>"}   first frame, within 10 s
 //	server → {"type":"ready"}
+//	client → {"type":"presence","active":true|false}   when the app comes to the foreground or leaves it
 //	server → {"type":"message","op":"create"|"update"|"delete","space":…,"uri":…,"message":<messageView>}
 //	server → {"type":"ping"}   every 30 s, so the app can tell a dead socket from a quiet one
 //
@@ -13,6 +14,12 @@
 // OAuth scope. It's checked once, at connect. "message" is absent on
 // deletes. A client that falls behind is disconnected; after any reconnect
 // the app refetches history, since nothing is replayed.
+//
+// Presence (decision M4-D3): a socket can outlive the app's time in the
+// foreground, so the app says when it goes to the background and back. A
+// socket counts as active from connect until it says otherwise; the push
+// sender skips members with an active socket (Active). Messages from an
+// author someone has blocked aren't sent to them.
 package live
 
 import (
@@ -22,6 +29,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
@@ -62,10 +70,11 @@ type Hub struct {
 }
 
 type client struct {
-	did  string
-	send chan []byte
-	gone chan struct{} // closed when the hub drops a slow client
-	once sync.Once
+	did    string
+	send   chan []byte
+	gone   chan struct{} // closed when the hub drops a slow client
+	once   sync.Once
+	active atomic.Bool // the app is in the foreground
 }
 
 // Event is a frame the server sends.
@@ -102,8 +111,47 @@ func (h *Hub) Publish(ctx context.Context, changes []indexer.Change) {
 			slog.Error("live: members", "space", c.Space, "err", err)
 			continue
 		}
+		if err := h.dropBlockers(ctx, members, c.Author); err != nil {
+			slog.Error("live: blocks", "author", c.Author, "err", err)
+			continue
+		}
 		h.fanOut(members, frame)
 	}
+}
+
+// Hide tells members' apps a message is gone (an owner's takedown). It fits
+// moderation.Service.Hidden.
+func (h *Hub) Hide(ctx context.Context, space, uri string) {
+	h.Publish(ctx, []indexer.Change{{Op: "delete", Space: space, URI: uri}})
+}
+
+// Active reports whether did has the app open in the foreground on some
+// socket.
+func (h *Hub) Active(did string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.clients {
+		if c.did == did && c.active.Load() {
+			return true
+		}
+	}
+	return false
+}
+
+// dropBlockers removes the members who blocked author.
+func (h *Hub) dropBlockers(ctx context.Context, members map[string]bool, author string) error {
+	if author == "" {
+		return nil
+	}
+	rows, err := h.DB.Query(ctx, `SELECT blocker_did FROM blocks WHERE subject_did = $1`, author)
+	if err != nil {
+		return err
+	}
+	blockers, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	for _, b := range blockers {
+		delete(members, b)
+	}
+	return err
 }
 
 func (h *Hub) members(ctx context.Context, space string) (map[string]bool, error) {
@@ -179,6 +227,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := &client{did: did.String(), send: make(chan []byte, queueSize), gone: make(chan struct{})}
+	c.active.Store(true)
 	h.add(c)
 	started := time.Now()
 	slog.InfoContext(ctx, "live: connected", "did", did, "open", h.Connected())
@@ -190,9 +239,26 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The client sends nothing after auth; reading keeps control frames
-	// (pongs, close) flowing and tells us when it goes away.
-	ctx = conn.CloseRead(ctx)
+	// After auth the client only sends presence; reading also keeps control
+	// frames (pongs, close) flowing and tells us when it goes away.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		defer cancel()
+		for {
+			_, data, err := conn.Read(ctx)
+			if err != nil {
+				return
+			}
+			var msg struct {
+				Type   string
+				Active *bool
+			}
+			if json.Unmarshal(data, &msg) == nil && msg.Type == "presence" && msg.Active != nil {
+				c.active.Store(*msg.Active)
+			}
+		}
+	}()
 	ping := time.NewTicker(pingEvery)
 	defer ping.Stop()
 	for {

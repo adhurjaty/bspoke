@@ -66,9 +66,10 @@ type Config struct {
 
 // Change is a message row the indexer created, updated or deleted.
 type Change struct {
-	Op    string // "create", "update" or "delete"
-	Space string
-	URI   string
+	Op     string // "create", "update" or "delete"
+	Space  string
+	URI    string
+	Author string // the message's author (DID)
 }
 
 // Indexer syncs chat messages into Postgres. Create it with New, then Run.

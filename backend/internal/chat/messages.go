@@ -91,11 +91,11 @@ func (s *Service) Messages(ctx context.Context, caller syntax.DID, q Query) ([]*
 		SELECT m.uri, m.cid, m.author_did, m.text, m.topic, m.created_at, m.sent_at, m.edited_at,
 		       EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = $2 AND gm.did = m.author_did AND gm.left_at IS NULL)
 		FROM messages m
-		WHERE m.space = $1 AND m.deleted_at IS NULL
+		WHERE m.space = $1 AND `+visibleTo("m", "$7")+`
 		  AND ($3 = '' OR m.topic = $3)
 		  AND ($4::timestamptz IS NULL OR (m.sent_at, m.uri) < ($4, $5))
 		ORDER BY m.sent_at DESC, m.uri DESC
-		LIMIT $6`, q.Space, groupID, q.Topic, before, beforeURI, q.Limit+1)
+		LIMIT $6`, q.Space, groupID, q.Topic, before, beforeURI, q.Limit+1, caller.String())
 	if err != nil {
 		return nil, "", err
 	}
@@ -112,14 +112,27 @@ func (s *Service) Messages(ctx context.Context, caller syntax.DID, q Query) ([]*
 	return out, next, nil
 }
 
-// View returns one message as a member would see it, for live updates; nil
-// if it's deleted or gone.
+// shown is the SQL condition for a message bspoke shows at all: not deleted
+// by its author, not taken down by the group's owner (M4-D2).
+func shown(alias string) string {
+	return alias + ".deleted_at IS NULL AND " + alias + ".taken_down_at IS NULL"
+}
+
+// visibleTo adds the viewer's blocks (viewer is the SQL parameter holding
+// their DID): a blocked author's messages are hidden from the blocker only.
+func visibleTo(alias, viewer string) string {
+	return shown(alias) + " AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_did = " + viewer +
+		" AND b.subject_did = " + alias + ".author_did)"
+}
+
+// View returns one message as a member would see it, for live updates (the
+// hub leaves out blockers); nil if it's deleted, taken down or gone.
 func (s *Service) View(ctx context.Context, uri string) (*bspoke.ChatDefs_MessageView, error) {
 	rows, err := s.DB.Query(ctx, `
 		SELECT m.uri, m.cid, m.author_did, m.text, m.topic, m.created_at, m.sent_at, m.edited_at,
 		       EXISTS (SELECT 1 FROM group_members gm JOIN groups g ON g.id = gm.group_id
 		               WHERE g.space_uri = m.space AND gm.did = m.author_did AND gm.left_at IS NULL)
-		FROM messages m WHERE m.uri = $1 AND m.deleted_at IS NULL`, uri)
+		FROM messages m WHERE m.uri = $1 AND `+shown("m"), uri)
 	if err != nil {
 		return nil, err
 	}

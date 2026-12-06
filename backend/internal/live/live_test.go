@@ -143,3 +143,62 @@ func TestBadAuthIsRefused(t *testing.T) {
 		t.Fatalf("%d connected after refusals", h.Connected())
 	}
 }
+
+func TestPresenceAndBlocks(t *testing.T) {
+	h, url := setup(t)
+	ctx := context.Background()
+	const dave = "did:plc:dave00000000000000000000"
+	for _, q := range []string{
+		`INSERT INTO group_members (group_id, did, joined_at) VALUES ('g1', '` + dave + `', '2026-12-01')`,
+		`INSERT INTO blocks (blocker_did, subject_did) VALUES ('` + dave + `', '` + alice + `')`,
+	} {
+		if _, err := h.DB.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, d := dial(t, url, "token:"+alice), dial(t, url, "token:"+dave)
+	for _, conn := range []*websocket.Conn{a, d} {
+		if ev, err := read(t, conn, 2*time.Second); err != nil || ev.Type != "ready" {
+			t.Fatalf("first frame = %+v, %v", ev, err)
+		}
+	}
+	waitConnected(t, h, 2)
+	if !h.Active(alice) || h.Active(carol) {
+		t.Fatal("a new socket should count as active; a stranger with none as not")
+	}
+	wctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if err := a.Write(wctx, websocket.MessageText, []byte(`{"type":"presence","active":false}`)); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 100 && h.Active(alice); i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if h.Active(alice) {
+		t.Fatal("still active after presence false")
+	}
+	if err := a.Write(wctx, websocket.MessageText, []byte(`{"type":"presence","active":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 100 && !h.Active(alice); i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !h.Active(alice) {
+		t.Fatal("not active after presence true")
+	}
+
+	// dave blocked alice: her message reaches her socket, not his; a
+	// takedown's delete (no author) reaches both.
+	h.Publish(ctx, []indexer.Change{{Op: "create", Space: space, URI: "m1", Author: alice}})
+	if ev, err := read(t, a, 2*time.Second); err != nil || ev.URI != "m1" {
+		t.Fatalf("alice got %+v, %v", ev, err)
+	}
+	// (A timed-out read closes the socket, so dave's check is that his next
+	// frame is the delete, not the create.)
+	h.Hide(ctx, space, "m1")
+	for name, conn := range map[string]*websocket.Conn{"alice": a, "dave": d} {
+		if ev, err := read(t, conn, 2*time.Second); err != nil || ev.Op != "delete" || ev.URI != "m1" {
+			t.Fatalf("%s got %+v, %v; want the takedown's delete (and dave nothing before it)", name, ev, err)
+		}
+	}
+}

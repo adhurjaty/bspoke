@@ -212,3 +212,34 @@ func TestIgnored(t *testing.T) {
 		t.Fatalf("topic = %q, want general", r.topic)
 	}
 }
+
+// A takedown (M4-D2) is the backend's, not the record's: a later edit or a
+// replay updates the row but never clears it.
+func TestTakedownSurvivesEdits(t *testing.T) {
+	ctx := context.Background()
+	ix, pool := fixture(t)
+	a := rkey(5 * time.Minute)
+	var changes []Change
+	ix.cfg.OnChange = func(_ context.Context, cs []Change) { changes = append(changes, cs...) }
+	if err := ix.apply(ctx, []jetstream.Event{ev(10, space, alice, jetstream.OpCreate, a, msg("rude"))}, 10); err != nil {
+		t.Fatal(err)
+	}
+	if len(changes) != 1 || changes[0].Author != alice {
+		t.Fatalf("changes = %+v; want one, with the author", changes)
+	}
+	uri := space + "/" + alice + "/" + messageNSID + "/" + a
+	if _, err := pool.Exec(ctx, `UPDATE messages SET taken_down_at = now(), taken_down_by = $2 WHERE uri = $1`, uri, alice); err != nil {
+		t.Fatal(err)
+	}
+	if err := ix.apply(ctx, []jetstream.Event{ev(11, space, alice, jetstream.OpUpdate, a, msg("still rude"))}, 11); err != nil {
+		t.Fatal(err)
+	}
+	var text string
+	var down bool
+	if err := pool.QueryRow(ctx, `SELECT text, taken_down_at IS NOT NULL FROM messages WHERE uri = $1`, uri).Scan(&text, &down); err != nil {
+		t.Fatal(err)
+	}
+	if text != "still rude" || !down {
+		t.Fatalf("after an edit: text %q, taken down %v; want the edit applied and still taken down", text, down)
+	}
+}

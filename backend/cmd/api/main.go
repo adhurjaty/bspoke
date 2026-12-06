@@ -50,7 +50,9 @@ import (
 	"github.com/adhurjaty/bspoke/backend/internal/groups"
 	"github.com/adhurjaty/bspoke/backend/internal/indexer"
 	"github.com/adhurjaty/bspoke/backend/internal/live"
+	"github.com/adhurjaty/bspoke/backend/internal/moderation"
 	"github.com/adhurjaty/bspoke/backend/internal/pds"
+	"github.com/adhurjaty/bspoke/backend/internal/push"
 	"github.com/adhurjaty/bspoke/backend/internal/ratelimit"
 	"github.com/adhurjaty/bspoke/backend/internal/server"
 	"github.com/adhurjaty/bspoke/backend/internal/serviceauth"
@@ -122,7 +124,15 @@ func run(ctx context.Context) error {
 	chatSvc.Register(api.HandleXRPC)
 	hub := &live.Hub{DB: pool, Views: chatSvc, Validator: validator, Policy: serviceauth.RejectBlueskyHosted(dir)}
 	api.Handle("GET /ws", hub)
-	startIndexer(ctx, pool, groupSvc, pdsClient, hub)
+	modSvc := &moderation.Service{DB: pool, Views: chatSvc, Handles: groupSvc.Handles, Hidden: hub.Hide}
+	modSvc.Register(api.HandleXRPC)
+	pushSvc := &push.Service{DB: pool, Handles: groupSvc.Handles, Active: hub.Active}
+	pushSvc.RegisterMethods(api.HandleXRPC)
+	pushSvc.Start(ctx)
+	startIndexer(ctx, pool, groupSvc, pdsClient, func(ctx context.Context, changes []indexer.Change) {
+		hub.Publish(ctx, changes)
+		pushSvc.Notify(ctx, changes)
+	})
 	signinSvc.Register(api.HandlePublicXRPC)
 	srv := &http.Server{
 		Addr:              ":" + envOr("PORT", "8080"),
@@ -142,9 +152,9 @@ func run(ctx context.Context) error {
 	return nil
 }
 
-// startIndexer runs the message indexer if SYNC_URL is set, publishing its
-// changes to live clients.
-func startIndexer(ctx context.Context, pool *pgxpool.Pool, groupSvc *groups.Service, pdsClient *pds.Client, hub *live.Hub) {
+// startIndexer runs the message indexer if SYNC_URL is set, handing its
+// changes to onChange (live clients and pushes).
+func startIndexer(ctx context.Context, pool *pgxpool.Pool, groupSvc *groups.Service, pdsClient *pds.Client, onChange func(context.Context, []indexer.Change)) {
 	syncURL := os.Getenv("SYNC_URL")
 	if syncURL == "" {
 		slog.Warn("SYNC_URL not set: messages aren't indexed")
@@ -152,7 +162,7 @@ func startIndexer(ctx context.Context, pool *pgxpool.Pool, groupSvc *groups.Serv
 	}
 	ix, err := indexer.New(indexer.Config{
 		DB: pool, SyncURL: syncURL, BrokerSecret: os.Getenv("BROKER_SECRET"),
-		Spaces: groupSvc, PDS: pdsClient, OnChange: hub.Publish,
+		Spaces: groupSvc, PDS: pdsClient, OnChange: onChange,
 	})
 	if err != nil {
 		slog.Error("indexer not started", "err", err)

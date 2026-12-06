@@ -40,7 +40,7 @@ func (h HomeSkeleton) Skeleton(ctx context.Context, viewer syntax.DID, cursor st
 	}
 	rows, err := h.S.DB.Query(ctx, `
 		SELECT m.uri, m.sent_at FROM messages m
-		WHERE m.deleted_at IS NULL
+		WHERE `+visibleTo("m", "$1")+`
 		  AND m.space IN (SELECT g.space_uri FROM groups g JOIN group_members gm ON gm.group_id = g.id
 		                  WHERE gm.did = $1 AND gm.left_at IS NULL AND g.status = 'ready')
 		  AND ($2::timestamptz IS NULL OR (m.sent_at, m.uri) < ($2, $3))
@@ -88,7 +88,8 @@ func (s *Service) Feed(ctx context.Context, sk Skeleton, viewer syntax.DID, curs
 }
 
 // hydrate turns message URIs into feed items, in the given order, leaving
-// out deleted messages and any in a space the viewer isn't in now.
+// out messages the viewer can't see (deleted, taken down, blocked) and any
+// in a space the viewer isn't in now.
 func (s *Service) hydrate(ctx context.Context, viewer syntax.DID, uris []string) ([]*bspoke.FeedDefs_FeedItem, error) {
 	out := []*bspoke.FeedDefs_FeedItem{}
 	if len(uris) == 0 {
@@ -102,7 +103,7 @@ func (s *Service) hydrate(ctx context.Context, viewer syntax.DID, uris []string)
 		JOIN groups g ON g.space_uri = m.space AND g.status = 'ready'
 		JOIN group_members vm ON vm.group_id = g.id AND vm.did = $2 AND vm.left_at IS NULL
 		LEFT JOIN groups p ON p.id = g.parent_id
-		WHERE m.uri = ANY($1) AND m.deleted_at IS NULL`, uris, viewer.String())
+		WHERE m.uri = ANY($1) AND `+visibleTo("m", "$2"), uris, viewer.String())
 	if err != nil {
 		return nil, err
 	}

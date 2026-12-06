@@ -85,7 +85,7 @@ func applyEvent(ctx context.Context, tx pgx.Tx, ev *jetstream.Event) (*Change, e
 		tag, err := tx.Exec(ctx, `
 			UPDATE messages SET text = '', deleted_at = $2, seq = $3
 			WHERE uri = $1 AND seq < $3`, uri, at, int64(ev.Seq))
-		return changed(tag.RowsAffected(), err, "delete", ev.Space, uri)
+		return changed(tag.RowsAffected(), err, "delete", ev, uri)
 	}
 
 	text, topic, created, ok := parseMessage(c.Record)
@@ -123,16 +123,16 @@ func applyEvent(ctx context.Context, tx pgx.Tx, ev *jetstream.Event) (*Change, e
 			edited_at = COALESCE(EXCLUDED.edited_at, messages.edited_at), deleted_at = NULL, seq = EXCLUDED.seq
 		WHERE messages.seq < EXCLUDED.seq`,
 		uri, ev.Space, ev.DID, c.Rkey, topic, text, nullable(c.CID), created, sent, edited, int64(ev.Seq))
-	return changed(tag.RowsAffected(), err, string(c.Operation), ev.Space, uri)
+	return changed(tag.RowsAffected(), err, string(c.Operation), ev, uri)
 }
 
 // changed reports a row change, or nothing if the write was a no-op (an
 // older seq replayed).
-func changed(rows int64, err error, op, space, uri string) (*Change, error) {
+func changed(rows int64, err error, op string, ev *jetstream.Event, uri string) (*Change, error) {
 	if err != nil || rows == 0 {
 		return nil, err
 	}
-	return &Change{Op: op, Space: space, URI: uri}, nil
+	return &Change{Op: op, Space: ev.Space, URI: uri, Author: ev.DID}, nil
 }
 
 // parseMessage checks a message record against the lexicon's limits. A

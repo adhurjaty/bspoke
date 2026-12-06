@@ -136,7 +136,7 @@ func (s *Service) topics(ctx context.Context, groups map[string]string) (map[str
 	}
 	rows, err = s.DB.Query(ctx, `
 		SELECT space, topic, max(sent_at) FROM messages
-		WHERE space = ANY($1) AND deleted_at IS NULL GROUP BY space, topic`, spaces)
+		WHERE space = ANY($1) AND deleted_at IS NULL AND taken_down_at IS NULL GROUP BY space, topic`, spaces)
 	if err != nil {
 		return nil, err
 	}

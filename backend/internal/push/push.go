@@ -1,0 +1,339 @@
+// Package push registers devices and sends a push for each new message
+// (M4 T1, T2) through Expo's push service, which fronts FCM and APNs.
+//
+// Spike S1 (docs/M4.md) found what this relies on: a send returns a ticket
+// per message in well under a second; a token Expo doesn't know fails in its
+// ticket with DeviceNotRegistered, but a token whose app was uninstalled
+// only fails in its receipt, a few seconds later. Either way the token is
+// dropped.
+package push
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/adhurjaty/bspoke/backend/internal/indexer"
+)
+
+const (
+	// DefaultURL is Expo's push API.
+	DefaultURL = "https://exp.host/--/api/v2/push/"
+	// maxAge: older messages are a replay or a rejoin's backfill, not news.
+	maxAge = 2 * time.Minute
+	// batchSize is Expo's limit of messages per send request.
+	batchSize    = 100
+	bodyRunes    = 150
+	queueSize    = 256
+	retryAfter   = 2 * time.Second
+	receiptAfter = 15 * time.Second
+	channelID    = "messages" // the app creates it (app/src/lib/push.ts)
+)
+
+var (
+	// ErrInvalid wraps bad parameters.
+	ErrInvalid = errors.New("invalid request")
+	tokenRE    = regexp.MustCompile(`^Expo(nent)?PushToken\[[A-Za-z0-9_-]{8,200}\]$`)
+)
+
+// Handles resolves DIDs to verified handles ("" when one doesn't verify).
+type Handles interface {
+	Handle(ctx context.Context, did syntax.DID) string
+}
+
+// Service stores push tokens and sends pushes. Run must be running for
+// Notify's pushes to go out.
+type Service struct {
+	DB      *pgxpool.Pool
+	Handles Handles // nil names senders "Someone"
+	// Active reports whether a member has the app in the foreground (the
+	// live hub); they get the message live instead. nil pushes everyone.
+	Active func(did string) bool
+	URL    string       // default DefaultURL
+	HTTP   *http.Client // default: 15 s timeout
+	// Now is the clock (tests); default time.Now.
+	Now func() time.Time
+
+	queue chan indexer.Change
+}
+
+// Register stores a device's token for caller, taking it over from any
+// account that registered it before.
+func (s *Service) Register(ctx context.Context, caller syntax.DID, token, platform string) error {
+	if !tokenRE.MatchString(token) {
+		return fmt.Errorf("%w: not an Expo push token", ErrInvalid)
+	}
+	if platform != "android" && platform != "ios" {
+		return fmt.Errorf("%w: platform must be android or ios", ErrInvalid)
+	}
+	_, err := s.DB.Exec(ctx, `
+		INSERT INTO push_tokens (token, did, platform) VALUES ($1, $2, $3)
+		ON CONFLICT (token) DO UPDATE SET did = EXCLUDED.did, platform = EXCLUDED.platform, updated_at = now()`,
+		token, caller.String(), platform)
+	return err
+}
+
+// Unregister drops caller's token (a no-op if they don't have it).
+func (s *Service) Unregister(ctx context.Context, caller syntax.DID, token string) error {
+	_, err := s.DB.Exec(ctx, `DELETE FROM push_tokens WHERE token = $1 AND did = $2`, token, caller.String())
+	return err
+}
+
+// Notify queues the new messages among the indexer's changes. It never
+// blocks (it runs on the indexer's goroutine): when the queue is full, the
+// pushes are dropped and logged.
+func (s *Service) Notify(_ context.Context, changes []indexer.Change) {
+	for _, c := range changes {
+		if c.Op != "create" {
+			continue // edits and deletes don't push
+		}
+		select {
+		case s.queue <- c:
+		default:
+			slog.Warn("push: queue full; push dropped", "uri", c.URI)
+		}
+	}
+}
+
+// Start makes the queue; call it before handing Notify to the indexer.
+func (s *Service) Start(ctx context.Context) {
+	s.queue = make(chan indexer.Change, queueSize)
+	go s.run(ctx)
+}
+
+func (s *Service) run(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case c := <-s.queue:
+			if err := s.push(ctx, c); err != nil && ctx.Err() == nil {
+				slog.Error("push: failed", "uri", c.URI, "err", err)
+			}
+		}
+	}
+}
+
+// Message is one push for Expo's API.
+type Message struct {
+	To        string            `json:"to"`
+	Title     string            `json:"title"`
+	Body      string            `json:"body"`
+	Data      map[string]string `json:"data"`
+	ChannelID string            `json:"channelId"`
+	Priority  string            `json:"priority"`
+	Sound     string            `json:"sound"`
+}
+
+// push sends one new message to the group's members who should hear of it.
+func (s *Service) push(ctx context.Context, c indexer.Change) error {
+	var author, space, topic, text, groupID, groupName string
+	var parentName *string
+	var sent time.Time
+	err := s.DB.QueryRow(ctx, `
+		SELECT m.author_did, m.space, m.topic, m.text, m.sent_at, g.id, g.name, p.name
+		FROM messages m JOIN groups g ON g.space_uri = m.space LEFT JOIN groups p ON p.id = g.parent_id
+		WHERE m.uri = $1 AND m.deleted_at IS NULL AND m.taken_down_at IS NULL`, c.URI).
+		Scan(&author, &space, &topic, &text, &sent, &groupID, &groupName, &parentName)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // deleted or taken down already
+	}
+	if err != nil {
+		return err
+	}
+	if s.now().Sub(sent) > maxAge {
+		return nil
+	}
+	topicName := topic
+	if err := s.DB.QueryRow(ctx, `SELECT name FROM topics WHERE group_id = $1 AND slug = $2`, groupID, topic).Scan(&topicName); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	// Current members with a device, minus the author and anyone who
+	// blocked them.
+	rows, err := s.DB.Query(ctx, `
+		SELECT t.token, t.did FROM push_tokens t
+		JOIN group_members m ON m.did = t.did AND m.group_id = $1 AND m.left_at IS NULL
+		WHERE t.did <> $2
+		  AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_did = t.did AND b.subject_did = $2)`, groupID, author)
+	if err != nil {
+		return err
+	}
+	type device struct{ token, did string }
+	devices, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (device, error) {
+		var d device
+		return d, r.Scan(&d.token, &d.did)
+	})
+	if err != nil {
+		return err
+	}
+	title := groupName
+	if parentName != nil {
+		title = *parentName + " › " + groupName
+	}
+	title += " · #" + topicName
+	sender := "Someone"
+	if s.Handles != nil {
+		if h := s.Handles.Handle(ctx, syntax.DID(author)); h != "" {
+			sender = strings.TrimSuffix(h, ".bspoke.social")
+		}
+	}
+	body := sender + ": " + truncate(text, bodyRunes)
+	var msgs []Message
+	for _, d := range devices {
+		if s.Active != nil && s.Active(d.did) {
+			continue
+		}
+		msgs = append(msgs, Message{
+			To: d.token, Title: title, Body: body, Data: map[string]string{"space": space, "topic": topic},
+			ChannelID: channelID, Priority: "high", Sound: "default",
+		})
+	}
+	for start := 0; start < len(msgs); start += batchSize {
+		end := min(start+batchSize, len(msgs))
+		if err := s.send(ctx, msgs[start:end]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type ticket struct {
+	Status  string `json:"status"`
+	ID      string `json:"id"`
+	Message string `json:"message"`
+	Details struct {
+		Error string `json:"error"`
+	} `json:"details"`
+}
+
+// send posts one batch, retrying once, drops tokens Expo rejects, and
+// checks the receipts later.
+func (s *Service) send(ctx context.Context, msgs []Message) error {
+	var out struct{ Data []ticket }
+	err := s.post(ctx, "send", msgs, &out)
+	if err != nil {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(retryAfter):
+		}
+		err = s.post(ctx, "send", msgs, &out)
+	}
+	if err != nil {
+		return err
+	}
+	if len(out.Data) != len(msgs) {
+		return fmt.Errorf("expo returned %d tickets for %d messages", len(out.Data), len(msgs))
+	}
+	pending := map[string]string{} // ticket id → token
+	for i, t := range out.Data {
+		switch {
+		case t.Status == "ok":
+			pending[t.ID] = msgs[i].To
+		case t.Details.Error == "DeviceNotRegistered":
+			s.drop(ctx, msgs[i].To)
+		default:
+			slog.Warn("push: not accepted", "error", t.Details.Error, "message", t.Message)
+		}
+	}
+	if len(pending) > 0 {
+		go s.checkReceipts(ctx, pending)
+	}
+	return nil
+}
+
+// checkReceipts drops tokens whose receipts say the app is gone.
+func (s *Service) checkReceipts(ctx context.Context, pending map[string]string) {
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(receiptAfter):
+	}
+	s.checkReceiptsNow(ctx, pending)
+}
+
+func (s *Service) checkReceiptsNow(ctx context.Context, pending map[string]string) {
+	ids := make([]string, 0, len(pending))
+	for id := range pending {
+		ids = append(ids, id)
+	}
+	var out struct{ Data map[string]ticket }
+	if err := s.post(ctx, "getReceipts", map[string][]string{"ids": ids}, &out); err != nil {
+		slog.Warn("push: receipts", "err", err)
+		return
+	}
+	for id, r := range out.Data {
+		switch {
+		case r.Status == "ok":
+		case r.Details.Error == "DeviceNotRegistered":
+			s.drop(ctx, pending[id])
+		default:
+			slog.Warn("push: not delivered", "error", r.Details.Error, "message", r.Message)
+		}
+	}
+}
+
+func (s *Service) drop(ctx context.Context, token string) {
+	if _, err := s.DB.Exec(ctx, `DELETE FROM push_tokens WHERE token = $1`, token); err != nil {
+		slog.Error("push: dropping token", "err", err)
+		return
+	}
+	slog.Info("push: dropped an unregistered token")
+}
+
+func (s *Service) post(ctx context.Context, method string, in, out any) error {
+	b, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	url := s.URL
+	if url == "" {
+		url = DefaultURL
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url+method, bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	client := s.HTTP
+	if client == nil {
+		client = &http.Client{Timeout: 15 * time.Second}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("expo %s: HTTP %d", method, resp.StatusCode)
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+func (s *Service) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+func truncate(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	r := []rune(s)
+	return strings.TrimSpace(string(r[:n-1])) + "…"
+}
