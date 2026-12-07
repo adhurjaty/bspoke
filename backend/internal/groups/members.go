@@ -74,6 +74,12 @@ func (s *Service) Members(ctx context.Context, caller syntax.DID, space string) 
 // Leave removes caller from a group.
 func (s *Service) Leave(ctx context.Context, caller syntax.DID, space string) error {
 	g, err := s.memberGroup(ctx, caller, space)
+	if errors.Is(err, ErrGroupNotFound) {
+		// Already gone (a retry whose first try worked): done, not an error.
+		if left, lerr := s.formerMember(ctx, space, caller.String()); lerr != nil || left {
+			return lerr
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -101,9 +107,25 @@ func (s *Service) Remove(ctx context.Context, caller syntax.DID, space string, m
 		return err
 	}
 	if !current {
+		// Removed already (a retry whose first try worked) is done; never a
+		// member is an error.
+		if left, err := s.formerMember(ctx, space, member.String()); err != nil || left {
+			return err
+		}
 		return ErrMemberNotFound
 	}
 	return s.remove(ctx, g, member.String(), caller.String())
+}
+
+// formerMember reports whether did was in the group once and isn't now.
+func (s *Service) formerMember(ctx context.Context, space, did string) (bool, error) {
+	var left bool
+	err := s.DB.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM group_members m JOIN groups g ON g.id = m.group_id
+			WHERE g.space_uri = $1 AND g.status = 'ready' AND m.did = $2 AND m.left_at IS NOT NULL)
+		AND NOT EXISTS (SELECT 1 FROM group_members m JOIN groups g ON g.id = m.group_id
+			WHERE g.space_uri = $1 AND m.did = $2 AND m.left_at IS NULL)`, space, did).Scan(&left)
+	return left, err
 }
 
 // remove takes did out of the group's space and ends their membership

@@ -32,17 +32,41 @@ type Validator interface {
 
 var _ Validator = (*auth.ServiceAuthValidator)(nil)
 
+// FailureLimiter limits failed authentications per client (see
+// ratelimit.Failures).
+type FailureLimiter interface {
+	Blocked(*http.Request) bool
+	Failed(*http.Request)
+}
+
+// Option configures Middleware.
+type Option func(*options)
+
+type options struct{ limit FailureLimiter }
+
+// WithFailureLimit answers 429 to clients that sent too many bad tokens,
+// before checking theirs (a check can mean resolving an unknown DID).
+func WithFailureLimit(l FailureLimiter) Option { return func(o *options) { o.limit = l } }
+
 // Middleware requires a valid service-auth token on every request. Unlike
 // indigo's own middleware it fails closed: the request must be an XRPC call
 // (/xrpc/<nsid>) and the token's lxm must name that method. If policy is set,
 // it also refuses accounts the policy rejects (403 AccountHostUnsupported).
-func Middleware(v Validator, policy HostPolicy) func(http.Handler) http.Handler {
+func Middleware(v Validator, policy HostPolicy, opts ...Option) func(http.Handler) http.Handler {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			method, ok := strings.CutPrefix(r.URL.Path, "/xrpc/")
 			nsid, err := syntax.ParseNSID(method)
 			if !ok || err != nil {
 				writeError(w, http.StatusNotFound, "MethodNotImplemented", "not an XRPC method")
+				return
+			}
+			if o.limit != nil && o.limit.Blocked(r) {
+				writeError(w, http.StatusTooManyRequests, "RateLimitExceeded", "too many failed sign-ins; try again shortly")
 				return
 			}
 			token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -53,6 +77,9 @@ func Middleware(v Validator, policy HostPolicy) func(http.Handler) http.Handler 
 			did, err := v.Validate(r.Context(), token, &nsid)
 			if err != nil {
 				slog.InfoContext(r.Context(), "service auth rejected", "method", nsid, "err", err)
+				if o.limit != nil {
+					o.limit.Failed(r)
+				}
 				unauthorized(w, "invalid service auth token")
 				return
 			}

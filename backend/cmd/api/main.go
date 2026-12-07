@@ -123,11 +123,14 @@ func run(ctx context.Context) error {
 	dir := serviceauth.NewDirectory(envOr("PLC_URL", identity.DefaultPLCURL), "bspoke-api/"+version)
 	groupSvc.Handles = directoryHandles{dir}
 	validator := &auth.ServiceAuthValidator{Audience: didweb.Audience(host), Dir: dir}
-	api := server.New(host, version, pool, validator, serviceauth.RejectBlueskyHosted(dir))
+	// Bad service-auth tokens: 20 per IP, then one every 6 s (M5 T5). Valid
+	// callers are never limited.
+	authLimit := ratelimit.NewFailures(rate.Every(6*time.Second), 20)
+	api := server.New(host, version, pool, validator, serviceauth.RejectBlueskyHosted(dir), serviceauth.WithFailureLimit(authLimit))
 	groupSvc.Register(api.HandleXRPC, api.HandlePublicXRPC)
 	chatSvc := &chat.Service{DB: pool, Handles: groupSvc.Handles}
 	chatSvc.Register(api.HandleXRPC)
-	hub := &live.Hub{DB: pool, Views: chatSvc, Validator: validator, Policy: serviceauth.RejectBlueskyHosted(dir)}
+	hub := &live.Hub{DB: pool, Views: chatSvc, Validator: validator, Policy: serviceauth.RejectBlueskyHosted(dir), AuthLimit: authLimit}
 	api.Handle("GET /ws", hub)
 	modSvc := &moderation.Service{DB: pool, Views: chatSvc, Handles: groupSvc.Handles, Hidden: hub.Hide}
 	modSvc.Register(api.HandleXRPC)

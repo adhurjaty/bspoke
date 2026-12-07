@@ -38,6 +38,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/adhurjaty/bspoke/backend/internal/indexer"
+	"github.com/adhurjaty/bspoke/backend/internal/ratelimit"
 	"github.com/adhurjaty/bspoke/backend/internal/serviceauth"
 	"github.com/adhurjaty/bspoke/lexicons/bspoke"
 )
@@ -61,6 +62,8 @@ type Hub struct {
 	Views     Views
 	Validator serviceauth.Validator
 	Policy    serviceauth.HostPolicy // nil allows every host
+	// AuthLimit refuses clients that sent too many bad tokens (nil: none).
+	AuthLimit serviceauth.FailureLimiter
 	// Origins are allowed browser origins (apps send none); nil allows only
 	// same-origin browsers.
 	Origins []string
@@ -213,6 +216,10 @@ func (h *Hub) Connected() int {
 
 // ServeHTTP upgrades GET /ws and serves one member's feed.
 func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if h.AuthLimit != nil && h.AuthLimit.Blocked(r) {
+		ratelimit.WriteTooMany(w)
+		return
+	}
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: h.Origins})
 	if err != nil {
 		return // Accept wrote the response
@@ -223,6 +230,9 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	did, err := h.authenticate(ctx, conn)
 	if err != nil {
 		slog.InfoContext(ctx, "live: auth refused", "err", err)
+		if h.AuthLimit != nil {
+			h.AuthLimit.Failed(r)
+		}
 		conn.Close(websocket.StatusPolicyViolation, "authentication failed")
 		return
 	}

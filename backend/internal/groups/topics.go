@@ -2,6 +2,8 @@ package groups
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base32"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -71,7 +73,8 @@ func (s *Service) CreateTopic(ctx context.Context, caller syntax.DID, space, nam
 
 // Slug turns a topic name into its record key: lowercase letters and digits
 // (accents dropped), other runs become "-", at most 64 characters. A name
-// with no Latin letters or digits gets a time-based slug instead.
+// with no Latin letters or digits gets one made from a hash of the name, so
+// creating it again (a retry) finds the same topic.
 func Slug(name string) string {
 	var b strings.Builder
 	dash := false
@@ -94,7 +97,8 @@ func Slug(name string) string {
 		slug = strings.TrimRight(slug[:64], "-")
 	}
 	if slug == "" {
-		return "t-" + syntax.NewTIDNow(0).String()
+		sum := sha256.Sum256([]byte(norm.NFC.String(strings.ToLower(name))))
+		return "t-" + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(sum[:10]))
 	}
 	return slug
 }

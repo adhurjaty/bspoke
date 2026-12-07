@@ -75,8 +75,14 @@ func TestLeave(t *testing.T) {
 	if err := s.DB.QueryRow(ctx, `SELECT removed_by FROM group_members WHERE did = $1 AND left_at IS NOT NULL`, other.String()).Scan(&removedBy); err != nil || removedBy != nil {
 		t.Fatalf("leaving should end the period with no remover: %v, %v", removedBy, err)
 	}
-	if err := s.Leave(ctx, other, space); !errors.Is(err, ErrGroupNotFound) {
-		t.Fatalf("leaving twice: err = %v, want ErrGroupNotFound", err)
+	// A retry (the first answer was lost) succeeds without doing anything.
+	calls := f.calls["RemoveMembers"]
+	if err := s.Leave(ctx, other, space); err != nil || f.calls["RemoveMembers"] != calls {
+		t.Fatalf("leaving twice: err = %v, PDS calls %d -> %d; want nil and none", err, calls, f.calls["RemoveMembers"])
+	}
+	// Someone who was never in it still gets GroupNotFound.
+	if err := s.Leave(ctx, "did:plc:stranger00000000000000000", space); !errors.Is(err, ErrGroupNotFound) {
+		t.Fatalf("stranger leaving: err = %v, want ErrGroupNotFound", err)
 	}
 	// They can come back with a current link.
 	if _, err := s.Join(ctx, other, inviteCode(t, s, space)); err != nil {
@@ -123,5 +129,10 @@ func TestRemove(t *testing.T) {
 	}
 	if got, _ := s.Members(ctx, owner, space); len(got) != 2 {
 		t.Fatalf("members after removal = %d, want 2", len(got))
+	}
+	// Removing them again (a retry) succeeds without doing anything.
+	calls := f.calls["RemoveMembers"]
+	if err := s.Remove(ctx, owner, space, third); err != nil || f.calls["RemoveMembers"] != calls {
+		t.Fatalf("removing twice: err = %v, PDS calls %d -> %d", err, calls, f.calls["RemoveMembers"])
 	}
 }

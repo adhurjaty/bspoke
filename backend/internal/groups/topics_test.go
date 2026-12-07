@@ -22,8 +22,11 @@ func TestSlug(t *testing.T) {
 			t.Errorf("Slug(%q) = %q, want %q", name, got, want)
 		}
 	}
-	if got := Slug("🎉🎉"); !strings.HasPrefix(got, "t-") {
-		t.Errorf("Slug of emoji = %q, want a t-<tid> fallback", got)
+	// Names with no Latin letters or digits get a slug from their hash: the
+	// same each time (so a retry finds the topic), different per name.
+	a, b := Slug("🎉🎉"), Slug("ハイキング")
+	if !strings.HasPrefix(a, "t-") || a != Slug("🎉🎉") || a == b || len(a) > 64 {
+		t.Errorf("hash slugs: %q, %q", a, b)
 	}
 }
 

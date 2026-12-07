@@ -15,8 +15,10 @@ import (
 	"github.com/bluesky-social/indigo/atproto/auth"
 	"github.com/bluesky-social/indigo/atproto/identity"
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"golang.org/x/time/rate"
 
 	"github.com/adhurjaty/bspoke/backend/internal/didweb"
+	"github.com/adhurjaty/bspoke/backend/internal/ratelimit"
 	"github.com/adhurjaty/bspoke/backend/internal/serviceauth"
 )
 
@@ -236,5 +238,49 @@ func TestHealthChecks(t *testing.T) {
 	problem = "indexer stream down"
 	if code, body = get(); code != http.StatusServiceUnavailable || body["status"] != "indexer stream down" {
 		t.Fatalf("with a problem: %d %v", code, body)
+	}
+}
+
+// M5 T5: a burst of bad tokens from one IP gets 429 once its failures run
+// out, while a valid caller on another IP keeps working.
+func TestFailedAuthLimit(t *testing.T) {
+	f := newFixture(t)
+	pub, _ := f.key.PublicKey()
+	dir := identity.NewMockDirectory()
+	dir.Insert(identity.Identity{
+		DID: alice, Handle: "alice.bspoke.social",
+		Keys:     map[string]identity.VerificationMethod{"atproto": {Type: "Multikey", PublicKeyMultibase: pub.Multibase()}},
+		Services: map[string]identity.ServiceEndpoint{"atproto_pds": {Type: "AtprotoPersonalDataServer", URL: "https://pds.bspoke.social"}},
+	})
+	v := &auth.ServiceAuthValidator{Audience: didweb.Audience(host), Dir: dir}
+	srv := New(host, "test", fakeDB{}, v, nil, serviceauth.WithFailureLimit(ratelimit.NewFailures(rate.Every(time.Hour), 3)))
+	srv.HandleXRPC("GET", getHome, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{})
+	}))
+	good := f.token(t, f.key, didweb.Audience(host), time.Minute, getHome)
+	call := func(ip, token string) int {
+		req := httptest.NewRequest("GET", "/xrpc/"+getHome, nil)
+		req.Header.Set("X-Forwarded-For", ip)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	// Valid calls cost nothing.
+	for range 5 {
+		if code := call("203.0.113.1", good); code != http.StatusOK {
+			t.Fatalf("valid call: %d", code)
+		}
+	}
+	for i, want := range []int{401, 401, 401, 429, 429} {
+		if code := call("203.0.113.1", good+"x"); code != want {
+			t.Fatalf("bad token %d: %d, want %d", i+1, code, want)
+		}
+	}
+	if code := call("203.0.113.1", good); code != http.StatusTooManyRequests {
+		t.Fatalf("valid token from the blocked IP: %d, want 429", code)
+	}
+	if code := call("198.51.100.7", good); code != http.StatusOK {
+		t.Fatalf("valid caller on another IP: %d, want 200", code)
 	}
 }
