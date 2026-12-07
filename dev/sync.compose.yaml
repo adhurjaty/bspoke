@@ -1,0 +1,95 @@
+# Optional: the jetstream-spaces sync service in the local stack, so the
+# indexer runs locally (M5 S1, and the reconciler's tests).
+#
+#   docker compose -f compose.yaml -f dev/sync.compose.yaml up -d
+#
+# The sync service only talks plain HTTP to loopback addresses
+# (--allow-loopback-upstreams), and the PDS has to call it back. So it runs
+# in the PDS container's network namespace: each reaches the other on
+# localhost, and a forwarder puts the PLC directory on localhost:2582 too.
+# The backend reaches it as pds:3002.
+#
+# Its callback origin must be HTTPS on a DNS name: the daemon accepts
+# http://localhost:<port> in this mode, but its client then refuses to
+# register a non-HTTPS endpoint with the PDS. So Caddy serves
+# https://sync.test on :443 in the same namespace with its internal CA, the
+# PDS resolves sync.test to itself, and the dev PDS trusts that CA.
+#
+# Development secrets only; production's are Coolify env vars.
+
+configs:
+  sync-broker-token:
+    content: dev-broker-token-not-for-production
+  sync-caddyfile:
+    content: |
+      {
+        admin off
+        skip_install_trust
+        local_certs
+      }
+      https://sync.test {
+        tls internal
+        reverse_proxy 127.0.0.1:3004
+      }
+
+services:
+  pds:
+    extra_hosts:
+      - sync.test:127.0.0.1
+    environment:
+      NODE_EXTRA_CA_CERTS: /sync-ca/pki/authorities/local/root.crt
+    volumes:
+      - sync-caddy:/sync-ca:ro
+
+  sync-plc-forward:
+    image: alpine/socat:latest
+    network_mode: service:pds
+    command: TCP-LISTEN:2582,fork,reuseaddr,bind=127.0.0.1 TCP:plc:2582
+    depends_on:
+      pds: { condition: service_healthy }
+
+  sync-tls:
+    image: caddy:2-alpine
+    network_mode: service:pds
+    environment:
+      XDG_DATA_HOME: /data
+    configs:
+      - source: sync-caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      - sync-caddy:/data/caddy
+    depends_on:
+      pds: { condition: service_healthy }
+
+  sync:
+    image: ghcr.io/bluesky-social/jetstream-spaces:7916fc1dad4476a09818550f9e52c7899ec26946
+    platform: linux/amd64 # no arm64 image; emulated on Apple silicon
+    network_mode: service:pds
+    configs:
+      - source: sync-broker-token
+        target: /broker-token
+        mode: 0444
+    volumes:
+      - sync:/data
+    command:
+      - --public-origin=https://sync.test
+      - --notification-listen=127.0.0.1:3004
+      - --addr=0.0.0.0:3002
+      - --broker-token-file=/broker-token
+      - --public-jetstream-url=https://jetstream.us-east.bsky.network/
+      - --plc-url=http://127.0.0.1:2582
+      - --allow-loopback-upstreams
+      - --log-level=${SYNC_LOG_LEVEL:-info}
+      - --data-dir=/data/jetstream-spaces
+    depends_on:
+      sync-plc-forward: { condition: service_started }
+      sync-tls: { condition: service_started }
+
+  backend:
+    environment:
+      SYNC_URL: http://pds:3002
+      BROKER_SECRET: dev-broker-token-not-for-production
+
+volumes:
+  sync:
+  sync-caddy:
