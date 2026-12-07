@@ -96,8 +96,8 @@ func (s *Service) Unregister(ctx context.Context, caller syntax.DID, token strin
 // pushes are dropped and logged.
 func (s *Service) Notify(_ context.Context, changes []indexer.Change) {
 	for _, c := range changes {
-		if c.Op != "create" {
-			continue // edits and deletes don't push
+		if c.Op != "create" || c.Backfill {
+			continue // edits and deletes don't push, nor messages recovered long after
 		}
 		select {
 		case s.queue <- c:

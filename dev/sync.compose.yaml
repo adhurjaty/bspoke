@@ -89,6 +89,9 @@ services:
     environment:
       SYNC_URL: http://pds:3002
       BROKER_SECRET: dev-broker-token-not-for-production
+      # The reconciler reads spaces where DID documents say the PDS is.
+      PDS_PUBLIC_URL: http://localhost:2583
+      RECONCILE_EVERY: 30s
 
 volumes:
   sync:

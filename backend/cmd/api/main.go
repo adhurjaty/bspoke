@@ -7,6 +7,8 @@
 //	PLC_URL       PLC directory for resolving callers' DIDs (default https://plc.directory)
 //	PORT          listen port (default 8080)
 //	PDS_URL               our PDS, where group accounts live (default https://pds.bspoke.social)
+//	PDS_PUBLIC_URL        our PDS as DID documents name it (default PDS_URL); when the
+//	                      two differ (the local stack), requests to it go to PDS_URL
 //	PDS_ADMIN_PASSWORD    the PDS admin password (required; creates group accounts)
 //	GROUP_ACCOUNT_SECRET  derives group account passwords (required; never rotate
 //	                      without migrating existing group accounts)
@@ -25,6 +27,8 @@
 //	SYNC_URL              the sync service's private root (e.g. http://bspoke-sync:3002);
 //	                      unset turns the message indexer off
 //	BROKER_SECRET         the sync service's broker token (required with SYNC_URL)
+//	RECONCILE_EVERY       how often the reconciler compares spaces with the PDS
+//	                      (Go duration, default 5m; "off" turns it off)
 package main
 
 import (
@@ -32,6 +36,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -129,7 +134,7 @@ func run(ctx context.Context) error {
 	pushSvc := &push.Service{DB: pool, Handles: groupSvc.Handles, Active: hub.Active}
 	pushSvc.RegisterMethods(api.HandleXRPC)
 	pushSvc.Start(ctx)
-	startIndexer(ctx, pool, groupSvc, pdsClient, func(ctx context.Context, changes []indexer.Change) {
+	startIndexer(ctx, pool, groupSvc, pdsClient, dir, func(ctx context.Context, changes []indexer.Change) {
 		hub.Publish(ctx, changes)
 		pushSvc.Notify(ctx, changes)
 	})
@@ -154,7 +159,7 @@ func run(ctx context.Context) error {
 
 // startIndexer runs the message indexer if SYNC_URL is set, handing its
 // changes to onChange (live clients and pushes).
-func startIndexer(ctx context.Context, pool *pgxpool.Pool, groupSvc *groups.Service, pdsClient *pds.Client, onChange func(context.Context, []indexer.Change)) {
+func startIndexer(ctx context.Context, pool *pgxpool.Pool, groupSvc *groups.Service, pdsClient *pds.Client, dir identity.Directory, onChange func(context.Context, []indexer.Change)) {
 	syncURL := os.Getenv("SYNC_URL")
 	if syncURL == "" {
 		slog.Warn("SYNC_URL not set: messages aren't indexed")
@@ -163,6 +168,7 @@ func startIndexer(ctx context.Context, pool *pgxpool.Pool, groupSvc *groups.Serv
 	ix, err := indexer.New(indexer.Config{
 		DB: pool, SyncURL: syncURL, BrokerSecret: os.Getenv("BROKER_SECRET"),
 		Spaces: groupSvc, PDS: pdsClient, OnChange: onChange,
+		Directory: dir, HTTPClient: pdsHTTPClient(), ReconcileEvery: reconcileEvery(),
 	})
 	if err != nil {
 		slog.Error("indexer not started", "err", err)
@@ -170,6 +176,46 @@ func startIndexer(ctx context.Context, pool *pgxpool.Pool, groupSvc *groups.Serv
 	}
 	groupSvc.SpaceChanged = ix.SpaceChanged
 	go ix.Run(ctx)
+}
+
+func reconcileEvery() time.Duration {
+	v := os.Getenv("RECONCILE_EVERY")
+	if v == "off" {
+		return -1
+	}
+	d, err := time.ParseDuration(v)
+	if v != "" && (err != nil || d <= 0) {
+		slog.Error("RECONCILE_EVERY isn't a positive duration; using the default", "value", v)
+		return 0
+	}
+	return d
+}
+
+// pdsHTTPClient is the reconciler's client for reading spaces. On the local
+// stack DID documents name the PDS as http://localhost:2583, which the
+// backend's container reaches as PDS_URL; PDS_PUBLIC_URL says so.
+func pdsHTTPClient() *http.Client {
+	public, internal := os.Getenv("PDS_PUBLIC_URL"), envOr("PDS_URL", "https://pds.bspoke.social")
+	if public == "" || public == internal {
+		return &http.Client{Timeout: time.Minute}
+	}
+	from, err1 := url.Parse(public)
+	to, err2 := url.Parse(internal)
+	if err1 != nil || err2 != nil {
+		slog.Error("PDS_PUBLIC_URL or PDS_URL doesn't parse; not rewriting", "public", public, "internal", internal)
+		return &http.Client{Timeout: time.Minute}
+	}
+	return &http.Client{Timeout: time.Minute, Transport: rewriteHost{from: from, to: to}}
+}
+
+type rewriteHost struct{ from, to *url.URL }
+
+func (r rewriteHost) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Scheme == r.from.Scheme && req.URL.Host == r.from.Host {
+		req = req.Clone(req.Context())
+		req.URL.Scheme, req.URL.Host, req.Host = r.to.Scheme, r.to.Host, r.to.Host
+	}
+	return http.DefaultTransport.RoundTrip(req)
 }
 
 func envOr(key, fallback string) string {

@@ -1,0 +1,405 @@
+package indexer
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/bluesky-social/indigo/atproto/atcrypto"
+	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/bluesky-social/jetstream-spaces/jetstream"
+	"github.com/bluesky-social/jetstream-spaces/spaces"
+	"github.com/jackc/pgx/v5"
+)
+
+// The reconciler (M5 T1, design in docs/M5.md S1) catches messages the
+// stream missed. Every few minutes, for each recently active space, it asks
+// the PDS who writes there and how far each writer's repo has got; for a
+// writer that moved on since the last run it reads their changes and puts
+// any message we lack (or have out of date) through the same apply path as
+// the stream, so live clients and pushes see it as usual.
+
+const (
+	reconcileEvery = 5 * time.Minute
+	reconcileFull  = 24 * time.Hour     // every space, active or not
+	activeWindow   = 7 * 24 * time.Hour // a message or membership change this recent
+	// reconcileGrace leaves the stream time to deliver a write before the
+	// reconciler counts it as missed (S1: about a second normally, up to a
+	// minute or so when a notification fails).
+	reconcileGrace = 2 * time.Minute
+	// backfillAfter: a message repaired this late is still shown but not
+	// pushed (a push hours after the fact is noise).
+	backfillAfter = 15 * time.Minute
+)
+
+// ReconcileStats describes the reconciler's last run (for /health, T3).
+type ReconcileStats struct {
+	LastRun      time.Time     `json:"lastRun"`
+	Duration     time.Duration `json:"durationMs"`
+	Spaces       int           `json:"spaces"`
+	Repairs      int           `json:"repairs"`      // in the last run
+	RepairsTotal int           `json:"repairsTotal"` // since the backend started
+	Errors       int           `json:"errors"`       // spaces that failed in the last run
+}
+
+type reconcileState struct {
+	sync.Mutex
+	stats ReconcileStats
+}
+
+// ReconcileStats returns the last run's numbers (zero before the first run).
+func (ix *Indexer) ReconcileStats() ReconcileStats {
+	ix.rec.Lock()
+	defer ix.rec.Unlock()
+	return ix.rec.stats
+}
+
+// truthSource opens a space on the PDS for reading.
+type truthSource interface {
+	open(ctx context.Context, space string) (truthSpace, error)
+}
+
+type truthSpace interface {
+	// writers lists the space's writers with their latest repo revision.
+	writers(ctx context.Context) ([]writerRev, error)
+	// messageOps lists author's chat message changes after revision since
+	// ("" for all of them), oldest first.
+	messageOps(ctx context.Context, author, since string) ([]messageOp, error)
+}
+
+type writerRev struct {
+	author, rev string
+	removed     bool
+}
+
+type messageOp struct {
+	rev, rkey string
+	cid       string         // "" for a delete
+	value     map[string]any // the record (nil for a delete)
+}
+
+func (ix *Indexer) reconcileLoop(ctx context.Context) {
+	every := ix.cfg.ReconcileEvery
+	if every == 0 {
+		every = reconcileEvery
+	}
+	if every < 0 {
+		return // off
+	}
+	var lastFull time.Time
+	t := time.NewTimer(every) // the stream catches up first after a start
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		full := time.Since(lastFull) >= reconcileFull
+		if full {
+			lastFull = time.Now()
+		}
+		ix.reconcileOnce(ctx, full)
+		t.Reset(every)
+	}
+}
+
+// reconcileOnce checks every recently active space (every space if full).
+func (ix *Indexer) reconcileOnce(ctx context.Context, full bool) {
+	start := time.Now()
+	seq, err := ix.cursor(ctx)
+	if err != nil {
+		slog.Error("reconciler: cursor", "err", err)
+		return
+	}
+	if seq == 0 {
+		return // nothing indexed yet, or rebuilding (see startCursor)
+	}
+	spaces, err := ix.spacesToReconcile(ctx, full)
+	if err != nil {
+		slog.Error("reconciler: spaces", "err", err)
+		return
+	}
+	repairs, failed := 0, 0
+	for _, space := range spaces {
+		n, err := ix.reconcileSpace(ctx, space, seq)
+		repairs += n
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			failed++
+			slog.Warn("reconciler: space not checked", "space", space, "err", err)
+		}
+	}
+	ix.rec.Lock()
+	ix.rec.stats = ReconcileStats{
+		LastRun: start, Duration: time.Since(start), Spaces: len(spaces),
+		Repairs: repairs, RepairsTotal: ix.rec.stats.RepairsTotal + repairs, Errors: failed,
+	}
+	ix.rec.Unlock()
+	slog.Info("reconciler: run", "spaces", len(spaces), "full", full, "repairs", repairs, "errors", failed,
+		"ms", time.Since(start).Milliseconds())
+}
+
+func (ix *Indexer) spacesToReconcile(ctx context.Context, full bool) ([]string, error) {
+	rows, err := ix.cfg.DB.Query(ctx, `
+		SELECT g.space_uri FROM groups g
+		WHERE g.status = 'ready' AND g.space_uri IS NOT NULL AND ($1
+			OR EXISTS (SELECT 1 FROM messages m WHERE m.space = g.space_uri AND m.indexed_at > now() - $2::interval)
+			OR EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = g.id
+				AND (gm.joined_at > now() - $2::interval OR gm.left_at > now() - $2::interval)))
+		ORDER BY g.space_uri`, full, activeWindow.String())
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// reconcileSpace compares one space with the PDS and repairs what differs.
+// seq is the stream cursor: repairs are written at it, so the stream's
+// later events (higher seqs) still apply over them, and its replays of
+// older ones don't.
+func (ix *Indexer) reconcileSpace(ctx context.Context, space string, seq uint64) (int, error) {
+	src := ix.truth
+	if src == nil {
+		return 0, errors.New("no PDS reader configured")
+	}
+	ts, err := src.open(ctx, space)
+	if err != nil {
+		return 0, fmt.Errorf("open: %w", err)
+	}
+	writers, err := ts.writers(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("listWriters: %w", err)
+	}
+	saved := map[string]string{}
+	rows, err := ix.cfg.DB.Query(ctx, `SELECT author_did, rev FROM reconcile_writers WHERE space = $1`, space)
+	if err != nil {
+		return 0, err
+	}
+	for rows.Next() {
+		var a, r string
+		if err := rows.Scan(&a, &r); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		saved[a] = r
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+
+	repairs := 0
+	for _, w := range writers {
+		if w.removed || saved[w.author] == w.rev {
+			continue // membership is the group service's business (M2)
+		}
+		ops, err := ts.messageOps(ctx, w.author, saved[w.author])
+		if err != nil {
+			return repairs, fmt.Errorf("listOps %s: %w", w.author, err)
+		}
+		n, settled, err := ix.repairWriter(ctx, space, w.author, ops, seq)
+		repairs += n
+		if err != nil {
+			return repairs, err
+		}
+		if !settled {
+			continue // something is still within the grace period: look again next run
+		}
+		if _, err := ix.cfg.DB.Exec(ctx, `
+			INSERT INTO reconcile_writers (space, author_did, rev) VALUES ($1, $2, $3)
+			ON CONFLICT (space, author_did) DO UPDATE SET rev = EXCLUDED.rev, checked_at = now()`,
+			space, w.author, w.rev); err != nil {
+			return repairs, err
+		}
+	}
+	return repairs, nil
+}
+
+// repairWriter applies the latest state of each of author's messages that
+// we lack or have out of date. settled is false if any change is too recent
+// to judge (the stream may still be delivering it).
+func (ix *Indexer) repairWriter(ctx context.Context, space, author string, ops []messageOp, seq uint64) (n int, settled bool, err error) {
+	latest := map[string]messageOp{}
+	var order []string
+	for _, op := range ops {
+		if _, ok := latest[op.rkey]; !ok {
+			order = append(order, op.rkey)
+		}
+		latest[op.rkey] = op
+	}
+	settled = true
+	now := time.Now()
+	var changes []Change
+	err = pgx.BeginFunc(ctx, ix.cfg.DB, func(tx pgx.Tx) error {
+		changes = changes[:0]
+		n = 0
+		for _, rkey := range order {
+			op := latest[rkey]
+			if rev, err := syntax.ParseTID(op.rev); err == nil && now.Sub(rev.Time()) < reconcileGrace {
+				settled = false
+				continue
+			}
+			uri := space + "/" + author + "/" + messageNSID + "/" + rkey
+			var cid *string
+			var deleted bool
+			var rowSeq int64
+			err := tx.QueryRow(ctx, `SELECT cid, deleted_at IS NOT NULL, seq FROM messages WHERE uri = $1`, uri).Scan(&cid, &deleted, &rowSeq)
+			exists := err == nil
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			if exists && uint64(rowSeq) >= seq {
+				continue // the stream got here first
+			}
+			var operation jetstream.Operation
+			switch {
+			case op.cid == "" && (!exists || deleted):
+				continue // gone there, gone (or never here) here
+			case op.cid == "":
+				operation = jetstream.OpDelete
+			case !exists || deleted:
+				operation = jetstream.OpCreate
+			case cid != nil && *cid == op.cid:
+				continue // up to date
+			default:
+				operation = jetstream.OpUpdate
+			}
+			if op.cid != "" && op.value == nil {
+				slog.Warn("reconciler: record without a value; skipped", "uri", uri)
+				continue
+			}
+			ev := jetstream.Event{
+				Space: space, DID: author, Seq: seq, TimeUS: now.UnixMicro(), Kind: jetstream.KindCommit,
+				Commit: &jetstream.Commit{Operation: operation, Collection: messageNSID, Rkey: rkey, CID: op.cid, Record: op.value},
+			}
+			c, err := applyEvent(ctx, tx, &ev)
+			if err != nil {
+				return err
+			}
+			if c == nil {
+				continue // ignored by the usual rules (not a member then, invalid)
+			}
+			late := time.Duration(0)
+			if tid, err := syntax.ParseTID(rkey); err == nil {
+				late = now.Sub(tid.Time()).Round(time.Second)
+			}
+			c.Backfill = late > backfillAfter
+			changes = append(changes, *c)
+			n++
+			slog.Warn("reconciler: repaired a message the stream missed",
+				"space", space, "author", author, "rkey", rkey, "op", c.Op, "late", late.String())
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, false, err
+	}
+	if len(changes) > 0 && ix.cfg.OnChange != nil {
+		ix.cfg.OnChange(ctx, changes)
+	}
+	return n, settled, nil
+}
+
+// pdsTruth reads spaces on their PDS with a space credential, exchanged for
+// the group account's delegation (as the sync service does).
+type pdsTruth struct {
+	ix     *Indexer
+	client *spaces.Client
+}
+
+func (p pdsTruth) open(ctx context.Context, space string) (truthSpace, error) {
+	ref, err := syntax.ParseSpaceRef(space)
+	if err != nil {
+		return nil, err
+	}
+	deleg, err := p.ix.delegation(ctx, space)
+	if err != nil {
+		return nil, fmt.Errorf("delegation: %w", err)
+	}
+	key, err := atcrypto.GeneratePrivateKeyP256()
+	if err != nil {
+		return nil, err
+	}
+	cred, err := p.client.ExchangeCredential(ctx, ref, deleg, key, spaces.CredentialExchangeOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("credential: %w", err)
+	}
+	return pdsSpace{p.client.Space(ref, cred)}, nil
+}
+
+type pdsSpace struct{ s *spaces.Space }
+
+func (p pdsSpace) writers(ctx context.Context) ([]writerRev, error) {
+	// Pages are ordered by space revision and a repo can reappear while
+	// paging: the last entry for an author is the newest.
+	index := map[string]int{}
+	var out []writerRev
+	var cursor *string
+	for {
+		page, err := p.s.ListWriters(ctx, spaces.ListWritersOptions{Cursor: cursor})
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range page.Repos {
+			w := writerRev{author: r.Author.String(), rev: r.RepoRev.String(), removed: r.Removed}
+			if i, ok := index[w.author]; ok {
+				out[i] = w
+			} else {
+				index[w.author] = len(out)
+				out = append(out, w)
+			}
+		}
+		if cursor = page.Cursor; cursor == nil {
+			return out, nil
+		}
+	}
+}
+
+func (p pdsSpace) messageOps(ctx context.Context, author, since string) ([]messageOp, error) {
+	did, err := syntax.ParseDID(author)
+	if err != nil {
+		return nil, err
+	}
+	opts := spaces.ListOpsOptions{}
+	if since != "" {
+		tid, err := syntax.ParseTID(since)
+		if err != nil {
+			return nil, err
+		}
+		opts.Since = &tid
+	}
+	var out []messageOp
+	repo := p.s.Repo(did)
+	for {
+		page, err := repo.ListOps(ctx, opts)
+		if err != nil {
+			return nil, err
+		}
+		for _, op := range page.Ops {
+			if op.Collection.String() != messageNSID {
+				continue
+			}
+			m := messageOp{rev: op.Revision.String(), rkey: op.Rkey.String()}
+			if op.CID != nil {
+				m.cid = op.CID.String()
+				if len(op.Value) > 0 {
+					if err := json.Unmarshal(op.Value, &m.value); err != nil {
+						return nil, fmt.Errorf("record %s: %w", op.Rkey, err)
+					}
+				}
+			}
+			out = append(out, m)
+		}
+		if page.Cursor == nil {
+			return out, nil
+		}
+		opts.Cursor = page.Cursor
+	}
+}

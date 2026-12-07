@@ -223,3 +223,18 @@ func TestRegister(t *testing.T) {
 		t.Fatal("unregister left the token")
 	}
 }
+
+// A message the reconciler recovered long after it was sent is shown but
+// not pushed; edits and deletes never push.
+func TestNotifyQueuesOnlyNewCreates(t *testing.T) {
+	s := &Service{queue: make(chan indexer.Change, 4)}
+	s.Notify(context.Background(), []indexer.Change{
+		{Op: "create", URI: "new"},
+		{Op: "create", URI: "recovered", Backfill: true},
+		{Op: "update", URI: "edited"},
+		{Op: "delete", URI: "deleted"},
+	})
+	if len(s.queue) != 1 || (<-s.queue).URI != "new" {
+		t.Fatal("want only the new message queued")
+	}
+}

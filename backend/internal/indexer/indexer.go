@@ -16,13 +16,16 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/bluesky-social/indigo/atproto/identity"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/bluesky-social/jetstream-spaces/appclient"
 	"github.com/bluesky-social/jetstream-spaces/jetstream"
+	"github.com/bluesky-social/jetstream-spaces/spaces"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/adhurjaty/bspoke/backend/internal/groups"
@@ -65,6 +68,14 @@ type Config struct {
 	// ArchiveCheckEvery overrides how often a running stream checks the
 	// sync archive's ID (default archiveCheckEvery; for tests).
 	ArchiveCheckEvery time.Duration
+
+	// Directory and HTTPClient let the reconciler read spaces on their PDS
+	// (M5 T1); without a Directory it doesn't run. HTTPClient may be nil.
+	Directory  identity.Directory
+	HTTPClient *http.Client
+	// ReconcileEvery overrides how often the reconciler runs (default
+	// reconcileEvery); negative turns it off.
+	ReconcileEvery time.Duration
 }
 
 // Change is a message row the indexer created, updated or deleted.
@@ -73,6 +84,9 @@ type Change struct {
 	Space  string
 	URI    string
 	Author string // the message's author (DID)
+	// Backfill marks a message the reconciler recovered long after it was
+	// sent: shown, but not pushed.
+	Backfill bool
 }
 
 // Indexer syncs chat messages into Postgres. Create it with New, then Run.
@@ -83,6 +97,9 @@ type Indexer struct {
 	mu       sync.Mutex
 	sessions map[string]cachedSession // by space
 	notify   chan string
+
+	truth truthSource // the reconciler's view of the PDS (nil: off)
+	rec   reconcileState
 }
 
 type cachedSession struct {
@@ -98,6 +115,9 @@ func New(cfg Config) (*Indexer, error) {
 		return nil, err
 	}
 	ix.app = app
+	if cfg.Directory != nil {
+		ix.truth = pdsTruth{ix: ix, client: spaces.NewClient(spaces.ClientOptions{Directory: cfg.Directory, HTTPClient: cfg.HTTPClient})}
+	}
 	return ix, nil
 }
 
@@ -114,7 +134,13 @@ func (ix *Indexer) SpaceChanged(space string) {
 // Run serves the broker and consumes the event stream until ctx ends.
 func (ix *Indexer) Run(ctx context.Context) {
 	var wg sync.WaitGroup
-	wg.Add(2)
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		if ix.truth != nil {
+			ix.reconcileLoop(ctx)
+		}
+	}()
 	go func() {
 		defer wg.Done()
 		if err := ix.app.Run(ctx); err != nil && ctx.Err() == nil {
