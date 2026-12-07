@@ -1,0 +1,151 @@
+# Services
+
+Every outside service bspoke depends on: what it's for, where it's managed,
+where its credentials live and what breaks without it. This repo is public:
+**no secrets here**, only where they're kept. Credential files are on the Mac
+in `~/.config/bspoke/` (mode 600) unless noted.
+
+Last reviewed 2026-12-06.
+
+## At a glance
+
+| Service | Used for | Cost | If it's down |
+|---|---|---|---|
+| [Hetzner Cloud](#hetzner-cloud) | The one server | Monthly (see the Hetzner console) | Everything |
+| [Coolify](#coolify) | Runs and deploys every server-side piece | Free (self-hosted) | No deploys; running apps keep running |
+| [Cloudflare](#cloudflare) | Domain, DNS, backup storage (R2) | Domain renews yearly; R2 within the free tier | DNS: everything. R2: no new backups |
+| [GitHub](#github) | Code, CI, deploy trigger | Free | No CI or deploys |
+| [Expo / EAS](#expo--eas) | App builds, signing keys, push relay | Free tier | No pushes, no new builds |
+| [Firebase](#firebase) | Android push delivery (FCM) | Free | No Android pushes |
+| [Google Cloud](#google-cloud-oauth) | "Continue with Google" | Free | No Google sign-in |
+| [PLC directory](#plc-directory) | Resolves every `did:plc` | Free, public | Accounts can't be resolved by other services |
+| [Container registries](#container-registries) | PDS and sync-service images | Free, public | Can't redeploy those two |
+| Google Play Console | Android store releases | $25 once | Not set up yet (M4 T7) |
+| Apple Developer Program | iOS builds, TestFlight, push | $99/year | Not set up yet (deferred, M4 D1) |
+
+## Hetzner Cloud
+
+- **What:** one VM, `5.78.111.152` (Ubuntu 24.04, 4 GB RAM, 75 GB disk,
+  Hillsboro), plus 4 GB swap.
+- **Runs:** everything through Coolify: the PDS, backend API, Postgres, sync
+  service, the bspoke.social website and the backup sidecars. It also hosts
+  unrelated apps (pulse-check, bakeoff).
+- **Access:** `ssh hetzner`; details, keys and firewall notes in
+  `~/src/hetzner/README.md` (outside this repo). Only ports 22, 80 and 443
+  are reachable from outside.
+- **Backups:** no Hetzner snapshots. The data that matters (PDS, Postgres)
+  goes to R2 nightly; see [Cloudflare](#cloudflare).
+- **Single point of failure:** losing the server means restoring from R2 onto
+  a new one (`deploy/pds/RESTORE.md`, `deploy/postgres-backup/RESTORE.md`).
+
+## Coolify
+
+- **What:** self-hosted deploy platform on the Hetzner server (version 4.5 at
+  last check). Its Caddy proxy terminates TLS (Let's Encrypt) for every host.
+- **Dashboard:** https://admin.5.78.111.152.sslip.io. API token for scripts:
+  `~/.config/coolify/token`.
+- **Project `bspoke`:**
+
+  | Piece | Coolify UUID | Config in this repo |
+  |---|---|---|
+  | PDS + its backup sidecar | `dmdvrzgd8z1dgvxeb6ar6j3n` | `deploy/pds/` |
+  | Backend API | `di3vgev6qgzdx57eyuk9m2ge` | `deploy/api/README.md` |
+  | Postgres | `gjplf0hzcuaufmnaryjqyjte` | `deploy/api/README.md` |
+  | Postgres backup sidecar | `evon6qrhkgjp53uuna5vekbh` | `deploy/postgres-backup/` |
+  | Sync service (jetstream-spaces) | `7i4cnxyxcglo3e623nh7v3za` | `deploy/sync/` |
+  | Website (bspoke.social) | `hmkwhjsr5crsqkussewxcohf` | `deploy/web/` |
+
+- **Secrets held only in Coolify env vars** (plus the copies listed):
+  - PDS: JWT secret, admin password, PLC rotation key. All three are also in
+    every encrypted R2 backup. Losing the rotation key means losing control
+    of every account's DID.
+  - API: `GROUP_ACCOUNT_SECRET` (copy: `group-account-secret`),
+    `BRIDGE_SECRET` (copy: `bridge-secret`), `BROKER_SECRET` (copy:
+    `broker-token`), the PDS admin password, the database URL (password copy:
+    `postgres-password`). Changing the group or bridge secret locks the
+    backend out of existing accounts; see `deploy/api/README.md`.
+  - Backup sidecars: R2 keys and the restic password.
+
+## Cloudflare
+
+- **Registrar:** `bspoke.social`, bought 2026-12-05. Renews yearly.
+- **DNS:** A records (DNS only, never proxied) for `@`, `pds`, `api`, `*`
+  (handles) and `*.pds`, all to the Hetzner server. TXT records
+  `_lexicon.bspoke.social`, `_lexicon.{auth,chat,feed,group,moderation,notification}.bspoke.social`
+  = `did=did:plc:u6c3rhoqg4ggaintjgbuahc7` (the lexicon publisher). A new
+  lexicon namespace needs its own TXT record before publishing.
+- **R2:** bucket `bspoke-backups`, two encrypted restic repositories:
+  `pds` (nightly 10:00 UTC) and `postgres` (nightly 10:15 UTC). Retention 7
+  daily, 4 weekly, 6 monthly. Keys: `r2.env`; restic password:
+  `restic-password`.
+- **Gap:** the restic password exists only on the Mac (and in Coolify). Put
+  it in a password manager: without it the backups can't be read.
+
+## GitHub
+
+- **Repo:** https://github.com/adhurjaty/bspoke (public).
+- **CI:** `.github/workflows/ci.yml` on PRs and pushes to `main` (JS, Go,
+  embedded deploy files, integration stack).
+- **Deploys:** a push webhook to Coolify redeploys the API on changes under
+  `backend/` or `lexicons/`. Webhook secret copy: `coolify-webhook-secret`.
+  Coolify deploys even if CI fails.
+
+## Expo / EAS
+
+- **Account / project:** `@adhurjaty/bspoke`, project ID
+  `d21bfc42-e935-405a-9c69-c2580dbfe9b5`. Log in with `npx eas-cli login`.
+- **Builds:** profiles in `app/eas.json`. `preview` makes the shareable
+  Android APK; build artifact links expire after about two weeks.
+- **Signing:** EAS generated and holds the Android keystore. Its SHA-1 is
+  registered with Google sign-in and its SHA-256 in
+  `deploy/web/public/.well-known/assetlinks.json` (App Links). Losing it
+  means friends must uninstall and reinstall.
+- **Push relay:** the backend sends to `exp.host`, which forwards to FCM
+  (and later APNs). Expo's optional push access token ("enhanced security")
+  is not enabled, so the push tokens themselves are what must stay private.
+- **Env:** `GOOGLE_SERVICES_JSON` (file variable, sensitive) for the
+  `preview`/`production` environments. Local copy: `google-services.json`.
+
+## Firebase
+
+- **Project:** `bspoke-58412` (a Google Cloud project of its own), Android app
+  `social.bspoke`. Used only for FCM.
+- **Credentials:** the FCM V1 service-account key is uploaded to EAS
+  credentials (local copy: `fcm-service-account.json`); the app's
+  `google-services.json` comes from here. `web-push-key` is the Web Push (VAPID)
+  certificate (unused so far).
+
+## Google Cloud (OAuth)
+
+- **What:** OAuth clients for "Continue with Google", in a separate Google
+  Cloud project (number `708171874870`): a web client (the backend checks ID
+  tokens against it), an iOS client (both IDs in `app/src/lib/google.ts`), and
+  Android clients for the debug key and the EAS key (`bspoke-android-eas`).
+- **To do before Play releases:** a third Android client with Play's
+  app-signing SHA-1 (M1).
+
+## PLC directory
+
+- **What:** https://plc.directory, the public registry run by Bluesky that
+  maps `did:plc` identifiers to their PDS and keys. Our PDS writes to it when
+  accounts are created or change handle; the PDS's rotation key (see
+  [Coolify](#coolify)) controls our entries.
+- **Accounts that matter:** `lexicons.bspoke.social`
+  (`did:plc:u6c3rhoqg4ggaintjgbuahc7`, publishes the lexicons; password in
+  `test-accounts.env`), every group account (passwords derived from
+  `GROUP_ACCOUNT_SECRET`), and every user.
+
+## Container registries
+
+- `ghcr.io/bluesky-social/pds:0.4` (the PDS) and
+  `ghcr.io/bluesky-social/jetstream-spaces` (the sync service), both public.
+  Other images come from Docker Hub (`postgres`, `caddy`, `alpine`, `busybox`).
+
+## Not set up yet
+
+- **Google Play Console** (personal account, $25): needs a closed test with
+  12 testers for 14 days before production (M0 D4, M4 T7). Until then
+  friends install the EAS preview APK.
+- **Apple Developer Program** (individual, $99/year): needed for TestFlight,
+  iOS push (APNs key, uploaded to EAS) and Sign in with Apple. Deferred
+  (M0 D3, M4 D1).

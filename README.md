@@ -1,6 +1,6 @@
 # bspoke
 
-Group chat on atproto Spaces. Planning and progress: `docs/M0.md`.
+Group chat on atproto Spaces. Planning and progress: `docs/M0.md` to `docs/M4.md`. Outside services and where they are managed: `docs/SERVICES.md`.
 
 | Path | What |
 |---|---|
