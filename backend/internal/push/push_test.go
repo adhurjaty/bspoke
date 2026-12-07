@@ -189,6 +189,9 @@ func TestStaleTokensAreDropped(t *testing.T) {
 	if !slices.Equal(tokens, []string{tok(bob)}) {
 		t.Fatalf("bob's tokens = %v; want the uninstalled one dropped", tokens)
 	}
+	if st := s.Stats(); st.TokensDropped != 1 || st.NotDelivered != 0 {
+		t.Fatalf("stats = %+v; want 1 token dropped, no failures", st)
+	}
 }
 
 func TestRegister(t *testing.T) {
@@ -236,5 +239,10 @@ func TestNotifyQueuesOnlyNewCreates(t *testing.T) {
 	})
 	if len(s.queue) != 1 || (<-s.queue).URI != "new" {
 		t.Fatal("want only the new message queued")
+	}
+	s.queue = make(chan indexer.Change) // full
+	s.Notify(context.Background(), []indexer.Change{{Op: "create", URI: "x"}})
+	if st := s.Stats(); st.QueueDropped != 1 {
+		t.Fatalf("stats = %+v; want 1 dropped", st)
 	}
 }

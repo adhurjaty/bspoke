@@ -98,8 +98,9 @@ type Indexer struct {
 	sessions map[string]cachedSession // by space
 	notify   chan string
 
-	truth truthSource // the reconciler's view of the PDS (nil: off)
-	rec   reconcileState
+	truth  truthSource // the reconciler's view of the PDS (nil: off)
+	rec    reconcileState
+	stream streamState
 }
 
 type cachedSession struct {
@@ -133,6 +134,9 @@ func (ix *Indexer) SpaceChanged(space string) {
 
 // Run serves the broker and consumes the event stream until ctx ends.
 func (ix *Indexer) Run(ctx context.Context) {
+	ix.stream.Lock()
+	ix.stream.started = time.Now()
+	ix.stream.Unlock()
 	var wg sync.WaitGroup
 	wg.Add(3)
 	go func() {
@@ -155,6 +159,7 @@ func (ix *Indexer) Run(ctx context.Context) {
 	for ctx.Err() == nil {
 		started := time.Now()
 		err := ix.consume(ctx)
+		ix.streamLive(false)
 		if ctx.Err() != nil {
 			break
 		}
@@ -214,6 +219,8 @@ func (ix *Indexer) consume(parent context.Context) error {
 	}
 	defer client.Close()
 	slog.Info("indexer: stream started", "archive", archive, "after", after)
+	ix.streamStarted(archive, after)
+	go ix.watchLive(ctx, func() bool { return client.Stats().LiveConnected })
 	for batch, err := range client.Events(ctx) {
 		if err != nil {
 			if errors.Is(err, jetstream.ErrFatal) {
@@ -222,6 +229,7 @@ func (ix *Indexer) consume(parent context.Context) error {
 			slog.Warn("indexer: stream", "err", err)
 			continue
 		}
+		ix.streamBatch(batch.Events(), batch.LastCursor())
 		if err := ix.apply(ctx, batch.Events(), batch.LastCursor()); err != nil {
 			if ctx.Err() != nil {
 				break // the archive changed mid-batch; the batch rolled back

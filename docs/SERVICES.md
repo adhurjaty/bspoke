@@ -19,6 +19,7 @@ Last reviewed 2026-12-06.
 | [Firebase](#firebase) | Android push delivery (FCM) | Free | No Android pushes |
 | [Google Cloud](#google-cloud-oauth) | "Continue with Google" | Free | No Google sign-in |
 | [PLC directory](#plc-directory) | Resolves every `did:plc` | Free, public | Accounts can't be resolved by other services |
+| [UptimeRobot](#uptimerobot) | Alerts when the site or the API is down | Free plan | No alerts |
 | [Container registries](#container-registries) | PDS and sync-service images | Free, public | Can't redeploy those two |
 | Google Play Console | Android store releases | $25 once | Not set up yet (M4 T7) |
 | Apple Developer Program | iOS builds, TestFlight, push | $99/year | Not set up yet (deferred, M4 D1) |
@@ -134,6 +135,16 @@ Last reviewed 2026-12-06.
   (`did:plc:u6c3rhoqg4ggaintjgbuahc7`, publishes the lexicons; password in
   `test-accounts.env`), every group account (passwords derived from
   `GROUP_ACCOUNT_SECRET`), and every user.
+
+## UptimeRobot
+
+- **Account:** the owner's email; alerts go to the same address.
+- **Monitors** (every 5 minutes, alert on down and on recovery):
+  `https://bspoke.social` and `https://api.bspoke.social/health`. `/health`
+  answers 503 when the database is down, the indexer stream has been down
+  for 5 minutes, or the reconciler has stopped running (M5 T3).
+- **API key:** `~/.config/bspoke/uptimerobot` on the owner's Mac (the
+  monitors were made through the API).
 
 ## Container registries
 

@@ -217,3 +217,24 @@ func TestHealth(t *testing.T) {
 		})
 	}
 }
+
+func TestHealthChecks(t *testing.T) {
+	srv := New(host, "v1", fakeDB{}, nil, nil)
+	problem := ""
+	srv.AddCheck("indexer", func(context.Context) (any, string) { return map[string]int{"cursor": 7}, problem })
+	get := func() (int, map[string]any) {
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, httptest.NewRequest("GET", "/health", nil))
+		var body map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &body)
+		return rec.Code, body
+	}
+	code, body := get()
+	if code != http.StatusOK || body["status"] != "ok" || body["checks"].(map[string]any)["indexer"].(map[string]any)["cursor"] != 7.0 {
+		t.Fatalf("healthy: %d %v", code, body)
+	}
+	problem = "indexer stream down"
+	if code, body = get(); code != http.StatusServiceUnavailable || body["status"] != "indexer stream down" {
+		t.Fatalf("with a problem: %d %v", code, body)
+	}
+}

@@ -134,10 +134,20 @@ func run(ctx context.Context) error {
 	pushSvc := &push.Service{DB: pool, Handles: groupSvc.Handles, Active: hub.Active}
 	pushSvc.RegisterMethods(api.HandleXRPC)
 	pushSvc.Start(ctx)
-	startIndexer(ctx, pool, groupSvc, pdsClient, dir, func(ctx context.Context, changes []indexer.Change) {
+	ix := startIndexer(ctx, pool, groupSvc, pdsClient, dir, func(ctx context.Context, changes []indexer.Change) {
 		hub.Publish(ctx, changes)
 		pushSvc.Notify(ctx, changes)
 	})
+	// /health (M5 T3): the outside check alerts when it fails.
+	if os.Getenv("SYNC_URL") != "" {
+		api.AddCheck("indexer", func(context.Context) (any, string) {
+			if ix == nil {
+				return nil, "indexer not started"
+			}
+			return ix.Health()
+		})
+	}
+	api.AddCheck("push", func(context.Context) (any, string) { return pushSvc.Stats(), "" })
 	signinSvc.Register(api.HandlePublicXRPC)
 	srv := &http.Server{
 		Addr:              ":" + envOr("PORT", "8080"),
@@ -159,11 +169,13 @@ func run(ctx context.Context) error {
 
 // startIndexer runs the message indexer if SYNC_URL is set, handing its
 // changes to onChange (live clients and pushes).
-func startIndexer(ctx context.Context, pool *pgxpool.Pool, groupSvc *groups.Service, pdsClient *pds.Client, dir identity.Directory, onChange func(context.Context, []indexer.Change)) {
+// startIndexer starts the indexer, or returns nil if it isn't configured or
+// can't start.
+func startIndexer(ctx context.Context, pool *pgxpool.Pool, groupSvc *groups.Service, pdsClient *pds.Client, dir identity.Directory, onChange func(context.Context, []indexer.Change)) *indexer.Indexer {
 	syncURL := os.Getenv("SYNC_URL")
 	if syncURL == "" {
 		slog.Warn("SYNC_URL not set: messages aren't indexed")
-		return
+		return nil
 	}
 	ix, err := indexer.New(indexer.Config{
 		DB: pool, SyncURL: syncURL, BrokerSecret: os.Getenv("BROKER_SECRET"),
@@ -172,10 +184,11 @@ func startIndexer(ctx context.Context, pool *pgxpool.Pool, groupSvc *groups.Serv
 	})
 	if err != nil {
 		slog.Error("indexer not started", "err", err)
-		return
+		return nil
 	}
 	groupSvc.SpaceChanged = ix.SpaceChanged
 	go ix.Run(ctx)
+	return ix
 }
 
 func reconcileEvery() time.Duration {

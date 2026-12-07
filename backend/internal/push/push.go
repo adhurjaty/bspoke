@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -67,6 +68,34 @@ type Service struct {
 	Now func() time.Time
 
 	queue chan indexer.Change
+	stats stats
+}
+
+// Stats counts what happened to pushes since the backend started (for
+// /health, M5 T3). Tokens of uninstalled apps are expected and only
+// counted in TokensDropped; the rest are failures worth a look.
+type Stats struct {
+	Sent          int64 `json:"sent"`          // accepted by Expo
+	NotAccepted   int64 `json:"notAccepted"`   // refused by Expo, other than a stale token
+	NotDelivered  int64 `json:"notDelivered"`  // a receipt said it failed, other than a stale token
+	ReceiptErrors int64 `json:"receiptErrors"` // receipts couldn't be fetched
+	SendErrors    int64 `json:"sendErrors"`    // a send failed outright (after its retry)
+	QueueDropped  int64 `json:"queueDropped"`  // the queue was full
+	TokensDropped int64 `json:"tokensDropped"` // apps uninstalled or signed out
+}
+
+type stats struct {
+	sent, notAccepted, notDelivered, receiptErrors, sendErrors, queueDropped, tokensDropped atomic.Int64
+}
+
+// Stats returns the counts so far.
+func (s *Service) Stats() Stats {
+	c := &s.stats
+	return Stats{
+		Sent: c.sent.Load(), NotAccepted: c.notAccepted.Load(), NotDelivered: c.notDelivered.Load(),
+		ReceiptErrors: c.receiptErrors.Load(), SendErrors: c.sendErrors.Load(),
+		QueueDropped: c.queueDropped.Load(), TokensDropped: c.tokensDropped.Load(),
+	}
 }
 
 // Register stores a device's token for caller, taking it over from any
@@ -102,6 +131,7 @@ func (s *Service) Notify(_ context.Context, changes []indexer.Change) {
 		select {
 		case s.queue <- c:
 		default:
+			s.stats.queueDropped.Add(1)
 			slog.Warn("push: queue full; push dropped", "uri", c.URI)
 		}
 	}
@@ -120,6 +150,7 @@ func (s *Service) run(ctx context.Context) {
 			return
 		case c := <-s.queue:
 			if err := s.push(ctx, c); err != nil && ctx.Err() == nil {
+				s.stats.sendErrors.Add(1)
 				slog.Error("push: failed", "uri", c.URI, "err", err)
 			}
 		}
@@ -241,10 +272,12 @@ func (s *Service) send(ctx context.Context, msgs []Message) error {
 	for i, t := range out.Data {
 		switch {
 		case t.Status == "ok":
+			s.stats.sent.Add(1)
 			pending[t.ID] = msgs[i].To
 		case t.Details.Error == "DeviceNotRegistered":
 			s.drop(ctx, msgs[i].To)
 		default:
+			s.stats.notAccepted.Add(1)
 			slog.Warn("push: not accepted", "error", t.Details.Error, "message", t.Message)
 		}
 	}
@@ -271,6 +304,7 @@ func (s *Service) checkReceiptsNow(ctx context.Context, pending map[string]strin
 	}
 	var out struct{ Data map[string]ticket }
 	if err := s.post(ctx, "getReceipts", map[string][]string{"ids": ids}, &out); err != nil {
+		s.stats.receiptErrors.Add(1)
 		slog.Warn("push: receipts", "err", err)
 		return
 	}
@@ -280,6 +314,7 @@ func (s *Service) checkReceiptsNow(ctx context.Context, pending map[string]strin
 		case r.Details.Error == "DeviceNotRegistered":
 			s.drop(ctx, pending[id])
 		default:
+			s.stats.notDelivered.Add(1)
 			slog.Warn("push: not delivered", "error", r.Details.Error, "message", r.Message)
 		}
 	}
@@ -290,6 +325,7 @@ func (s *Service) drop(ctx context.Context, token string) {
 		slog.Error("push: dropping token", "err", err)
 		return
 	}
+	s.stats.tokensDropped.Add(1)
 	slog.Info("push: dropped an unregistered token")
 }
 

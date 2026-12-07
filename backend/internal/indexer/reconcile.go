@@ -38,12 +38,12 @@ const (
 
 // ReconcileStats describes the reconciler's last run (for /health, T3).
 type ReconcileStats struct {
-	LastRun      time.Time     `json:"lastRun"`
-	Duration     time.Duration `json:"durationMs"`
-	Spaces       int           `json:"spaces"`
-	Repairs      int           `json:"repairs"`      // in the last run
-	RepairsTotal int           `json:"repairsTotal"` // since the backend started
-	Errors       int           `json:"errors"`       // spaces that failed in the last run
+	LastRun      time.Time `json:"lastRun,omitzero"`
+	DurationMs   int64     `json:"durationMs"`
+	Spaces       int       `json:"spaces"`
+	Repairs      int       `json:"repairs"`      // in the last run
+	RepairsTotal int       `json:"repairsTotal"` // since the backend started
+	Errors       int       `json:"errors"`       // spaces that failed in the last run
 }
 
 type reconcileState struct {
@@ -82,12 +82,21 @@ type messageOp struct {
 	value     map[string]any // the record (nil for a delete)
 }
 
-func (ix *Indexer) reconcileLoop(ctx context.Context) {
-	every := ix.cfg.ReconcileEvery
-	if every == 0 {
-		every = reconcileEvery
+// reconcileInterval is how often the reconciler runs (0: off).
+func (ix *Indexer) reconcileInterval() time.Duration {
+	switch every := ix.cfg.ReconcileEvery; {
+	case every < 0:
+		return 0
+	case every == 0:
+		return reconcileEvery
+	default:
+		return every
 	}
-	if every < 0 {
+}
+
+func (ix *Indexer) reconcileLoop(ctx context.Context) {
+	every := ix.reconcileInterval()
+	if every == 0 {
 		return // off
 	}
 	var lastFull time.Time
@@ -138,7 +147,7 @@ func (ix *Indexer) reconcileOnce(ctx context.Context, full bool) {
 	}
 	ix.rec.Lock()
 	ix.rec.stats = ReconcileStats{
-		LastRun: start, Duration: time.Since(start), Spaces: len(spaces),
+		LastRun: start, DurationMs: time.Since(start).Milliseconds(), Spaces: len(spaces),
 		Repairs: repairs, RepairsTotal: ix.rec.stats.RepairsTotal + repairs, Errors: failed,
 	}
 	ix.rec.Unlock()
