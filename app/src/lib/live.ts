@@ -78,6 +78,14 @@ class LiveConnection {
     return () => this.statusListeners.delete(fn);
   }
 
+  /**
+   * Reconnects now if the socket is down: another request just got through,
+   * so the connection is back and the backoff would only make us wait.
+   */
+  nudge() {
+    if (this.status === 'disconnected' && !this.stopped) this.reconnectNow();
+  }
+
   stop() {
     this.stopped = true;
     clearInterval(this.watchdog);

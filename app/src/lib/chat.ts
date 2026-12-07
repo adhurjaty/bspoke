@@ -1,6 +1,6 @@
 import { social } from '@bspoke/lexicons';
 
-import { ApiError } from '@/lib/api';
+import { ApiError, timed } from '@/lib/api';
 import type { AppSession } from '@/lib/app-session';
 
 const message = social.bspoke.chat.message;
@@ -19,11 +19,18 @@ export function newMessage(text: string, topic = 'general', createdAt = new Date
 
 /**
  * Writes a message to the group's space, in the sender's own repo on their
- * own PDS. Resolves once the PDS accepts it ("Sent"); the backend confirms
- * it later, when the indexer has it.
+ * own PDS, under the record key rkey (a TID from nextTid). Resolves once the
+ * PDS accepts it ("Sent"); the backend confirms it later, when the indexer
+ * has it. Sending the same rkey again fails with RecordAlreadyExists, so a
+ * send that timed out can be retried without making a second message.
  */
-export function sendMessage(session: AppSession, space: string, record: ChatMessage): Promise<{ uri: string; cid: string }> {
-  return write(session, 'createRecord', { space, repo: session.did, collection: message.$type, record });
+export function sendMessage(session: AppSession, space: string, record: ChatMessage, rkey: string): Promise<{ uri: string; cid: string }> {
+  return write(session, 'createRecord', { space, repo: session.did, collection: message.$type, rkey, record });
+}
+
+/** The URI a message of did's gets in space under rkey. */
+export function messageUri(space: string, did: string, rkey: string): string {
+  return `${space}/${did}/${message.$type}/${rkey}`;
 }
 
 /**
@@ -45,13 +52,16 @@ export function rkeyOf(uri: string): string {
 }
 
 // A space write on the sender's own PDS.
-async function write(session: AppSession, method: string, body: object) {
-  const res = await session.fetchHandler(`/xrpc/com.atproto.space.${method}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
+function write(session: AppSession, method: string, body: object) {
+  return timed(async (signal) => {
+    const res = await session.fetchHandler(`/xrpc/com.atproto.space.${method}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(res.status, data.error ?? 'UnknownError', data.message ?? `HTTP ${res.status}`);
+    return data;
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, data.error ?? 'UnknownError', data.message ?? `HTTP ${res.status}`);
-  return data;
 }

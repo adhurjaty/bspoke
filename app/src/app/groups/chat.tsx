@@ -34,6 +34,7 @@ type Row = { kind: 'message'; m: MessageView } | { kind: 'outgoing'; o: Outgoing
 
 const STATUS: Record<Outgoing['state'], string> = {
   sending: 'Sending…',
+  queued: 'Queued: sends when you’re back online',
   sent: 'Sent',
   delayed: 'Delayed: not confirmed yet',
   failed: 'Not sent. Tap to retry.',
@@ -233,8 +234,8 @@ export default function ChatScreen() {
     return (
       <Pressable
         onPress={() => chat.retry(o.id)}
-        disabled={o.state !== 'failed'}
-        accessibilityRole={o.state === 'failed' ? 'button' : undefined}
+        disabled={o.state !== 'failed' && o.state !== 'queued'}
+        accessibilityRole={o.state === 'failed' || o.state === 'queued' ? 'button' : undefined}
         style={[styles.bubble, styles.mine, { backgroundColor: theme.backgroundSelected, opacity: o.state === 'sending' ? 0.6 : 1 }]}>
         <ThemedText selectable>{o.text}</ThemedText>
         <ThemedText type="small" themeColor="textSecondary" testID={`status-${o.state}`}>
@@ -269,6 +270,18 @@ export default function ChatScreen() {
       />
       <SafeAreaView edges={BARS} style={styles.container}>
         <View ref={container} style={[styles.container, { paddingBottom: keyboardInset }]}>
+          {(chat.offline || chat.catchingUp) && (
+            <View
+              style={[styles.bar, { backgroundColor: theme.backgroundElement }]}
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              testID={chat.offline ? 'bar-offline' : 'bar-catching-up'}>
+              {chat.catchingUp && <ActivityIndicator size="small" />}
+              <ThemedText type="small" themeColor="textSecondary">
+                {chat.offline ? 'No connection. Messages you send will go out when you’re back.' : 'Catching up…'}
+              </ThemedText>
+            </View>
+          )}
           {chat.messages === null && !chat.error ? (
             <ActivityIndicator style={styles.container} />
           ) : (
@@ -348,6 +361,7 @@ const styles = StyleSheet.create({
   list: { padding: Spacing.three, gap: Spacing.two },
   bubble: { borderRadius: Spacing.three, padding: Spacing.two, paddingHorizontal: Spacing.three, gap: Spacing.half, maxWidth: '85%', alignSelf: 'flex-start' },
   mine: { alignSelf: 'flex-end' },
+  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.two, paddingVertical: Spacing.two, paddingHorizontal: Spacing.three },
   empty: { textAlign: 'center', padding: Spacing.four },
   error: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.one },
   editing: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingTop: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth },

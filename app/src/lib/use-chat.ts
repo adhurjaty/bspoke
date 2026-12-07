@@ -1,11 +1,12 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { getMessages, type MessageView } from '@/lib/api';
+import { ApiError, getMessages, type MessageView } from '@/lib/api';
 import type { AppSession } from '@/lib/app-session';
-import { deleteMessage, editMessage, newMessage, sendMessage } from '@/lib/chat';
+import { deleteMessage, editMessage, messageUri, newMessage, sendMessage } from '@/lib/chat';
 import { apiErrorMessage } from '@/lib/errors';
 import { live } from '@/lib/live';
+import { nextTid } from '@/lib/tid';
 
 /** How long a sent message waits for the backend before it's marked delayed. */
 const CONFIRM_TIMEOUT_MS = 60_000;
@@ -16,20 +17,37 @@ const POLL_PENDING_MS = 2_000;
 const POLL_IDLE_MS = 15_000;
 const POLL_LIVE_PENDING_MS = 10_000;
 const POLL_LIVE_IDLE_MS = 60_000;
+// The live socket down this long (a normal reconnect is quicker) shows "No
+// connection", unless a request has got through since.
+const OFFLINE_AFTER_MS = 3_000;
+// While offline, poll often: a failed request costs nothing, and a good one
+// is how we notice the connection is back (the socket may be backing off).
+const POLL_OFFLINE_MS = 5_000;
+// A queued message whose sends keep failing on the server's side (not the
+// connection) turns Failed after this many tries.
+const MAX_TRIES = 5;
 
 /**
  * A message of ours that the backend hasn't confirmed yet.
  * - sending: the PDS hasn't answered
+ * - queued: no connection (or the server is down); it goes out when the
+ *   connection is back
  * - sent: the PDS accepted it ("Sent"); waiting for the indexer
  * - delayed: sent, but not confirmed after 60 s
- * - failed: the PDS refused it, or the request failed (can retry)
+ * - failed: the PDS refused it (can retry)
+ *
+ * Its record key is chosen up front, so its URI is known before it's sent:
+ * however many times it's retried, it's one message, and it's taken off this
+ * list as soon as the backend has it.
  */
 export type Outgoing = {
   id: string;
   text: string;
   createdAt: string;
-  state: 'sending' | 'sent' | 'delayed' | 'failed';
-  uri?: string;
+  state: 'sending' | 'queued' | 'sent' | 'delayed' | 'failed';
+  rkey: string;
+  uri: string;
+  tries: number;
   sentAt?: number;
   error?: string;
 };
@@ -48,6 +66,10 @@ export type Chat = {
   messages: MessageView[] | null;
   outgoing: Outgoing[];
   error: string | null;
+  /** No connection to bspoke: the live socket is down, or requests fail. */
+  offline: boolean;
+  /** Refetching after the connection came back. */
+  catchingUp: boolean;
   refreshing: boolean;
   refresh: () => Promise<void>;
   loadOlder: () => Promise<void>;
@@ -66,16 +88,35 @@ export function useChat(session: AppSession | null, space: string, topic: string
   const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // How the last request went: down (no connection), up (got through since
+  // the socket went down), or unknown.
+  const [net, setNet] = useState<'unknown' | 'up' | 'down'>('unknown');
+  const [socketDown, setSocketDown] = useState(false); // for OFFLINE_AFTER_MS
+  const offline = net === 'down' || (socketDown && net !== 'up');
+  const offlineRef = useRef(offline);
+  useEffect(() => {
+    offlineRef.current = offline;
+  }, [offline]);
+  const [catchingUp, setCatchingUp] = useState(false);
+  const inFlight = useRef(new Set<string>());
+  const flushRef = useRef<() => Promise<void>>(async () => {}); // flush, below
   const older = useRef<{ cursor?: string; loading: boolean; done: boolean }>({ loading: false, done: false });
   const outgoingRef = useRef(outgoing);
   useEffect(() => {
     outgoingRef.current = outgoing;
   }, [outgoing]);
 
+  // A request got through: the connection is back, whatever the socket says
+  // (and it shouldn't wait out its backoff).
+  const reachable = () => {
+    setNet('up');
+    live()?.nudge();
+  };
+
   // Fetches the newest page and merges it in; confirms outgoing messages
   // that have arrived.
-  const loadNewest = useCallback(async () => {
-    if (!session) return;
+  const loadNewest = useCallback(async (): Promise<boolean> => {
+    if (!session) return false;
     try {
       const page = await getMessages(session, { space, topic });
       setLoaded((prev) => merge(prev, page.messages, !page.cursor));
@@ -84,10 +125,16 @@ export function useChat(session: AppSession | null, space: string, topic: string
         older.current.done = !page.cursor;
       }
       const arrived = new Set(page.messages.map((m) => m.uri));
-      setOutgoing((out) => out.filter((o) => !o.uri || !arrived.has(o.uri)));
+      setOutgoing((out) => out.filter((o) => !arrived.has(o.uri)));
       setError(null);
+      reachable();
+      return true;
     } catch (e) {
-      setError(apiErrorMessage(e, 'load messages'));
+      const network = !(e instanceof ApiError);
+      setNet(network ? 'down' : 'up');
+      // Without a connection the bar says so; no need to repeat it here.
+      setError(network ? null : apiErrorMessage(e, 'load messages'));
+      return false;
     }
   }, [session, space, topic]);
 
@@ -96,11 +143,20 @@ export function useChat(session: AppSession | null, space: string, topic: string
       let stop = false;
       let timer: ReturnType<typeof setTimeout>;
       const tick = async () => {
-        await loadNewest();
+        if (await loadNewest()) flushRef.current();
         if (stop) return;
         const waiting = outgoingRef.current.some((o) => o.state === 'sent' || o.state === 'delayed');
         const up = live()?.status === 'connected';
-        timer = setTimeout(tick, up ? (waiting ? POLL_LIVE_PENDING_MS : POLL_LIVE_IDLE_MS) : waiting ? POLL_PENDING_MS : POLL_IDLE_MS);
+        const wait = offlineRef.current
+          ? POLL_OFFLINE_MS
+          : up
+            ? waiting
+              ? POLL_LIVE_PENDING_MS
+              : POLL_LIVE_IDLE_MS
+            : waiting
+              ? POLL_PENDING_MS
+              : POLL_IDLE_MS;
+        timer = setTimeout(tick, wait);
       };
       tick();
       return () => {
@@ -127,12 +183,32 @@ export function useChat(session: AppSession | null, space: string, topic: string
         setLoaded((prev) => merge(prev, [m]));
         setOutgoing((out) => out.filter((o) => o.uri !== m.uri));
       });
+      // "No connection" once the socket has been down a moment (it also
+      // drops for a normal reconnect); "Catching up…" while the refetch after
+      // it runs. Queued messages go out once it's back.
+      let downTimer: ReturnType<typeof setTimeout> | undefined;
+      const watchDown = (status: string) => {
+        clearTimeout(downTimer);
+        if (status === 'connected') setSocketDown(false);
+        else
+          downTimer = setTimeout(() => {
+            setSocketDown(true);
+            setNet((n) => (n === 'up' ? 'unknown' : n)); // that was before the drop
+          }, OFFLINE_AFTER_MS);
+      };
+      watchDown(conn.status);
       const offStatus = conn.onStatus((status, resumed) => {
-        if (status === 'connected' && resumed) loadNewest();
+        watchDown(status);
+        if (status !== 'connected') return;
+        flushRef.current();
+        if (!resumed) return;
+        setCatchingUp(true);
+        loadNewest().finally(() => setCatchingUp(false));
       });
       return () => {
         offEvents();
         offStatus();
+        clearTimeout(downTimer);
       };
     }, [space, topic, loadNewest]),
   );
@@ -214,19 +290,52 @@ export function useChat(session: AppSession | null, space: string, topic: string
   const update = (id: string, patch: Partial<Outgoing>) =>
     setOutgoing((out) => out.map((o) => (o.id === id ? { ...o, ...patch } : o)));
 
+  // Sends o once (not if it's already on its way). Resolves to false if
+  // there was no connection.
   const write = useCallback(
-    async (o: Outgoing) => {
-      if (!session) return;
+    async (o: Outgoing): Promise<boolean> => {
+      if (!session || inFlight.current.has(o.id)) return true;
+      inFlight.current.add(o.id);
+      const tries = o.tries + 1;
+      update(o.id, { state: 'sending', tries, error: undefined });
       try {
-        // A retry sends the same createdAt as the first attempt.
-        const { uri } = await sendMessage(session, space, newMessage(o.text, topic, new Date(o.createdAt)));
-        update(o.id, { state: 'sent', uri, sentAt: Date.now(), error: undefined });
+        // A retry sends the same record key and createdAt as the first try.
+        await sendMessage(session, space, newMessage(o.text, topic, new Date(o.createdAt)), o.rkey);
+        update(o.id, { state: 'sent', sentAt: Date.now() });
+        reachable();
+        return true;
       } catch (e) {
+        if (e instanceof ApiError && e.error === 'RecordAlreadyExists') {
+          // An earlier try got there (its answer was lost): it's sent.
+          update(o.id, { state: 'sent', sentAt: Date.now() });
+          reachable();
+          return true;
+        }
+        const network = !(e instanceof ApiError);
+        const serverDown = e instanceof ApiError && (e.status >= 500 || e.status === 429);
+        if (network) setNet('down');
+        if (network || (serverDown && tries < MAX_TRIES)) {
+          update(o.id, { state: 'queued' });
+          return !network;
+        }
         update(o.id, { state: 'failed', error: apiErrorMessage(e, 'send') });
+        return true;
+      } finally {
+        inFlight.current.delete(o.id);
       }
     },
     [session, space, topic],
   );
+
+  // Sends queued messages, oldest first, until one finds no connection.
+  const flush = useCallback(async () => {
+    for (const o of outgoingRef.current) {
+      if (o.state === 'queued' && !(await write(o))) return;
+    }
+  }, [write]);
+  useEffect(() => {
+    flushRef.current = flush;
+  }, [flush]);
 
   /** Sends text; returns an error to show instead if it can't be sent at all. */
   const send = (text: string): string | null => {
@@ -237,22 +346,28 @@ export function useChat(session: AppSession | null, space: string, topic: string
     } catch {
       return 'That message is too long.';
     }
+    if (!session) return 'Sign in again to send.';
+    const rkey = nextTid();
     const o: Outgoing = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      id: rkey,
       text: trimmed,
       createdAt: new Date().toISOString(),
-      state: 'sending',
+      // Known offline: wait for the connection rather than fail a request.
+      state: offline ? 'queued' : 'sending',
+      rkey,
+      uri: messageUri(space, session.did, rkey),
+      tries: 0,
     };
     setOutgoing((out) => [...out, o]);
-    write(o);
+    if (o.state === 'sending') write(o);
     return null;
   };
 
+  /** Sends a failed or queued message now. */
   const retry = (id: string) => {
     const o = outgoingRef.current.find((x) => x.id === id);
-    if (!o || o.state !== 'failed') return;
-    update(id, { state: 'sending', error: undefined });
-    write({ ...o, state: 'sending' });
+    if (!o || (o.state !== 'failed' && o.state !== 'queued')) return;
+    write({ ...o, tries: 0 });
   };
 
   const refresh = async () => {
@@ -277,7 +392,7 @@ export function useChat(session: AppSession | null, space: string, topic: string
     }
   };
 
-  return { messages, outgoing, error, refreshing, refresh, loadOlder, send, retry, edit, remove };
+  return { messages, outgoing, error, offline, catchingUp: catchingUp && !offline, refreshing, refresh, loadOlder, send, retry, edit, remove };
 }
 
 // Merges a page into what's loaded (by URI, the page wins), newest first.

@@ -179,26 +179,49 @@ export function newClientKey(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 }
 
+/**
+ * How long a request may take. React Native's Android networking has no
+ * read timeout, so a request sent on a connection that died with the
+ * network (airplane mode, a Wi-Fi change) would otherwise wait forever.
+ */
+export const REQUEST_TIMEOUT_MS = 15_000;
+
+/** Runs a request with a signal that aborts it after ms (it rejects, not with an ApiError). */
+export async function timed<T>(run: (signal: AbortSignal) => Promise<T>, ms = REQUEST_TIMEOUT_MS): Promise<T> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), ms);
+  try {
+    return await run(abort.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // path is the method's NSID, plus a query string for GETs.
 async function call<T>(session: AppSession, method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
   const token = await serviceAuth(session, path.split('?')[0]);
-  const res = await fetch(`${API_URL}/xrpc/${path}`, {
-    method,
-    headers: {
-      authorization: `Bearer ${token}`,
-      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
+  return timed(async (signal) => {
+    const res = await fetch(`${API_URL}/xrpc/${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
+    });
+    return parse<T>(res);
   });
-  return parse<T>(res);
 }
 
 /** A service-auth token for one backend method (lxm), from the user's PDS. */
 export async function serviceAuth(session: AppSession, lxm: string): Promise<string> {
   const q = new URLSearchParams({ aud: API_AUD, lxm });
-  const res = await session.fetchHandler(`/xrpc/com.atproto.server.getServiceAuth?${q}`);
-  const { token } = await parse<{ token: string }>(res);
-  return token;
+  return timed(async (signal) => {
+    const res = await session.fetchHandler(`/xrpc/com.atproto.server.getServiceAuth?${q}`, { signal });
+    const { token } = await parse<{ token: string }>(res);
+    return token;
+  });
 }
 
 async function parse<T>(res: Response): Promise<T> {
