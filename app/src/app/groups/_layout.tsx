@@ -9,6 +9,8 @@ export default function GroupsLayout() {
       <Stack.Screen name="chat" options={{ title: '' }} />
       <Stack.Screen name="add-topic" options={{ title: 'Add topic', presentation: 'modal' }} />
       <Stack.Screen name="new-subgroup" options={{ title: 'New subgroup', presentation: 'modal' }} />
+      <Stack.Screen name="report" options={{ title: 'Report message', presentation: 'modal' }} />
+      <Stack.Screen name="reports" options={{ title: 'Reports' }} />
     </Stack>
   );
 }

@@ -6,6 +6,7 @@ import { signInWithGoogle, signOutOfGoogle } from '@/lib/google';
 import { assertSupportedHost, isBlueskyHost, UnsupportedHostError } from '@/lib/hosts';
 import { getPendingInvite } from '@/lib/invite';
 import { setLiveSession } from '@/lib/live';
+import { unregisterCurrent } from '@/lib/push';
 import { oauthClient, onSessionDeleted, requiredScopes } from '@/lib/oauth';
 import { onPasswordSessionDeleted, PasswordSession } from '@/lib/password-session';
 
@@ -132,6 +133,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     if (state.status !== 'signedIn') return;
     try {
+      await unregisterCurrent(state.session);
       await state.session.signOut();
       if (store.getString(CURRENT_KIND) === 'google') await signOutOfGoogle();
     } finally {

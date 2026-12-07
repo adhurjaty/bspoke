@@ -1,31 +1,31 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import { HintRow } from '@/components/hint-row';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
+import { getBlocks, unblockAccount, type BlockView } from '@/lib/api';
 import type { AppSession } from '@/lib/app-session';
+import { apiErrorMessage } from '@/lib/errors';
 import { getHandle } from '@/lib/handle';
-import { getPushToken } from '@/lib/push';
+import { setPushEnabled, usePushState, type PushState } from '@/lib/push';
 import { useSession } from '@/lib/session';
+
+const PUSH_LABEL: Record<PushState, string> = {
+  on: 'On',
+  off: 'Off',
+  denied: 'Off in system settings',
+  unavailable: 'Unavailable on this device',
+};
 
 /** The signed-in account, read from the user's PDS. */
 export function Account({ session }: { session: AppSession }) {
   const { state, signOut, editHandle } = useSession();
   const [handle, setHandle] = useState<string | null>(null);
   const canEditHandle = state.status === 'signedIn' && state.canEditHandle;
-  const [push, setPush] = useState<string | null>(null);
-
-  const enablePush = async () => {
-    setPush('…');
-    const r = await getPushToken();
-    if ('token' in r) {
-      if (__DEV__) console.log('push token', r.token);
-      setPush('On for this device');
-    } else {
-      setPush(r.error === 'denied' ? 'Turned off in system settings' : `Unavailable (${r.error})`);
-    }
-  };
+  const [push, setPush] = usePushState();
+  const [pushBusy, setPushBusy] = useState(false);
+  const [blocks, setBlocks] = useState<BlockView[] | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -33,27 +33,77 @@ export function Account({ session }: { session: AppSession }) {
       (h) => live && setHandle(h),
       () => live && setHandle('(unavailable)'),
     );
+    getBlocks(session).then(
+      (r) => live && setBlocks(r.blocks),
+      () => live && setBlocks([]),
+    );
     return () => {
       live = false;
     };
   }, [session]);
 
+  // Pushes for this device. Off in system settings can only be undone there.
+  const togglePush = async () => {
+    if (push === 'denied') {
+      Linking.openSettings();
+      return;
+    }
+    setPushBusy(true);
+    try {
+      setPush(await setPushEnabled(session, push !== 'on'));
+    } catch (e) {
+      Alert.alert('Couldn’t change notifications', apiErrorMessage(e, 'change notifications'));
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const unblock = (b: BlockView) =>
+    Alert.alert(`Unblock ${who(b)}?`, 'You’ll see their messages again.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Unblock',
+        onPress: async () => {
+          try {
+            await unblockAccount(session, b.subject.did);
+            setBlocks((bs) => bs?.filter((x) => x.subject.did !== b.subject.did) ?? null);
+          } catch (e) {
+            Alert.alert('Couldn’t unblock', apiErrorMessage(e, 'unblock'));
+          }
+        },
+      },
+    ]);
+
   return (
     <>
       <HintRow title="Signed in as" hint={<ThemedText type="code">{handle ?? '…'}</ThemedText>} />
       <HintRow title="DID" hint={<ThemedText type="code">{session.did}</ThemedText>} />
-      <HintRow
-        title="Notifications"
-        hint={
-          push ? (
-            <ThemedText type="small">{push}</ThemedText>
-          ) : (
-            <Pressable onPress={enablePush} accessibilityRole="button">
-              <ThemedText type="linkPrimary">Turn on</ThemedText>
-            </Pressable>
-          )
-        }
-      />
+      <View style={styles.row}>
+        <ThemedText type="small">Notifications on this phone</ThemedText>
+        <Pressable
+          onPress={togglePush}
+          disabled={push === null || push === 'unavailable' || pushBusy}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: push === 'on' }}
+          hitSlop={Spacing.two}>
+          <ThemedText type="linkPrimary">{push ? PUSH_LABEL[push] : '…'}</ThemedText>
+        </Pressable>
+      </View>
+      {blocks && blocks.length > 0 && (
+        <View style={styles.blocks}>
+          <ThemedText type="small">Blocked</ThemedText>
+          {blocks.map((b) => (
+            <View key={b.subject.did} style={styles.row}>
+              <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={styles.flex}>
+                {who(b)}
+              </ThemedText>
+              <Pressable onPress={() => unblock(b)} accessibilityRole="button" accessibilityLabel={`Unblock ${who(b)}`} hitSlop={Spacing.two}>
+                <ThemedText type="linkPrimary">Unblock</ThemedText>
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      )}
       <View style={styles.actions}>
         {canEditHandle ? (
           <Pressable onPress={editHandle} accessibilityRole="button" style={styles.action}>
@@ -68,7 +118,14 @@ export function Account({ session }: { session: AppSession }) {
   );
 }
 
+function who(b: BlockView): string {
+  return b.subject.handle ? `@${b.subject.handle}` : b.subject.did;
+}
+
 const styles = StyleSheet.create({
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.two },
+  blocks: { gap: Spacing.one },
+  flex: { flex: 1 },
   actions: { flexDirection: 'row', gap: Spacing.four },
   action: { paddingVertical: Spacing.one },
 });

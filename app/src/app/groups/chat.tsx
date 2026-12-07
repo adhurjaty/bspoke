@@ -14,11 +14,13 @@ import {
   View,
 } from 'react-native';
 
+import { ActionSheet, type SheetAction } from '@/components/action-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { findGroup, getGroups, type MessageView } from '@/lib/api';
+import { blockAccount, findGroup, getGroups, takedown, type MessageView } from '@/lib/api';
+import { apiErrorMessage } from '@/lib/errors';
 import { useSession } from '@/lib/session';
 import { useChat, type Outgoing } from '@/lib/use-chat';
 
@@ -47,19 +49,22 @@ export default function ChatScreen() {
   const { space, topic = 'general', from } = params;
   const { state } = useSession();
   const session = state.status === 'signedIn' ? state.session : null;
-  // Opened from Home, the topic's display name and the group's name aren't
-  // known yet; look them up.
+  // The group's owner (who can take messages down), and, when opened from
+  // Home or a push, the topic's display name and the group's name.
   const [names, setNames] = useState({ topic: params.topicName, group: params.name });
+  const [owner, setOwner] = useState<string | null>(null);
   useEffect(() => {
-    if (!session || (params.topicName && params.name)) return;
+    if (!session) return;
     getGroups(session)
       .then(({ groups }) => {
         const g = findGroup(groups, space);
         const t = g?.topics?.find((x) => x.slug === topic);
         setNames((n) => ({ topic: n.topic ?? t?.name, group: n.group ?? g?.name }));
+        setOwner(g?.owner ?? null);
       })
-      .catch(() => {}); // the slug and no group name will do
-  }, [session, space, topic, params.topicName, params.name]);
+      .catch(() => {}); // the slug, no group name and no owner actions will do
+  }, [session, space, topic]);
+  const [sheet, setSheet] = useState<{ title: string; actions: SheetAction[] } | null>(null);
   const label = names.topic ?? topic;
   const name = names.group;
   const theme = useTheme();
@@ -147,6 +152,61 @@ export default function ChatScreen() {
       },
     ]);
 
+  // The actions sheet for someone else's message.
+  const others = (m: MessageView) => {
+    const who = m.author.handle ? `@${m.author.handle}` : 'this person';
+    const list: SheetAction[] = [
+      {
+        label: 'Report',
+        onPress: () =>
+          router.push({ pathname: '/groups/report', params: { space, message: m.uri, author: who, text: m.text.slice(0, 280) } }),
+      },
+      {
+        label: `Block ${who}`,
+        destructive: true,
+        onPress: () =>
+          Alert.alert(`Block ${who}?`, 'You won’t see their messages anywhere in bspoke or get notified about them. They aren’t told. You can unblock them from your account.', [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Block',
+              style: 'destructive',
+              onPress: async () => {
+                try {
+                  await blockAccount(session!, m.author.did);
+                  chat.refresh();
+                } catch (e) {
+                  Alert.alert('Couldn’t block', apiErrorMessage(e, 'block'));
+                }
+              },
+            },
+          ]),
+      },
+    ];
+    if (owner && owner === session?.did) {
+      list.push({
+        label: 'Take down',
+        destructive: true,
+        onPress: () =>
+          Alert.alert('Take this message down?', 'It’s hidden in bspoke for everyone, including later edits. The author’s copy stays in their account.', [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Take down',
+              style: 'destructive',
+              onPress: async () => {
+                try {
+                  await takedown(session!, space, m.uri);
+                  chat.refresh();
+                } catch (e) {
+                  Alert.alert('Couldn’t take it down', apiErrorMessage(e, 'take it down'));
+                }
+              },
+            },
+          ]),
+      });
+    }
+    setSheet({ title: `${who}: ${m.text.slice(0, 80)}`, actions: list });
+  };
+
   const renderRow = ({ item }: { item: Row }) => {
     if (item.kind === 'message') {
       const { m } = item;
@@ -154,8 +214,8 @@ export default function ChatScreen() {
       const who = mine ? 'You' : m.author.handle ? `@${m.author.handle}` : m.author.did;
       return (
         <Pressable
-          onLongPress={mine ? () => actions(m) : undefined}
-          accessibilityHint={mine ? 'Long-press to edit or delete' : undefined}
+          onLongPress={() => (mine ? actions(m) : others(m))}
+          accessibilityHint={mine ? 'Long-press to edit or delete' : 'Long-press to report or block'}
           style={[styles.bubble, mine && styles.mine, { backgroundColor: mine ? theme.backgroundSelected : theme.backgroundElement }]}>
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
             {who}
@@ -267,6 +327,7 @@ export default function ChatScreen() {
           </View>
         </View>
       </KeyboardAvoidingView>
+      <ActionSheet title={sheet?.title} actions={sheet?.actions ?? null} onClose={() => setSheet(null)} />
     </ThemedView>
   );
 }

@@ -8,6 +8,7 @@ import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { joinGroup } from '@/lib/api';
+import { offerPush } from '@/lib/push';
 import { apiErrorMessage } from '@/lib/errors';
 import { setPendingInvite } from '@/lib/invite';
 import { useSession } from '@/lib/session';
@@ -32,6 +33,7 @@ export function JoinInvite({ code }: { code: string }) {
       const group = await joinGroup(state.session, code);
       setPendingInvite(null);
       router.push({ pathname: '/groups/[space]', params: { space: group.space } });
+      offerPush(state.session).catch(() => {});
     } catch (e) {
       setError(apiErrorMessage(e, 'join the group'));
       setBusy(false);

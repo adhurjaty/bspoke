@@ -1,7 +1,7 @@
 import { ApiError } from '@/lib/api';
 
 // Backend errors whose message is written for the user (see the lexicons).
-const USER_FACING = new Set(['GroupCreationNotAllowed', 'NotGroupOwner', 'GroupNotFound', 'InvalidInvite', 'InviteRequired']);
+const USER_FACING = new Set(['GroupCreationNotAllowed', 'NotGroupOwner', 'GroupNotFound', 'InvalidInvite', 'InviteRequired', 'MessageNotFound']);
 
 /** A short, user-facing message for a failed backend call. */
 export function apiErrorMessage(e: unknown, action: string): string {

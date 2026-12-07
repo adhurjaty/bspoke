@@ -14,6 +14,9 @@ export type InviteLink = social.bspoke.group.defs.InviteLink;
 export type MessageView = social.bspoke.chat.defs.MessageView;
 export type Topic = social.bspoke.group.defs.TopicView;
 export type FeedItem = social.bspoke.feed.defs.FeedItem;
+export type ReportView = social.bspoke.moderation.defs.ReportView;
+export type BlockView = social.bspoke.moderation.defs.BlockView;
+export type ReportReason = 'spam' | 'harassment' | 'other';
 
 /** An XRPC error from the backend or the PDS. */
 export class ApiError extends Error {
@@ -120,6 +123,52 @@ export function getMessages(
   if (params.cursor) q.set('cursor', params.cursor);
   if (params.limit) q.set('limit', String(params.limit));
   return call(session, 'GET', `social.bspoke.chat.getMessages?${q}`);
+}
+
+/** Registers this device for pushes about new messages (M4 T1). */
+export function registerPush(session: AppSession, token: string, platform: 'android' | 'ios'): Promise<void> {
+  return call(session, 'POST', 'social.bspoke.notification.registerPush', { token, platform });
+}
+
+/** Stops pushes to this device. */
+export function unregisterPush(session: AppSession, token: string): Promise<void> {
+  return call(session, 'POST', 'social.bspoke.notification.unregisterPush', { token });
+}
+
+/** Reports someone else's message to the group's owner. */
+export function createReport(
+  session: AppSession,
+  input: { space: string; message: string; reason: ReportReason; note?: string },
+): Promise<void> {
+  return call(session, 'POST', 'social.bspoke.moderation.createReport', input);
+}
+
+/** The group's open reports (owner only). */
+export function getReports(session: AppSession, space: string): Promise<{ reports: ReportView[] }> {
+  return call(session, 'GET', `social.bspoke.moderation.getReports?${new URLSearchParams({ space })}`);
+}
+
+/** Closes a message's reports without acting on it (owner only). */
+export function dismissReports(session: AppSession, space: string, message: string): Promise<void> {
+  return call(session, 'POST', 'social.bspoke.moderation.dismissReports', { space, message });
+}
+
+/** Hides a message in bspoke for everyone (owner only). */
+export function takedown(session: AppSession, space: string, message: string): Promise<void> {
+  return call(session, 'POST', 'social.bspoke.moderation.takedown', { space, message });
+}
+
+/** Hides an account's messages from you everywhere in bspoke. */
+export function blockAccount(session: AppSession, subject: string): Promise<void> {
+  return call(session, 'POST', 'social.bspoke.moderation.blockAccount', { subject });
+}
+
+export function unblockAccount(session: AppSession, subject: string): Promise<void> {
+  return call(session, 'POST', 'social.bspoke.moderation.unblockAccount', { subject });
+}
+
+export function getBlocks(session: AppSession): Promise<{ blocks: BlockView[] }> {
+  return call(session, 'GET', 'social.bspoke.moderation.getBlocks');
 }
 
 /**

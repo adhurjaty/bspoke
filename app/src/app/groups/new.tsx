@@ -7,6 +7,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { createGroup, newClientKey } from '@/lib/api';
+import { offerPush } from '@/lib/push';
 import { apiErrorMessage } from '@/lib/errors';
 import { useSession } from '@/lib/session';
 
@@ -34,6 +35,8 @@ export default function NewGroupScreen() {
         clientKey,
       });
       router.back();
+      // Now the reason for notifications is obvious: ask (once).
+      offerPush(state.session).catch(() => {});
     } catch (e) {
       setError(apiErrorMessage(e, 'create the group'));
       setBusy(false);

@@ -11,6 +11,7 @@ import {
   getGroups,
   getInviteLink,
   getMembers,
+  getReports,
   leaveGroup,
   removeMember,
   resetInviteLink,
@@ -34,6 +35,7 @@ export default function GroupScreen() {
   const [group, setGroup] = useState<Group | null>(null);
   const [members, setMembers] = useState<Member[] | null>(null);
   const [link, setLink] = useState<InviteLink | null>(null);
+  const [reportCount, setReportCount] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -59,6 +61,10 @@ export default function GroupScreen() {
       }
       setMembers((await getMembers(session, space)).members);
       if (g.owner === session.did && !g.parent) setLink(await getInviteLink(session, space));
+      if (g.owner === session.did) {
+        const { reports } = await getReports(session, space);
+        setReportCount(new Set(reports.map((r) => r.message.uri)).size);
+      }
       setError(null);
     } catch (e) {
       setError(apiErrorMessage(e, 'load the group'));
@@ -277,6 +283,21 @@ export default function GroupScreen() {
               </Pressable>
             </View>
           </View>
+        )}
+
+        {isOwner && (
+          <Pressable
+            onPress={() => router.push({ pathname: '/groups/reports', params: { space } })}
+            accessibilityRole="button"
+            accessibilityLabel={`Reports${reportCount ? `, ${reportCount} open` : ''}`}
+            style={[styles.member, { backgroundColor: theme.backgroundElement }]}>
+            <View style={styles.memberText}>
+              <ThemedText type="small">Reports</ThemedText>
+            </View>
+            <ThemedText type={reportCount ? 'smallBold' : 'small'} themeColor={reportCount ? undefined : 'textSecondary'}>
+              {reportCount === null ? '' : reportCount === 0 ? 'None' : `${reportCount} open`}
+            </ThemedText>
+          </Pressable>
         )}
 
         {!outsider && <ThemedText type="smallBold">Members{members ? ` (${members.length})` : ''}</ThemedText>}

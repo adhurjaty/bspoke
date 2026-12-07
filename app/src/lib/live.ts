@@ -50,6 +50,9 @@ class LiveConnection {
   private stopped = false;
   private lastFrameAt = 0;
   private appState = AppState.addEventListener('change', (s) => {
+    // The backend pushes only to people without the app in the foreground
+    // (M4-D3), and a socket can outlive our time there.
+    this.sendPresence();
     if (s !== 'active') return;
     if (this.ws && Date.now() - this.lastFrameAt > RESUME_STALE_MS) this.drop();
     if (this.status === 'disconnected') this.reconnectNow();
@@ -82,6 +85,13 @@ class LiveConnection {
     if (this.timer) clearTimeout(this.timer);
     this.ws?.close();
     this.ws = null;
+  }
+
+  private sendPresence() {
+    if (this.status !== 'connected' || !this.ws) return;
+    try {
+      this.ws.send(JSON.stringify({ type: 'presence', active: AppState.currentState === 'active' }));
+    } catch {}
   }
 
   private setStatus(status: LiveStatus, resumed = false) {
@@ -137,6 +147,8 @@ class LiveConnection {
         const resumed = this.everConnected;
         this.everConnected = true;
         this.setStatus('connected', resumed);
+        // The server assumes active; say so if we connected in the background.
+        if (AppState.currentState !== 'active') this.sendPresence();
       } else if (ev.type === 'message') {
         for (const fn of this.listeners) fn(ev as LiveEvent);
       }

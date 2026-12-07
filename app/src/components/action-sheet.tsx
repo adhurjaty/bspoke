@@ -1,0 +1,63 @@
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { ThemedText } from '@/components/themed-text';
+import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+
+export type SheetAction = { label: string; destructive?: boolean; onPress: () => void };
+
+/**
+ * A bottom sheet of actions with Cancel. Android's Alert shows at most three
+ * buttons, which a message's actions can outgrow.
+ */
+export function ActionSheet({
+  title,
+  actions,
+  onClose,
+}: {
+  title?: string;
+  actions: SheetAction[] | null; // null: hidden
+  onClose: () => void;
+}) {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible={actions !== null} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close">
+        <View
+          style={[styles.sheet, { backgroundColor: theme.background, paddingBottom: insets.bottom + Spacing.two }]}
+          onStartShouldSetResponder={() => true}>
+          {title ? (
+            <ThemedText type="small" themeColor="textSecondary" numberOfLines={2} style={styles.title}>
+              {title}
+            </ThemedText>
+          ) : null}
+          {actions?.map((a) => (
+            <Pressable
+              key={a.label}
+              onPress={() => {
+                onClose();
+                a.onPress();
+              }}
+              accessibilityRole="button"
+              style={[styles.action, { borderTopColor: theme.backgroundSelected }]}>
+              <ThemedText style={a.destructive ? styles.destructive : undefined}>{a.label}</ThemedText>
+            </Pressable>
+          ))}
+          <Pressable onPress={onClose} accessibilityRole="button" style={[styles.action, { borderTopColor: theme.backgroundSelected }]}>
+            <ThemedText type="smallBold">Cancel</ThemedText>
+          </Pressable>
+        </View>
+      </Pressable>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
+  sheet: { borderTopLeftRadius: Spacing.three, borderTopRightRadius: Spacing.three, paddingTop: Spacing.two },
+  title: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.two, textAlign: 'center' },
+  action: { paddingVertical: Spacing.three, alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth },
+  destructive: { color: '#D93025' },
+});

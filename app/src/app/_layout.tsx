@@ -8,7 +8,7 @@ import { ChooseHandle } from '@/components/choose-handle';
 import { JoinInvite } from '@/components/join-invite';
 import { SignIn } from '@/components/sign-in';
 import { usePendingInvite } from '@/lib/invite';
-import { useNotificationTaps } from '@/lib/push';
+import { useNotificationTaps, usePushRegistration } from '@/lib/push';
 import { SessionProvider, useSession } from '@/lib/session';
 
 SplashScreen.preventAutoHideAsync();
@@ -36,14 +36,16 @@ function Root() {
   return (
     <>
       <AppTabs />
-      <NotificationTaps />
+      <Notifications />
       {invite && <JoinInvite code={invite} />}
     </>
   );
 }
 
 // Mounted with the tabs, so the router is ready when a tap navigates.
-function NotificationTaps() {
+function Notifications() {
+  const { state } = useSession();
+  usePushRegistration(state.status === 'signedIn' ? state.session : null);
   useNotificationTaps();
   return null;
 }
