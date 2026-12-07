@@ -5,7 +5,6 @@ import {
   Alert,
   FlatList,
   Keyboard,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   RefreshControl,
@@ -26,9 +25,10 @@ import { apiErrorMessage } from '@/lib/errors';
 import { useSession } from '@/lib/session';
 import { useChat, type Outgoing } from '@/lib/use-chat';
 
-// The stack header's height on iOS, where the view pads itself above the
-// keyboard (Android resizes the window instead).
-const HEADER_OFFSET = 100;
+// iOS draws the header and tab bar over the screen, and its automatic insets
+// land on the wrong edges of an inverted list (it's flipped), so the chat
+// pads for both bars itself. Android's native tabs already pad the screen.
+const BARS = { top: Platform.OS === 'ios', bottom: Platform.OS === 'ios' };
 
 type Row = { kind: 'message'; m: MessageView } | { kind: 'outgoing'; o: Outgoing };
 
@@ -77,18 +77,19 @@ export default function ChatScreen() {
   const [editing, setEditing] = useState<MessageView | null>(null);
   const [saving, setSaving] = useState(false);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
-  // Android draws edge to edge, so the window doesn't shrink for the keyboard
-  // and KeyboardAvoidingView (which measures against its parent, not the
-  // window) under-pads. Pad by the keyboard's actual overlap instead.
+  // Pad by the keyboard's actual overlap with this view, measured in the
+  // window. KeyboardAvoidingView measures against its parent, which is wrong
+  // both edge to edge on Android and under iOS's overlaid bars.
   const container = useRef<ComponentRef<typeof View>>(null);
   const [keyboardInset, setKeyboardInset] = useState(0);
   useEffect(() => {
-    if (Platform.OS !== 'android') return;
-    const show = Keyboard.addListener('keyboardDidShow', (e) => {
+    // iOS announces the keyboard before it moves; Android only once it's up.
+    const ios = Platform.OS === 'ios';
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => {
       // The measured box includes the padding, so this holds while padded too.
       container.current?.measureInWindow((_x, y, _w, h) => setKeyboardInset(Math.max(0, y + h - e.endCoordinates.screenY)));
     });
-    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardInset(0));
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardInset(0));
     return () => {
       show.remove();
       hide.remove();
@@ -249,6 +250,8 @@ export default function ChatScreen() {
       <Stack.Screen
         options={{
           title: name ? `${name} · #${label}` : `#${label}`,
+          // The chat stays clear of the bars (BARS), so nothing scrolls under them.
+          scrollEdgeEffects: { top: 'hidden', bottom: 'hidden' },
           headerRight:
             from === 'home'
               ? () => (
@@ -264,74 +267,68 @@ export default function ChatScreen() {
               : undefined,
         }}
       />
-      {/* iOS draws the tab bar over the screen; keep the composer above it
-          (Android's native tabs already pad the screen). */}
-      <SafeAreaView edges={{ bottom: Platform.OS === 'ios' }} style={styles.container}>
-        <KeyboardAvoidingView
-          style={styles.container}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          keyboardVerticalOffset={HEADER_OFFSET}>
-          <View ref={container} style={[styles.container, { paddingBottom: keyboardInset }]}>
-            {chat.messages === null && !chat.error ? (
-              <ActivityIndicator style={styles.container} />
-            ) : (
-              <FlatList
-                inverted
-                data={rows}
-                keyExtractor={(r) => (r.kind === 'message' ? r.m.uri : r.o.id)}
-                renderItem={renderRow}
-                contentContainerStyle={styles.list}
-                onEndReached={chat.loadOlder}
-                onEndReachedThreshold={0.5}
-                refreshControl={<RefreshControl refreshing={chat.refreshing} onRefresh={chat.refresh} />}
-                ListFooterComponent={
-                  rows.length === 0 ? (
-                    <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
-                      No messages yet. Say hello.
-                    </ThemedText>
-                  ) : undefined
-                }
-              />
-            )}
-            {(chat.error || composeError) && (
-              <ThemedText type="small" style={styles.error}>
-                {composeError ?? chat.error}
+      <SafeAreaView edges={BARS} style={styles.container}>
+        <View ref={container} style={[styles.container, { paddingBottom: keyboardInset }]}>
+          {chat.messages === null && !chat.error ? (
+            <ActivityIndicator style={styles.container} />
+          ) : (
+            <FlatList
+              inverted
+              contentInsetAdjustmentBehavior="never"
+              data={rows}
+              keyExtractor={(r) => (r.kind === 'message' ? r.m.uri : r.o.id)}
+              renderItem={renderRow}
+              contentContainerStyle={styles.list}
+              onEndReached={chat.loadOlder}
+              onEndReachedThreshold={0.5}
+              refreshControl={<RefreshControl refreshing={chat.refreshing} onRefresh={chat.refresh} />}
+              ListFooterComponent={
+                rows.length === 0 ? (
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
+                    No messages yet. Say hello.
+                  </ThemedText>
+                ) : undefined
+              }
+            />
+          )}
+          {(chat.error || composeError) && (
+            <ThemedText type="small" style={styles.error}>
+              {composeError ?? chat.error}
+            </ThemedText>
+          )}
+          {editing && (
+            <View style={[styles.editing, { borderTopColor: theme.backgroundSelected }]}>
+              <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={styles.container}>
+                Editing your message
               </ThemedText>
-            )}
-            {editing && (
-              <View style={[styles.editing, { borderTopColor: theme.backgroundSelected }]}>
-                <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={styles.container}>
-                  Editing your message
-                </ThemedText>
-                <Pressable onPress={stopEditing} accessibilityRole="button" hitSlop={Spacing.two}>
-                  <ThemedText type="smallBold">Cancel</ThemedText>
-                </Pressable>
-              </View>
-            )}
-            <View style={[styles.composer, { borderTopColor: theme.backgroundSelected }]}>
-              <TextInput
-                ref={input}
-                value={draft}
-                onChangeText={setDraft}
-                placeholder={editing ? 'Edit message' : `Message #${label}`}
-                placeholderTextColor={theme.textSecondary}
-                multiline
-                style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
-                accessibilityLabel="Message"
-              />
-              <Pressable
-                onPress={submit}
-                disabled={!draft.trim() || !session || saving}
-                accessibilityRole="button"
-                accessibilityLabel={editing ? 'Save' : 'Send'}
-                style={[styles.send, { backgroundColor: theme.text, opacity: draft.trim() && !saving ? 1 : 0.4 }]}>
-                <ThemedText type="smallBold" style={{ color: theme.background }}>
-                  {editing ? 'Save' : 'Send'}
-                </ThemedText>
+              <Pressable onPress={stopEditing} accessibilityRole="button" hitSlop={Spacing.two}>
+                <ThemedText type="smallBold">Cancel</ThemedText>
               </Pressable>
             </View>
+          )}
+          <View style={[styles.composer, { borderTopColor: theme.backgroundSelected }]}>
+            <TextInput
+              ref={input}
+              value={draft}
+              onChangeText={setDraft}
+              placeholder={editing ? 'Edit message' : `Message #${label}`}
+              placeholderTextColor={theme.textSecondary}
+              multiline
+              style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
+              accessibilityLabel="Message"
+            />
+            <Pressable
+              onPress={submit}
+              disabled={!draft.trim() || !session || saving}
+              accessibilityRole="button"
+              accessibilityLabel={editing ? 'Save' : 'Send'}
+              style={[styles.send, { backgroundColor: theme.text, opacity: draft.trim() && !saving ? 1 : 0.4 }]}>
+              <ThemedText type="smallBold" style={{ color: theme.background }}>
+                {editing ? 'Save' : 'Send'}
+              </ThemedText>
+            </Pressable>
           </View>
-        </KeyboardAvoidingView>
+        </View>
       </SafeAreaView>
       <ActionSheet title={sheet?.title} actions={sheet?.actions ?? null} onClose={() => setSheet(null)} />
     </ThemedView>
