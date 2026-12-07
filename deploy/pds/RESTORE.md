@@ -11,9 +11,24 @@ You need, all off the server:
   password manager. **Without it the backups can't be decrypted.**
 - Docker
 
+Work in a private directory (`umask 077` first): the restored files include
+the rotation key.
+
 Each snapshot holds `pds/` (every SQLite database, each account's `key` and
 `kem_key`, and `blocks/`) and `secrets.env` (`PDS_JWT_SECRET`,
 `PDS_ADMIN_PASSWORD`, `PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX`).
+
+## 0. Take a fresh snapshot, if the server still runs
+
+The nightly snapshot can be almost a day old. If the server is still up
+(a migration, or a drill), snapshot now so the restore loses nothing:
+
+```sh
+ssh hetzner docker exec backup-dmdvrzgd8z1dgvxeb6ar6j3n sh /backup.sh
+```
+
+It ends with `backup: done`. Take the Postgres one at the same time
+(`deploy/postgres-backup/RESTORE.md`, step 0) so the two match.
 
 ## 1. Fetch a snapshot
 
@@ -66,6 +81,27 @@ docker run -d --name pds-restore-test -v pds-restore-test:/pds --env-file restor
 docker exec pds-restore-test wget -qO- http://127.0.0.1:3000/xrpc/_health
 ```
 
-Then log in to a known account with `com.atproto.server.createSession`
-inside the container and list its records. Clean up with
+Then check it. Sign in as a known account (the scratch PDS publishes no
+port, so call it from inside the container; the password stays in env):
+
+```sh
+docker exec -e ID=<handle> -e PW="<password>" pds-restore-test node -e '
+fetch("http://127.0.0.1:3000/xrpc/com.atproto.server.createSession", {method: "POST",
+  headers: {"content-type": "application/json"},
+  body: JSON.stringify({identifier: process.env.ID, password: process.env.PW})})
+.then(async r => console.log(r.status, (await r.json()).handle))'
+```
+
+Chat history isn't in the accounts' repos (listing their records shows
+nothing): it's in the `space_record` table of each writer's
+`actors/*/*/store.sqlite`. Count a group's messages and compare with
+production's `messages` table (`deploy/postgres-backup/RESTORE.md`, step 2):
+
+```sh
+for f in restore/pds/actors/*/*/store.sqlite; do
+  sqlite3 "$f" "select count(*) from space_record where space = '<space URI>' and collection = 'social.bspoke.chat.message'"
+done | paste -sd+ - | bc
+```
+
+Clean up with
 `docker rm -f pds-restore-test && docker volume rm pds-restore-test && rm -rf restore`.

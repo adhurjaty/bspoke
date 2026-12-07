@@ -9,6 +9,15 @@ You need, all off the server: `~/.config/bspoke/r2.env`, the restic password
 (`~/.config/bspoke/restic-password`, plus the password-manager copy; it's the
 same one as the PDS backups), and Docker.
 
+## 0. Take a fresh snapshot, if the server still runs
+
+The nightly snapshot can be almost a day old. If the server is still up,
+snapshot now (with the PDS one, `deploy/pds/RESTORE.md` step 0):
+
+```sh
+ssh hetzner docker exec backup-evon6qrhkgjp53uuna5vekbh sh /backup.sh
+```
+
 ## 1. Fetch a snapshot
 
 ```sh
@@ -31,6 +40,16 @@ docker run -d --name pg-restore-test -e POSTGRES_USER=bspoke -e POSTGRES_PASSWOR
 until docker exec pg-restore-test pg_isready -U bspoke >/dev/null 2>&1; do sleep 1; done
 docker exec -i pg-restore-test pg_restore -U bspoke -d bspoke --no-owner < restore-pg/bspoke.dump
 docker exec pg-restore-test psql -U bspoke -c '\dt' -c 'select count(*) from accounts'
+```
+
+The account count alone passes on a snapshot from before the history you
+expect. Compare each group's messages with production (run the same query
+there with `ssh hetzner docker exec -i gjplf0hzcuaufmnaryjqyjte psql -U bspoke -d bspoke`):
+
+```sh
+docker exec pg-restore-test psql -U bspoke -c "
+  select g.name, count(m.uri) as messages, max(m.sent_at) as newest
+  from groups g left join messages m on m.space = g.space_uri group by g.name"
 docker rm -f pg-restore-test && rm -rf restore-pg
 ```
 

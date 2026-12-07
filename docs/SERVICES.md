@@ -79,8 +79,10 @@ Last reviewed 2026-12-06.
   `pds` (nightly 10:00 UTC) and `postgres` (nightly 10:15 UTC). Retention 7
   daily, 4 weekly, 6 monthly. Keys: `r2.env`; restic password:
   `restic-password`.
-- **Gap:** the restic password exists only on the Mac (and in Coolify). Put
-  it in a password manager: without it the backups can't be read.
+- **Restic password:** on the Mac, in Coolify, and in the password manager
+  (2026-12-07). Without it the backups can't be read.
+- **Restore drill:** 2026-12-07 (M5 T4); both repositories restored and
+  checked in 18 s.
 
 ## GitHub
 
