@@ -14,6 +14,8 @@ import {
   View,
 } from 'react-native';
 
+import { SafeAreaView } from 'react-native-screens/experimental';
+
 import { ActionSheet, type SheetAction } from '@/components/action-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -262,71 +264,75 @@ export default function ChatScreen() {
               : undefined,
         }}
       />
-      <KeyboardAvoidingView
-        style={styles.container}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={HEADER_OFFSET}>
-        <View ref={container} style={[styles.container, { paddingBottom: keyboardInset }]}>
-          {chat.messages === null && !chat.error ? (
-            <ActivityIndicator style={styles.container} />
-          ) : (
-            <FlatList
-              inverted
-              data={rows}
-              keyExtractor={(r) => (r.kind === 'message' ? r.m.uri : r.o.id)}
-              renderItem={renderRow}
-              contentContainerStyle={styles.list}
-              onEndReached={chat.loadOlder}
-              onEndReachedThreshold={0.5}
-              refreshControl={<RefreshControl refreshing={chat.refreshing} onRefresh={chat.refresh} />}
-              ListFooterComponent={
-                rows.length === 0 ? (
-                  <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
-                    No messages yet. Say hello.
-                  </ThemedText>
-                ) : undefined
-              }
-            />
-          )}
-          {(chat.error || composeError) && (
-            <ThemedText type="small" style={styles.error}>
-              {composeError ?? chat.error}
-            </ThemedText>
-          )}
-          {editing && (
-            <View style={[styles.editing, { borderTopColor: theme.backgroundSelected }]}>
-              <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={styles.container}>
-                Editing your message
+      {/* iOS draws the tab bar over the screen; keep the composer above it
+          (Android's native tabs already pad the screen). */}
+      <SafeAreaView edges={{ bottom: Platform.OS === 'ios' }} style={styles.container}>
+        <KeyboardAvoidingView
+          style={styles.container}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          keyboardVerticalOffset={HEADER_OFFSET}>
+          <View ref={container} style={[styles.container, { paddingBottom: keyboardInset }]}>
+            {chat.messages === null && !chat.error ? (
+              <ActivityIndicator style={styles.container} />
+            ) : (
+              <FlatList
+                inverted
+                data={rows}
+                keyExtractor={(r) => (r.kind === 'message' ? r.m.uri : r.o.id)}
+                renderItem={renderRow}
+                contentContainerStyle={styles.list}
+                onEndReached={chat.loadOlder}
+                onEndReachedThreshold={0.5}
+                refreshControl={<RefreshControl refreshing={chat.refreshing} onRefresh={chat.refresh} />}
+                ListFooterComponent={
+                  rows.length === 0 ? (
+                    <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
+                      No messages yet. Say hello.
+                    </ThemedText>
+                  ) : undefined
+                }
+              />
+            )}
+            {(chat.error || composeError) && (
+              <ThemedText type="small" style={styles.error}>
+                {composeError ?? chat.error}
               </ThemedText>
-              <Pressable onPress={stopEditing} accessibilityRole="button" hitSlop={Spacing.two}>
-                <ThemedText type="smallBold">Cancel</ThemedText>
+            )}
+            {editing && (
+              <View style={[styles.editing, { borderTopColor: theme.backgroundSelected }]}>
+                <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={styles.container}>
+                  Editing your message
+                </ThemedText>
+                <Pressable onPress={stopEditing} accessibilityRole="button" hitSlop={Spacing.two}>
+                  <ThemedText type="smallBold">Cancel</ThemedText>
+                </Pressable>
+              </View>
+            )}
+            <View style={[styles.composer, { borderTopColor: theme.backgroundSelected }]}>
+              <TextInput
+                ref={input}
+                value={draft}
+                onChangeText={setDraft}
+                placeholder={editing ? 'Edit message' : `Message #${label}`}
+                placeholderTextColor={theme.textSecondary}
+                multiline
+                style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
+                accessibilityLabel="Message"
+              />
+              <Pressable
+                onPress={submit}
+                disabled={!draft.trim() || !session || saving}
+                accessibilityRole="button"
+                accessibilityLabel={editing ? 'Save' : 'Send'}
+                style={[styles.send, { backgroundColor: theme.text, opacity: draft.trim() && !saving ? 1 : 0.4 }]}>
+                <ThemedText type="smallBold" style={{ color: theme.background }}>
+                  {editing ? 'Save' : 'Send'}
+                </ThemedText>
               </Pressable>
             </View>
-          )}
-          <View style={[styles.composer, { borderTopColor: theme.backgroundSelected }]}>
-            <TextInput
-              ref={input}
-              value={draft}
-              onChangeText={setDraft}
-              placeholder={editing ? 'Edit message' : `Message #${label}`}
-              placeholderTextColor={theme.textSecondary}
-              multiline
-              style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
-              accessibilityLabel="Message"
-            />
-            <Pressable
-              onPress={submit}
-              disabled={!draft.trim() || !session || saving}
-              accessibilityRole="button"
-              accessibilityLabel={editing ? 'Save' : 'Send'}
-              style={[styles.send, { backgroundColor: theme.text, opacity: draft.trim() && !saving ? 1 : 0.4 }]}>
-              <ThemedText type="smallBold" style={{ color: theme.background }}>
-                {editing ? 'Save' : 'Send'}
-              </ThemedText>
-            </Pressable>
           </View>
-        </View>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
       <ActionSheet title={sheet?.title} actions={sheet?.actions ?? null} onClose={() => setSheet(null)} />
     </ThemedView>
   );
