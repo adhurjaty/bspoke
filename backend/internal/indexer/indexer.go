@@ -62,6 +62,9 @@ type Config struct {
 	// after the batch commits (live updates). It runs on the stream's
 	// goroutine, so it must return quickly.
 	OnChange func(ctx context.Context, changes []Change)
+	// ArchiveCheckEvery overrides how often a running stream checks the
+	// sync archive's ID (default archiveCheckEvery; for tests).
+	ArchiveCheckEvery time.Duration
 }
 
 // Change is a message row the indexer created, updated or deleted.
@@ -162,17 +165,29 @@ func (ix *Indexer) sendHints(ctx context.Context) {
 	}
 }
 
-func (ix *Indexer) consume(ctx context.Context) error {
-	after, err := ix.cursor(ctx)
+func (ix *Indexer) consume(parent context.Context) error {
+	archive, err := ix.archiveID(parent)
 	if err != nil {
 		return err
 	}
+	after, err := ix.startCursor(parent, archive)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancelCause(parent)
+	defer cancel(nil)
+	every := ix.cfg.ArchiveCheckEvery
+	if every <= 0 {
+		every = archiveCheckEvery
+	}
+	go ix.watchArchive(ctx, archive, every, cancel)
+
 	client, err := jetstream.Subscribe(ix.cfg.SyncURL, jetstream.WithSpaces(), jetstream.WithSpaceTypes([]string{spaceType}), jetstream.WithAfterSeq(after))
 	if err != nil {
 		return fmt.Errorf("subscribe: %w", err)
 	}
 	defer client.Close()
-	slog.Info("indexer: stream started", "after", after)
+	slog.Info("indexer: stream started", "archive", archive, "after", after)
 	for batch, err := range client.Events(ctx) {
 		if err != nil {
 			if errors.Is(err, jetstream.ErrFatal) {
@@ -182,10 +197,13 @@ func (ix *Indexer) consume(ctx context.Context) error {
 			continue
 		}
 		if err := ix.apply(ctx, batch.Events(), batch.LastCursor()); err != nil {
+			if ctx.Err() != nil {
+				break // the archive changed mid-batch; the batch rolled back
+			}
 			return fmt.Errorf("apply: %w", err)
 		}
 	}
-	return ctx.Err()
+	return context.Cause(ctx)
 }
 
 // broker is the appclient.Backend: the sync service asks it which spaces we

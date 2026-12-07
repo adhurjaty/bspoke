@@ -2,6 +2,7 @@ package indexer
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 	"unicode/utf8"
@@ -82,10 +83,18 @@ func applyEvent(ctx context.Context, tx pgx.Tx, ev *jetstream.Event) (*Change, e
 	at := time.UnixMicro(ev.TimeUS)
 
 	if c.Operation == jetstream.OpDelete {
-		tag, err := tx.Exec(ctx, `
-			UPDATE messages SET text = '', deleted_at = $2, seq = $3
-			WHERE uri = $1 AND seq < $3`, uri, at, int64(ev.Seq))
-		return changed(tag.RowsAffected(), err, "delete", ev, uri)
+		// A delete replayed over a tombstone (a rebuild, see startCursor)
+		// moves the seq on but isn't a change.
+		var wasDeleted bool
+		err := tx.QueryRow(ctx, `
+			WITH old AS (SELECT deleted_at IS NOT NULL AS deleted FROM messages WHERE uri = $1)
+			UPDATE messages SET text = '', deleted_at = COALESCE(deleted_at, $2), seq = $3
+			WHERE uri = $1 AND seq < $3
+			RETURNING (SELECT deleted FROM old)`, uri, at, int64(ev.Seq)).Scan(&wasDeleted)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && wasDeleted) {
+			return nil, nil
+		}
+		return changed(err, "delete", ev, uri)
 	}
 
 	text, topic, created, ok := parseMessage(c.Record)
@@ -115,21 +124,42 @@ func applyEvent(ctx context.Context, tx pgx.Tx, ev *jetstream.Event) (*Change, e
 	if c.Operation == jetstream.OpUpdate {
 		edited = &at
 	}
-	tag, err := tx.Exec(ctx, `
+	// The change is classified from the row as it was, not the stream's
+	// operation: a message is "create" only the first time we store it
+	// (that's what pushes), and the same content arriving again (a rebuild,
+	// or a rejoin's backfill) moves the seq on without being a change.
+	var isNew, wasDeleted bool
+	var oldCID, oldText, oldTopic *string
+	err = tx.QueryRow(ctx, `
+		WITH old AS (SELECT cid, text, topic, deleted_at IS NOT NULL AS deleted FROM messages WHERE uri = $1)
 		INSERT INTO messages (uri, space, author_did, rkey, topic, text, cid, created_at, sent_at, edited_at, seq)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		ON CONFLICT (uri) DO UPDATE SET
 			topic = EXCLUDED.topic, text = EXCLUDED.text, cid = EXCLUDED.cid, created_at = EXCLUDED.created_at,
 			edited_at = COALESCE(EXCLUDED.edited_at, messages.edited_at), deleted_at = NULL, seq = EXCLUDED.seq
-		WHERE messages.seq < EXCLUDED.seq`,
-		uri, ev.Space, ev.DID, c.Rkey, topic, text, nullable(c.CID), created, sent, edited, int64(ev.Seq))
-	return changed(tag.RowsAffected(), err, string(c.Operation), ev, uri)
+		WHERE messages.seq < EXCLUDED.seq
+		RETURNING NOT EXISTS (SELECT 1 FROM old), COALESCE((SELECT deleted FROM old), false),
+			(SELECT cid FROM old), (SELECT text FROM old), (SELECT topic FROM old)`,
+		uri, ev.Space, ev.DID, c.Rkey, topic, text, nullable(c.CID), created, sent, edited, int64(ev.Seq)).
+		Scan(&isNew, &wasDeleted, &oldCID, &oldText, &oldTopic)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil, nil // an older seq replayed
+	case err != nil:
+		return nil, err
+	case isNew:
+		return changed(nil, "create", ev, uri)
+	case !wasDeleted && eq(oldCID, nullable(c.CID)) && eq(oldText, &text) && eq(oldTopic, &topic):
+		return nil, nil
+	}
+	return changed(nil, "update", ev, uri)
 }
 
-// changed reports a row change, or nothing if the write was a no-op (an
-// older seq replayed).
-func changed(rows int64, err error, op string, ev *jetstream.Event, uri string) (*Change, error) {
-	if err != nil || rows == 0 {
+func eq(a, b *string) bool { return (a == nil && b == nil) || (a != nil && b != nil && *a == *b) }
+
+// changed reports a row change.
+func changed(err error, op string, ev *jetstream.Event, uri string) (*Change, error) {
+	if err != nil {
 		return nil, err
 	}
 	return &Change{Op: op, Space: ev.Space, URI: uri, Author: ev.DID}, nil
