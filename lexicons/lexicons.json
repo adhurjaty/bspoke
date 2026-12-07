@@ -182,7 +182,7 @@
     },
     "social.bspoke.moderation.getReports": {
       "uri": "file://./schemas/social/bspoke/moderation/getReports.json",
-      "cid": "bafyreidzg6l2tdfxyhebypxvhcgk52rd7k27sugo45niv2ejrel7lal76q"
+      "cid": "bafyreichiw2e5ybeyjoozhqy45g6jdwatwv3oegswacnmh6m2ys4mcsyay"
     },
     "social.bspoke.moderation.takedown": {
       "uri": "file://./schemas/social/bspoke/moderation/takedown.json",
