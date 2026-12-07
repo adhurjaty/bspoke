@@ -1,4 +1,4 @@
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, useColorScheme, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
@@ -22,11 +22,16 @@ export function ActionSheet({
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  // On a black screen the page color has no edge; dark mode raises the sheet.
+  const dark = useColorScheme() === 'dark';
   return (
     <Modal visible={actions !== null} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close">
+      <Pressable style={[styles.backdrop, dark && styles.backdropDark]} onPress={onClose} accessibilityLabel="Close">
         <View
-          style={[styles.sheet, { backgroundColor: theme.background, paddingBottom: insets.bottom + Spacing.two }]}
+          style={[
+            styles.sheet,
+            { backgroundColor: dark ? theme.backgroundElement : theme.background, paddingBottom: insets.bottom + Spacing.two },
+          ]}
           onStartShouldSetResponder={() => true}>
           {title ? (
             <ThemedText type="small" themeColor="textSecondary" numberOfLines={2} style={styles.title}>
@@ -56,6 +61,7 @@ export function ActionSheet({
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
+  backdropDark: { backgroundColor: 'rgba(0,0,0,0.6)' },
   sheet: { borderTopLeftRadius: Spacing.three, borderTopRightRadius: Spacing.three, paddingTop: Spacing.two },
   title: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.two, textAlign: 'center' },
   action: { paddingVertical: Spacing.three, alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth },

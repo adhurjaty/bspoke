@@ -43,7 +43,7 @@ export default function ReportScreen() {
   return (
     <ThemedView style={styles.container}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.container}>
-        <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
+        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
           {text ? (
             <View style={[styles.quote, { backgroundColor: theme.backgroundElement }]}>
               {author ? (
@@ -61,8 +61,12 @@ export default function ReportScreen() {
               onPress={() => setReason(r.value)}
               accessibilityRole="radio"
               accessibilityState={{ checked: reason === r.value }}
-              style={[styles.option, { backgroundColor: reason === r.value ? theme.backgroundSelected : theme.backgroundElement }]}>
+              style={[
+                styles.option,
+                { backgroundColor: theme.backgroundElement, borderColor: reason === r.value ? theme.text : 'transparent' },
+              ]}>
               <ThemedText>{r.label}</ThemedText>
+              {reason === r.value && <ThemedText type="smallBold">✓</ThemedText>}
             </Pressable>
           ))}
           <TextInput
@@ -104,7 +108,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   form: { padding: Spacing.three, gap: Spacing.three },
   quote: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.half },
-  option: { borderRadius: Spacing.three, padding: Spacing.three },
+  option: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderRadius: Spacing.three, borderWidth: 2, padding: Spacing.three },
   input: { borderRadius: Spacing.three, padding: Spacing.three, minHeight: 80, fontSize: 16, textAlignVertical: 'top' },
   button: { borderRadius: Spacing.three, paddingVertical: Spacing.three, alignItems: 'center' },
 });

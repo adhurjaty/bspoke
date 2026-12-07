@@ -84,7 +84,7 @@ export default function ReportsScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
         {error && <ThemedText type="small">{error}</ThemedText>}
         {reports === null && !error && <ActivityIndicator />}
         {reports?.length === 0 && (

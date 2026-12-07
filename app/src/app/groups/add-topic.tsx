@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -36,7 +36,8 @@ export default function AddTopicScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.form}>
+      {/* A ScrollView so iOS insets the form below the sheet's header. */}
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
         <TextInput
           value={name}
           onChangeText={setName}
@@ -65,14 +66,14 @@ export default function AddTopicScreen() {
           )}
         </Pressable>
         {error && <ThemedText type="small">{error}</ThemedText>}
-      </KeyboardAvoidingView>
+      </ScrollView>
     </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: Spacing.four },
-  form: { gap: Spacing.three },
+  container: { flex: 1 },
+  form: { gap: Spacing.three, padding: Spacing.four },
   input: { borderRadius: Spacing.three, padding: Spacing.three, fontSize: 16 },
   button: { borderRadius: Spacing.three, paddingVertical: Spacing.three, alignItems: 'center' },
 });
