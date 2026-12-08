@@ -42,6 +42,15 @@ func NewGoogleVerifier(ctx context.Context, audiences []string) *OIDCVerifier {
 	return NewOIDCVerifier("https://accounts.google.com", oidc.NewRemoteKeySet(ctx, GoogleKeysURL), audiences)
 }
 
+// AppleKeysURL is where Apple publishes its identity-token signing keys.
+const AppleKeysURL = "https://appleid.apple.com/auth/keys"
+
+// NewAppleVerifier accepts Sign in with Apple identity tokens issued to any
+// of audiences (the app's bundle ID). ctx is as for NewGoogleVerifier.
+func NewAppleVerifier(ctx context.Context, audiences []string) *OIDCVerifier {
+	return NewOIDCVerifier("https://appleid.apple.com", oidc.NewRemoteKeySet(ctx, AppleKeysURL), audiences)
+}
+
 // NewOIDCVerifier is NewGoogleVerifier with the issuer and keys spelled out.
 func NewOIDCVerifier(issuer string, keys oidc.KeySet, audiences []string) *OIDCVerifier {
 	// The audience is checked below against several client IDs; go-oidc's own

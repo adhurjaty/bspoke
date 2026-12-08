@@ -10,6 +10,7 @@
   "lexicons": [
     "app.bsky.richtext.facet",
     "com.atproto.repo.strongRef",
+    "social.bspoke.auth.signInWithApple",
     "social.bspoke.auth.signInWithGoogle",
     "social.bspoke.chat.defs",
     "social.bspoke.chat.getMessages",
@@ -55,6 +56,10 @@
     "com.atproto.repo.strongRef": {
       "uri": "at://did:plc:6msi3pj7krzih5qxqtryxlzw/com.atproto.lexicon.schema/com.atproto.repo.strongRef",
       "cid": "bafyreifrkdbnkvfjujntdaeigolnrjj3srrs53tfixjhmacclps72qlov4"
+    },
+    "social.bspoke.auth.signInWithApple": {
+      "uri": "file://./schemas/social/bspoke/auth/signInWithApple.json",
+      "cid": "bafyreifkvzhvins2gvxbwooighz3qlm6x3uyyiwy3wv27f3acjmzx6yfsq"
     },
     "social.bspoke.auth.signInWithGoogle": {
       "uri": "file://./schemas/social/bspoke/auth/signInWithGoogle.json",

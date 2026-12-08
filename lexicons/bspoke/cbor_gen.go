@@ -21,6 +21,457 @@ var _ = cid.Undef
 var _ = math.E
 var _ = sort.Sort
 
+func (t *AuthSignInWithApple_Input) MarshalCBOR(w io.Writer) error {
+	if t == nil {
+		_, err := w.Write(cbg.CborNull)
+		return err
+	}
+
+	cw := cbg.NewCborWriter(w)
+	fieldCount := 3
+
+	if t.GivenName == nil {
+		fieldCount--
+	}
+
+	if t.InviteCode == nil {
+		fieldCount--
+	}
+
+	if _, err := cw.Write(cbg.CborEncodeMajorType(cbg.MajMap, uint64(fieldCount))); err != nil {
+		return err
+	}
+
+	// t.GivenName (string) (string)
+	if t.GivenName != nil {
+
+		if len("givenName") > 1000000 {
+			return xerrors.Errorf("Value in field \"givenName\" was too long")
+		}
+
+		if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("givenName"))); err != nil {
+			return err
+		}
+		if _, err := cw.WriteString(string("givenName")); err != nil {
+			return err
+		}
+
+		if t.GivenName == nil {
+			if _, err := cw.Write(cbg.CborNull); err != nil {
+				return err
+			}
+		} else {
+			if len(*t.GivenName) > 1000000 {
+				return xerrors.Errorf("Value in field t.GivenName was too long")
+			}
+
+			if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len(*t.GivenName))); err != nil {
+				return err
+			}
+			if _, err := cw.WriteString(string(*t.GivenName)); err != nil {
+				return err
+			}
+		}
+	}
+
+	// t.InviteCode (string) (string)
+	if t.InviteCode != nil {
+
+		if len("inviteCode") > 1000000 {
+			return xerrors.Errorf("Value in field \"inviteCode\" was too long")
+		}
+
+		if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("inviteCode"))); err != nil {
+			return err
+		}
+		if _, err := cw.WriteString(string("inviteCode")); err != nil {
+			return err
+		}
+
+		if t.InviteCode == nil {
+			if _, err := cw.Write(cbg.CborNull); err != nil {
+				return err
+			}
+		} else {
+			if len(*t.InviteCode) > 1000000 {
+				return xerrors.Errorf("Value in field t.InviteCode was too long")
+			}
+
+			if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len(*t.InviteCode))); err != nil {
+				return err
+			}
+			if _, err := cw.WriteString(string(*t.InviteCode)); err != nil {
+				return err
+			}
+		}
+	}
+
+	// t.IdentityToken (string) (string)
+	if len("identityToken") > 1000000 {
+		return xerrors.Errorf("Value in field \"identityToken\" was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("identityToken"))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string("identityToken")); err != nil {
+		return err
+	}
+
+	if len(t.IdentityToken) > 1000000 {
+		return xerrors.Errorf("Value in field t.IdentityToken was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len(t.IdentityToken))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string(t.IdentityToken)); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (t *AuthSignInWithApple_Input) UnmarshalCBOR(r io.Reader) (err error) {
+	*t = AuthSignInWithApple_Input{}
+
+	cr := cbg.NewCborReader(r)
+
+	maj, extra, err := cr.ReadHeader()
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err == io.EOF {
+			err = io.ErrUnexpectedEOF
+		}
+	}()
+
+	if maj != cbg.MajMap {
+		return fmt.Errorf("cbor input should be of type map")
+	}
+
+	if extra > cbg.MaxLength {
+		return fmt.Errorf("AuthSignInWithApple_Input: map struct too large (%d)", extra)
+	}
+
+	n := extra
+
+	nameBuf := make([]byte, 13)
+	for i := uint64(0); i < n; i++ {
+		nameLen, ok, err := cbg.ReadFullStringIntoBuf(cr, nameBuf, 1000000)
+		if err != nil {
+			return err
+		}
+
+		if !ok {
+			// Field doesn't exist on this type, so ignore it
+			if err := cbg.ScanForLinks(cr, func(cid.Cid) {}); err != nil {
+				return err
+			}
+			continue
+		}
+
+		switch string(nameBuf[:nameLen]) {
+		// t.GivenName (string) (string)
+		case "givenName":
+
+			{
+				b, err := cr.ReadByte()
+				if err != nil {
+					return err
+				}
+				if b != cbg.CborNull[0] {
+					if err := cr.UnreadByte(); err != nil {
+						return err
+					}
+
+					sval, err := cbg.ReadStringWithMax(cr, 1000000)
+					if err != nil {
+						return err
+					}
+
+					t.GivenName = (*string)(&sval)
+				}
+			}
+			// t.InviteCode (string) (string)
+		case "inviteCode":
+
+			{
+				b, err := cr.ReadByte()
+				if err != nil {
+					return err
+				}
+				if b != cbg.CborNull[0] {
+					if err := cr.UnreadByte(); err != nil {
+						return err
+					}
+
+					sval, err := cbg.ReadStringWithMax(cr, 1000000)
+					if err != nil {
+						return err
+					}
+
+					t.InviteCode = (*string)(&sval)
+				}
+			}
+			// t.IdentityToken (string) (string)
+		case "identityToken":
+
+			{
+				sval, err := cbg.ReadStringWithMax(cr, 1000000)
+				if err != nil {
+					return err
+				}
+
+				t.IdentityToken = string(sval)
+			}
+
+		default:
+			// Field doesn't exist on this type, so ignore it
+			if err := cbg.ScanForLinks(r, func(cid.Cid) {}); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+func (t *AuthSignInWithApple_Output) MarshalCBOR(w io.Writer) error {
+	if t == nil {
+		_, err := w.Write(cbg.CborNull)
+		return err
+	}
+
+	cw := cbg.NewCborWriter(w)
+
+	if _, err := cw.Write([]byte{165}); err != nil {
+		return err
+	}
+
+	// t.Did (string) (string)
+	if len("did") > 1000000 {
+		return xerrors.Errorf("Value in field \"did\" was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("did"))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string("did")); err != nil {
+		return err
+	}
+
+	if len(t.Did) > 1000000 {
+		return xerrors.Errorf("Value in field t.Did was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len(t.Did))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string(t.Did)); err != nil {
+		return err
+	}
+
+	// t.Handle (string) (string)
+	if len("handle") > 1000000 {
+		return xerrors.Errorf("Value in field \"handle\" was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("handle"))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string("handle")); err != nil {
+		return err
+	}
+
+	if len(t.Handle) > 1000000 {
+		return xerrors.Errorf("Value in field t.Handle was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len(t.Handle))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string(t.Handle)); err != nil {
+		return err
+	}
+
+	// t.Created (bool) (bool)
+	if len("created") > 1000000 {
+		return xerrors.Errorf("Value in field \"created\" was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("created"))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string("created")); err != nil {
+		return err
+	}
+
+	if err := cbg.WriteBool(w, t.Created); err != nil {
+		return err
+	}
+
+	// t.AccessJwt (string) (string)
+	if len("accessJwt") > 1000000 {
+		return xerrors.Errorf("Value in field \"accessJwt\" was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("accessJwt"))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string("accessJwt")); err != nil {
+		return err
+	}
+
+	if len(t.AccessJwt) > 1000000 {
+		return xerrors.Errorf("Value in field t.AccessJwt was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len(t.AccessJwt))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string(t.AccessJwt)); err != nil {
+		return err
+	}
+
+	// t.RefreshJwt (string) (string)
+	if len("refreshJwt") > 1000000 {
+		return xerrors.Errorf("Value in field \"refreshJwt\" was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("refreshJwt"))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string("refreshJwt")); err != nil {
+		return err
+	}
+
+	if len(t.RefreshJwt) > 1000000 {
+		return xerrors.Errorf("Value in field t.RefreshJwt was too long")
+	}
+
+	if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len(t.RefreshJwt))); err != nil {
+		return err
+	}
+	if _, err := cw.WriteString(string(t.RefreshJwt)); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (t *AuthSignInWithApple_Output) UnmarshalCBOR(r io.Reader) (err error) {
+	*t = AuthSignInWithApple_Output{}
+
+	cr := cbg.NewCborReader(r)
+
+	maj, extra, err := cr.ReadHeader()
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err == io.EOF {
+			err = io.ErrUnexpectedEOF
+		}
+	}()
+
+	if maj != cbg.MajMap {
+		return fmt.Errorf("cbor input should be of type map")
+	}
+
+	if extra > cbg.MaxLength {
+		return fmt.Errorf("AuthSignInWithApple_Output: map struct too large (%d)", extra)
+	}
+
+	n := extra
+
+	nameBuf := make([]byte, 10)
+	for i := uint64(0); i < n; i++ {
+		nameLen, ok, err := cbg.ReadFullStringIntoBuf(cr, nameBuf, 1000000)
+		if err != nil {
+			return err
+		}
+
+		if !ok {
+			// Field doesn't exist on this type, so ignore it
+			if err := cbg.ScanForLinks(cr, func(cid.Cid) {}); err != nil {
+				return err
+			}
+			continue
+		}
+
+		switch string(nameBuf[:nameLen]) {
+		// t.Did (string) (string)
+		case "did":
+
+			{
+				sval, err := cbg.ReadStringWithMax(cr, 1000000)
+				if err != nil {
+					return err
+				}
+
+				t.Did = string(sval)
+			}
+			// t.Handle (string) (string)
+		case "handle":
+
+			{
+				sval, err := cbg.ReadStringWithMax(cr, 1000000)
+				if err != nil {
+					return err
+				}
+
+				t.Handle = string(sval)
+			}
+			// t.Created (bool) (bool)
+		case "created":
+
+			maj, extra, err = cr.ReadHeader()
+			if err != nil {
+				return err
+			}
+			if maj != cbg.MajOther {
+				return fmt.Errorf("booleans must be major type 7")
+			}
+			switch extra {
+			case 20:
+				t.Created = false
+			case 21:
+				t.Created = true
+			default:
+				return fmt.Errorf("booleans are either major type 7, value 20 or 21 (got %d)", extra)
+			}
+			// t.AccessJwt (string) (string)
+		case "accessJwt":
+
+			{
+				sval, err := cbg.ReadStringWithMax(cr, 1000000)
+				if err != nil {
+					return err
+				}
+
+				t.AccessJwt = string(sval)
+			}
+			// t.RefreshJwt (string) (string)
+		case "refreshJwt":
+
+			{
+				sval, err := cbg.ReadStringWithMax(cr, 1000000)
+				if err != nil {
+					return err
+				}
+
+				t.RefreshJwt = string(sval)
+			}
+
+		default:
+			// Field doesn't exist on this type, so ignore it
+			if err := cbg.ScanForLinks(r, func(cid.Cid) {}); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
 func (t *AuthSignInWithGoogle_Input) MarshalCBOR(w io.Writer) error {
 	if t == nil {
 		_, err := w.Write(cbg.CborNull)

@@ -18,7 +18,9 @@
 //	                      rotate without migrating existing accounts)
 //	GOOGLE_CLIENT_IDS     comma-separated client IDs accepted as the ID-token audience
 //	                      (default: the bspoke web client)
-//	USER_HANDLE_DOMAIN    Google users get <name>.<domain> (default bspoke.social)
+//	APPLE_BUNDLE_IDS      comma-separated bundle IDs accepted as the Apple identity-token
+//	                      audience (default social.bspoke)
+//	USER_HANDLE_DOMAIN    Google and Apple users get <name>.<domain> (default bspoke.social)
 //	INVITE_BASE_URL       invite links are <url><code> (default https://bspoke.social/i/)
 //	WEB_ORIGINS           comma-separated origins allowed to fetch invite previews
 //	                      (default https://bspoke.social)
@@ -99,12 +101,13 @@ func run(ctx context.Context) error {
 	pdsClient := &pds.Client{URL: envOr("PDS_URL", "https://pds.bspoke.social"), AdminPassword: adminPassword}
 	emailDomain := envOr("GROUP_EMAIL_DOMAIN", "users.bspoke.social")
 	signinSvc := &signin.Service{
-		DB:           pool,
-		PDS:          pdsClient,
-		Verifier:     signin.NewGoogleVerifier(ctx, strings.Split(envOr("GOOGLE_CLIENT_IDS", googleWebClientID), ",")),
-		Secret:       []byte(bridgeSecret),
-		HandleDomain: envOr("USER_HANDLE_DOMAIN", "bspoke.social"),
-		EmailDomain:  emailDomain,
+		DB:            pool,
+		PDS:           pdsClient,
+		Verifier:      signin.NewGoogleVerifier(ctx, strings.Split(envOr("GOOGLE_CLIENT_IDS", googleWebClientID), ",")),
+		AppleVerifier: signin.NewAppleVerifier(ctx, strings.Split(envOr("APPLE_BUNDLE_IDS", "social.bspoke"), ",")),
+		Secret:        []byte(bridgeSecret),
+		HandleDomain:  envOr("USER_HANDLE_DOMAIN", "bspoke.social"),
+		EmailDomain:   emailDomain,
 	}
 	groupSvc := &groups.Service{
 		DB:            pool,

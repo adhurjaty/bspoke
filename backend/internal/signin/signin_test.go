@@ -64,6 +64,11 @@ func newService(t *testing.T, f *fakePDS) *Service {
 			"alice2": {Subject: "sub-alice2", GivenName: "Alice", Email: "alice.two@example.com"},
 			"emoji":  {Subject: "sub-emoji", Name: "🙂", Email: "zoë.o'brien@example.com"},
 		},
+		AppleVerifier: fakeVerifier{
+			"bob":         {Subject: "001234.bob", Email: "x7k2qp9@privaterelay.appleid.com"},
+			"carol":       {Subject: "001234.carol", Email: "carol.smith@icloud.com"},
+			"apple-alice": {Subject: "sub-alice", Email: "a1b2c3@privaterelay.appleid.com"},
+		},
 	}
 }
 
@@ -171,5 +176,45 @@ func TestHandleBase(t *testing.T) {
 		if got := handleBase(&tc.c); got != tc.want {
 			t.Errorf("handleBase(%+v) = %q, want %q", tc.c, got, tc.want)
 		}
+	}
+}
+
+func TestAppleSignIn(t *testing.T) {
+	ctx := context.Background()
+	f := &fakePDS{accounts: map[string]string{}, reserved: map[string]bool{}}
+	s := newService(t, f)
+
+	if _, err := s.Apple(ctx, "bob", "", "Bob"); !errors.Is(err, ErrInviteRequired) {
+		t.Fatalf("no code: err = %v, want ErrInviteRequired", err)
+	}
+	// The name the app passes (Apple sends it once) suggests the handle.
+	first, err := s.Apple(ctx, "bob", validCode, "Bob")
+	if err != nil || !first.Created || first.Session.Handle != "bob.bspoke.test" {
+		t.Fatalf("first sign-in = %+v, %v", first, err)
+	}
+	// Later sign-ins come without a name and still find the account.
+	again, err := s.Apple(ctx, "bob", "", "")
+	if err != nil || again.Created || again.Session.DID != first.Session.DID {
+		t.Fatalf("second sign-in = %+v, %v", again, err)
+	}
+	// No name: a real email's local part is used, but never a relay address.
+	if r, err := s.Apple(ctx, "carol", validCode, ""); err != nil || r.Session.Handle != "carolsmith.bspoke.test" {
+		t.Fatalf("carol = %+v, %v", r, err)
+	}
+	// The same subject at Google and Apple is two different people.
+	g, err := s.Google(ctx, "alice", validCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := s.Apple(ctx, "apple-alice", validCode, "")
+	if err != nil || a.Session.DID == g.Session.DID || a.Session.Handle != "user.bspoke.test" {
+		t.Fatalf("apple alice = %+v, %v; want her own account, handle from no name and a relay email", a, err)
+	}
+	if _, err := s.Apple(ctx, "forged", validCode, ""); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("bad token: err = %v", err)
+	}
+	s.AppleVerifier = nil
+	if _, err := s.Apple(ctx, "bob", "", ""); !errors.Is(err, ErrAppleDisabled) {
+		t.Fatalf("not configured: err = %v", err)
 	}
 }

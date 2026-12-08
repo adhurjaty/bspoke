@@ -45,15 +45,16 @@ var (
 	ErrInvalidInvite = errors.New("invalid invite")
 )
 
-// Service signs Google users in.
+// Service signs Google and Apple users in.
 type Service struct {
-	Invites      Invites // gates account creation
-	DB           *pgxpool.Pool
-	PDS          PDS
-	Verifier     Verifier // Google ID tokens
-	Secret       []byte   // derives account passwords; never rotate without migrating them
-	HandleDomain string   // users get <name>.<HandleDomain>
-	EmailDomain  string   // placeholder emails <name>@<EmailDomain>
+	Invites       Invites // gates account creation
+	DB            *pgxpool.Pool
+	PDS           PDS
+	Verifier      Verifier // Google ID tokens
+	AppleVerifier Verifier // Apple identity tokens; nil turns Apple sign-in off
+	Secret        []byte   // derives account passwords; never rotate without migrating them
+	HandleDomain  string   // users get <name>.<HandleDomain>
+	EmailDomain   string   // placeholder emails <name>@<EmailDomain>
 }
 
 // Result is a session on our PDS.
@@ -154,6 +155,28 @@ func (s *Service) finish(ctx context.Context, provider, subject string, sess *pd
 		return nil, err
 	}
 	return &Result{Session: sess, Created: true}, nil
+}
+
+// ErrAppleDisabled: Apple sign-in isn't configured on this server.
+var ErrAppleDisabled = errors.New("sign in with Apple isn't available")
+
+// Apple signs in with a Sign in with Apple identity token, as Google does.
+// givenName is what the app got from Apple: Apple shares the name only on
+// the first sign-in and never in the token, so it only suggests a handle.
+func (s *Service) Apple(ctx context.Context, identityToken, inviteCode, givenName string) (*Result, error) {
+	if s.AppleVerifier == nil {
+		return nil, ErrAppleDisabled
+	}
+	verified, err := s.AppleVerifier.Verify(ctx, identityToken)
+	if err != nil {
+		return nil, err
+	}
+	c := *verified
+	c.GivenName = givenName
+	if strings.HasSuffix(strings.ToLower(c.Email), "@privaterelay.appleid.com") {
+		c.Email = "" // a random relay address makes a poor handle
+	}
+	return s.signIn(ctx, "apple", &c, inviteCode)
 }
 
 func (s *Service) password(provider, subject string) string {
