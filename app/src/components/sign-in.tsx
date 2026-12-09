@@ -1,26 +1,32 @@
-import { useState } from 'react';
+import * as AppleAuthentication from 'expo-apple-authentication';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
-import { SignInCancelled, SignInRefused } from '@/lib/google';
+import { appleAvailable } from '@/lib/apple';
+import { SignInCancelled, SignInRefused } from '@/lib/provider-sign-in';
 import { setPendingInvite, usePendingInvite } from '@/lib/invite';
 import { useInvitePreview } from '@/lib/use-invite-preview';
 import { UnsupportedHostError } from '@/lib/hosts';
 import { useSession } from '@/lib/session';
 
 /**
- * Sign in with Google (the backend creates an account on our PDS), or with an
- * existing atproto account over OAuth. Bluesky-hosted accounts are refused for now.
+ * Sign in with Apple (iOS) or Google (the backend creates an account on our
+ * PDS), or with an existing atproto account over OAuth. Bluesky-hosted
+ * accounts are refused for now.
  */
 export function SignIn() {
-  const { signIn, signInWithGoogle } = useSession();
+  const { signIn, signInWithGoogle, signInWithApple } = useSession();
   const theme = useTheme();
+  const scheme = useColorScheme();
+  const [apple, setApple] = useState(false);
   const [handle, setHandle] = useState('');
-  const [busy, setBusy] = useState<'google' | 'handle' | null>(null);
+  const [busy, setBusy] = useState<'apple' | 'google' | 'handle' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const invite = usePendingInvite();
   const preview = useInvitePreview(invite);
@@ -31,9 +37,13 @@ export function SignIn() {
     await run('handle', () => signIn(input));
   };
 
+  useEffect(() => {
+    appleAvailable().then(setApple);
+  }, []);
+
   const google = () => run('google', signInWithGoogle);
 
-  const run = async (kind: 'google' | 'handle', fn: () => Promise<void>) => {
+  const run = async (kind: 'apple' | 'google' | 'handle', fn: () => Promise<void>) => {
     setBusy(kind);
     setError(null);
     try {
@@ -62,6 +72,23 @@ export function SignIn() {
               </ThemedText>
             </Pressable>
           )}
+          {apple &&
+            (busy === 'apple' ? (
+              <ActivityIndicator style={styles.appleButton} />
+            ) : (
+              // Apple's own button, as its guidelines require.
+              <AppleAuthentication.AppleAuthenticationButton
+                buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+                buttonStyle={
+                  scheme === 'dark'
+                    ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
+                    : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
+                }
+                cornerRadius={Spacing.three}
+                onPress={() => busy === null && run('apple', signInWithApple)}
+                style={[styles.appleButton, busy !== null && { opacity: 0.4 }]}
+              />
+            ))}
           <Pressable
             onPress={google}
             disabled={busy !== null}
@@ -138,5 +165,6 @@ const styles = StyleSheet.create({
   input: { borderRadius: Spacing.three, paddingHorizontal: Spacing.three, paddingVertical: Spacing.three, fontSize: 16 },
   button: { borderRadius: Spacing.three, paddingVertical: Spacing.three, alignItems: 'center' },
   secondary: { borderWidth: 1 },
+  appleButton: { height: 48 },
   divider: { textAlign: 'center' },
 });

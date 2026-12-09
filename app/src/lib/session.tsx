@@ -2,6 +2,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useState, type Rea
 import { createMMKV } from 'react-native-mmkv';
 
 import type { AppSession } from '@/lib/app-session';
+import { signInWithApple } from '@/lib/apple';
 import { signInWithGoogle, signOutOfGoogle } from '@/lib/google';
 import { assertSupportedHost, isBlueskyHost, UnsupportedHostError } from '@/lib/hosts';
 import { getPendingInvite } from '@/lib/invite';
@@ -11,16 +12,23 @@ import { oauthClient, onSessionDeleted, requiredScopes } from '@/lib/oauth';
 import { onPasswordSessionDeleted, PasswordSession } from '@/lib/password-session';
 
 // Sessions are stored per DID (by the OAuth client, or PasswordSession for
-// Google users); this remembers which one is current and how it signed in.
+// Google and Apple users); this remembers which one is current and how it
+// signed in.
 const store = createMMKV({ id: 'bspoke.session' });
 const CURRENT_DID = 'currentDid';
-const CURRENT_KIND = 'currentKind'; // 'oauth' (default) or 'google'
-// Set when a Google sign-in creates the account, until the user confirms a
+const CURRENT_KIND = 'currentKind'; // 'oauth' (default), 'google' or 'apple'
+// Set when a Google or Apple sign-in creates the account, until the user confirms a
 // handle, so the handle screen comes back if the app closes first.
 const HANDLE_PENDING = 'handlePending';
 
+/** Google and Apple users have accounts the backend made: password sessions. */
+function bridged(): boolean {
+  const kind = store.getString(CURRENT_KIND);
+  return kind === 'google' || kind === 'apple';
+}
+
 async function restoreSession(did: string): Promise<AppSession> {
-  if (store.getString(CURRENT_KIND) === 'google') {
+  if (bridged()) {
     const session = await PasswordSession.restore(did);
     if (!session) throw new Error('no stored session');
     return session;
@@ -42,7 +50,7 @@ type State =
   | {
       status: 'signedIn';
       session: AppSession;
-      /** Google accounts manage their handle in the app; OAuth accounts do it on their own PDS. */
+      /** Google and Apple accounts manage their handle in the app; OAuth accounts do it on their own PDS. */
       canEditHandle: boolean;
       /** ok: show the app; choose: first-time handle screen; edit: "Change handle". */
       handle: 'ok' | 'choose' | 'edit';
@@ -52,6 +60,7 @@ type SessionContext = {
   state: State;
   signIn: (handle: string) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
+  signInWithApple: () => Promise<void>;
   signOut: () => Promise<void>;
   /** Opens the handle screen ("Change handle"). */
   editHandle: () => void;
@@ -60,12 +69,12 @@ type SessionContext = {
 };
 
 function signedIn(session: AppSession): State {
-  const google = store.getString(CURRENT_KIND) === 'google';
+  const ours = bridged();
   return {
     status: 'signedIn',
     session,
-    canEditHandle: google,
-    handle: google && store.getString(HANDLE_PENDING) === session.did ? 'choose' : 'ok',
+    canEditHandle: ours,
+    handle: ours && store.getString(HANDLE_PENDING) === session.did ? 'choose' : 'ok',
   };
 }
 
@@ -121,14 +130,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setState(signedIn(session));
   }, []);
 
-  const signInGoogle = useCallback(async () => {
-    const { created, ...data } = await signInWithGoogle(getPendingInvite());
+  const signInProvider = useCallback(async (kind: 'google' | 'apple') => {
+    const run = kind === 'google' ? signInWithGoogle : signInWithApple;
+    const { created, ...data } = await run(getPendingInvite());
     const session = await PasswordSession.create(data);
     store.set(CURRENT_DID, session.did);
-    store.set(CURRENT_KIND, 'google');
+    store.set(CURRENT_KIND, kind);
     if (created) store.set(HANDLE_PENDING, session.did);
     setState(signedIn(session));
   }, []);
+  const signInGoogle = useCallback(() => signInProvider('google'), [signInProvider]);
+  const signInApple = useCallback(() => signInProvider('apple'), [signInProvider]);
 
   const signOut = useCallback(async () => {
     if (state.status !== 'signedIn') return;
@@ -154,8 +166,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ state, signIn, signInWithGoogle: signInGoogle, signOut, editHandle, finishHandle }),
-    [state, signIn, signInGoogle, signOut, editHandle, finishHandle],
+    () => ({ state, signIn, signInWithGoogle: signInGoogle, signInWithApple: signInApple, signOut, editHandle, finishHandle }),
+    [state, signIn, signInGoogle, signInApple, signOut, editHandle, finishHandle],
   );
   return <Context value={value}>{children}</Context>;
 }
