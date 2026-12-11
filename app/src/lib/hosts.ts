@@ -3,6 +3,8 @@
 // The backend refuses them too (serviceauth.RejectBlueskyHosted); this check
 // stops them before the browser sign-in instead of after it.
 
+import { PDS_URL } from '@/lib/password-session';
+
 export class UnsupportedHostError extends Error {
   constructor() {
     super('Bluesky-hosted accounts are not supported yet');
@@ -15,6 +17,15 @@ export function isBlueskyHost(endpoint: string): boolean {
   try {
     const host = new URL(endpoint).hostname.toLowerCase();
     return host === 'bsky.social' || host.endsWith('.bsky.social') || host.endsWith('.bsky.network');
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a PDS or OAuth server URL is bspoke's own PDS. */
+export function isOurHost(endpoint: string): boolean {
+  try {
+    return new URL(endpoint).hostname.toLowerCase() === new URL(PDS_URL).hostname.toLowerCase();
   } catch {
     return false;
   }

@@ -26,8 +26,7 @@ export function DeleteAccount({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (state.status !== 'signedIn') return null;
-  const { kind } = state;
-  const ours = kind !== 'oauth';
+  const { kind, hostedByUs } = state;
   const confirmed = kind === 'apple' || typed.trim().toLowerCase() === CONFIRM_WORD;
 
   const run = async (appleCode?: string) => {
@@ -74,8 +73,8 @@ export function DeleteAccount({ onClose }: { onClose: () => void }) {
   };
 
   const points = [
-    ours
-      ? 'Your account and every message you’ve sent. They disappear for everyone in your groups.'
+    hostedByUs
+      ?'Your account and every message you’ve sent. They disappear for everyone in your groups.'
       : 'Your place in every group. Your account and your messages stay on your own server, which you control.',
     'Groups you own pass to the member who joined first. A group with nobody else in it is deleted.',
     'Your notifications, blocks and reports.',

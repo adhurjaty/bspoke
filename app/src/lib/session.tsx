@@ -5,7 +5,7 @@ import { deleteAccount as apiDeleteAccount } from '@/lib/api';
 import type { AppSession } from '@/lib/app-session';
 import { signInWithApple } from '@/lib/apple';
 import { signInWithGoogle, signOutOfGoogle } from '@/lib/google';
-import { assertSupportedHost, isBlueskyHost, UnsupportedHostError } from '@/lib/hosts';
+import { assertSupportedHost, isBlueskyHost, isOurHost, UnsupportedHostError } from '@/lib/hosts';
 import { getPendingInvite } from '@/lib/invite';
 import { setLiveSession } from '@/lib/live';
 import { unregisterCurrent } from '@/lib/push';
@@ -53,8 +53,14 @@ type State =
       session: AppSession;
       /** Google and Apple accounts manage their handle in the app; OAuth accounts do it on their own PDS. */
       canEditHandle: boolean;
-      /** How the user signed in: Google and Apple accounts live on bspoke's PDS. */
+      /** How the user signed in. */
       kind: 'oauth' | 'google' | 'apple';
+      /**
+       * Whether the account lives on bspoke's PDS: every Google and Apple
+       * account, and OAuth accounts made there. Deleting one deletes the
+       * account and its messages, not only its place in bspoke.
+       */
+      hostedByUs: boolean;
       /** ok: show the app; choose: first-time handle screen; edit: "Change handle". */
       handle: 'ok' | 'choose' | 'edit';
     };
@@ -81,8 +87,15 @@ function signedIn(session: AppSession): State {
     session,
     canEditHandle: ours,
     kind: kind === 'google' || kind === 'apple' ? kind : 'oauth',
+    hostedByUs: ours || onOurPDS(session),
     handle: ours && store.getString(HANDLE_PENDING) === session.did ? 'choose' : 'ok',
   };
+}
+
+// An OAuth session's authorization server; bspoke's PDS is its own.
+function onOurPDS(session: AppSession): boolean {
+  const issuer = (session as { serverMetadata?: { issuer?: string } }).serverMetadata?.issuer;
+  return typeof issuer === 'string' && isOurHost(issuer);
 }
 
 const Context = createContext<SessionContext | null>(null);
