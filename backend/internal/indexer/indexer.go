@@ -293,7 +293,11 @@ func (ix *Indexer) delegation(ctx context.Context, space string) (string, error)
 		}
 		token, err := ix.cfg.PDS.GetDelegationToken(ctx, s, space)
 		var e *pds.Error
-		if attempt == 0 && errors.As(err, &e) && (e.Status == 401 || strings.Contains(e.Name, "Token")) {
+		// A cached session can be stale, or outlive its group: deleted with
+		// the last member's account (M5 T9). Looking again finds that out,
+		// and the sync service is then told the space isn't ours.
+		if attempt == 0 && errors.As(err, &e) && (e.Status == 401 || strings.Contains(e.Name, "Token") ||
+			e.Name == "AccountNotFound" || e.Name == "SpaceNotFound") {
 			continue
 		}
 		return token, err

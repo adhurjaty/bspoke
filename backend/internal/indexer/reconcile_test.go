@@ -14,12 +14,16 @@ type fakeTruth struct {
 	ws    []writerRev
 	ops   map[string][]messageOp // by author
 	calls map[string][]string    // author -> the since values asked for
+	gone  map[string]bool        // authors whose repo was deleted
 }
 
 func (f *fakeTruth) open(context.Context, string) (truthSpace, error) { return f, nil }
 func (f *fakeTruth) writers(context.Context) ([]writerRev, error)     { return f.ws, nil }
 func (f *fakeTruth) messageOps(_ context.Context, author, since string) ([]messageOp, error) {
 	f.calls[author] = append(f.calls[author], since)
+	if f.gone[author] {
+		return nil, errRepoGone
+	}
 	var out []messageOp
 	for _, op := range f.ops[author] {
 		if since == "" || op.rev > since {
@@ -142,6 +146,34 @@ func TestReconcile(t *testing.T) {
 
 // TestReconcileSkipsWhileRebuilding: with the cursor at 0 (nothing indexed,
 // or a rebuild under way) the reconciler waits.
+// A writer whose account was deleted (listOps says RepoNotFound) is
+// skipped; the space's other writers are still checked.
+func TestReconcileSkipsDeletedRepo(t *testing.T) {
+	ctx := context.Background()
+	ix, pool := fixture(t)
+	if err := ix.apply(ctx, []jetstream.Event{ev(10, space, alice, jetstream.OpCreate, rkey(5*time.Minute), msg("seen"))}, 10); err != nil {
+		t.Fatal(err)
+	}
+	old := base.Add(time.Hour)
+	missed := rkey(9 * time.Minute)
+	ix.truth = &fakeTruth{
+		ws:    []writerRev{{author: bob, rev: tid(old)}, {author: alice, rev: tid(old)}},
+		ops:   map[string][]messageOp{alice: {{rev: tid(old), rkey: missed, cid: "cid", value: msg("never streamed")}}},
+		calls: map[string][]string{},
+		gone:  map[string]bool{bob: true},
+	}
+	ix.reconcileOnce(ctx, true)
+	if s := ix.ReconcileStats(); s.Errors != 0 || s.Repairs != 1 {
+		t.Fatalf("stats = %+v; want no errors and alice's message repaired", s)
+	}
+	if _, ok := get(t, pool, alice, missed); !ok {
+		t.Fatal("alice's missed message wasn't repaired")
+	}
+	if rev := savedRev(t, ix, bob); rev != "" {
+		t.Fatalf("saved rev %q for a deleted repo", rev)
+	}
+}
+
 func TestReconcileSkipsWhileRebuilding(t *testing.T) {
 	ix, _ := fixture(t)
 	f := &fakeTruth{ws: []writerRev{{author: alice, rev: tid(base)}}, ops: map[string][]messageOp{}, calls: map[string][]string{}}

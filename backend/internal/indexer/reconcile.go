@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bluesky-social/indigo/atproto/atclient"
 	"github.com/bluesky-social/indigo/atproto/atcrypto"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/bluesky-social/jetstream-spaces/jetstream"
@@ -75,6 +76,9 @@ type writerRev struct {
 	author, rev string
 	removed     bool
 }
+
+// errRepoGone: the writer's repo no longer exists (a deleted account).
+var errRepoGone = errors.New("repo not found")
 
 type messageOp struct {
 	rev, rkey string
@@ -210,6 +214,14 @@ func (ix *Indexer) reconcileSpace(ctx context.Context, space string, seq uint64)
 			continue // membership is the group service's business (M2)
 		}
 		ops, err := ts.messageOps(ctx, w.author, saved[w.author])
+		if errors.Is(err, errRepoGone) {
+			// A deleted account the space still lists as a writer (deleteAccount
+			// removes members first, so only an account deleted some other way).
+			// Its messages are the group service's to clear; the other writers
+			// still get checked.
+			slog.Info("reconciler: writer's repo is gone; skipped", "space", space, "author", w.author)
+			continue
+		}
 		if err != nil {
 			return repairs, fmt.Errorf("listOps %s: %w", w.author, err)
 		}
@@ -388,6 +400,9 @@ func (p pdsSpace) messageOps(ctx context.Context, author, since string) ([]messa
 	repo := p.s.Repo(did)
 	for {
 		page, err := repo.ListOps(ctx, opts)
+		if apiErr := (*atclient.APIError)(nil); errors.As(err, &apiErr) && apiErr.Name == "RepoNotFound" {
+			return nil, fmt.Errorf("%w: %w", errRepoGone, err)
+		}
 		if err != nil {
 			return nil, err
 		}
