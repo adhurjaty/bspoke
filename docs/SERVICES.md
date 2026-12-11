@@ -75,6 +75,11 @@ Last reviewed 2026-12-06.
   `_lexicon.bspoke.social`, `_lexicon.{auth,chat,feed,group,moderation,notification}.bspoke.social`
   = `did=did:plc:u6c3rhoqg4ggaintjgbuahc7` (the lexicon publisher). A new
   lexicon namespace needs its own TXT record before publishing.
+- **Email Routing:** `privacy@bspoke.social` forwards to the owner's inbox
+  (set up 2026-12-10; the destination is set in the dashboard, not here).
+  Cloudflare added its MX records (`route1-3.mx.cloudflare.net`), an SPF
+  TXT at the root and a DKIM TXT at `cf2024-1._domainkey`. Receive only:
+  nothing sends mail as bspoke.social.
 - **R2:** bucket `bspoke-backups`, two encrypted restic repositories:
   `pds` (nightly 10:00 UTC) and `postgres` (nightly 10:15 UTC). Retention 7
   daily, 4 weekly, 6 monthly. Keys: `r2.env`; restic password:

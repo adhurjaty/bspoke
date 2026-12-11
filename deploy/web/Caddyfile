@@ -7,6 +7,9 @@
 	@invite path_regexp ^/i/[A-Za-z0-9_-]{1,64}$
 	rewrite @invite /invite.html
 
+	# Pages without the extension: /privacy serves privacy.html.
+	try_files {path} {path}.html
+
 	@wellknown path /.well-known/*
 	header @wellknown Content-Type application/json
 	header @wellknown Cache-Control "public, max-age=300"
