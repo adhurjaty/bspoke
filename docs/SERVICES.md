@@ -5,7 +5,7 @@ where its credentials live and what breaks without it. This repo is public:
 **no secrets here**, only where they're kept. Credential files are on the Mac
 in `~/.config/bspoke/` (mode 600) unless noted.
 
-Last reviewed 2026-12-06.
+Last reviewed 2026-12-10.
 
 ## At a glance
 
@@ -21,8 +21,8 @@ Last reviewed 2026-12-06.
 | [PLC directory](#plc-directory) | Resolves every `did:plc` | Free, public | Accounts can't be resolved by other services |
 | [UptimeRobot](#uptimerobot) | Alerts when the site or the API is down | Free plan | No alerts |
 | [Container registries](#container-registries) | PDS and sync-service images | Free, public | Can't redeploy those two |
-| Google Play Console | Android store releases | $25 once | Not set up yet (M4 T7) |
-| Apple Developer Program | iOS builds, TestFlight, push | $99/year | Not set up yet (deferred, M4 D1) |
+| Google Play Console | Android store releases | $25 once | Account only; no app yet (M4 T7) |
+| [Apple Developer Program](#apple-developer-program) | iOS builds, TestFlight, push, Sign in with Apple | $99/year | No iOS builds or pushes |
 
 ## Hetzner Cloud
 
@@ -109,7 +109,7 @@ Last reviewed 2026-12-06.
   `deploy/web/public/.well-known/assetlinks.json` (App Links). Losing it
   means friends must uninstall and reinstall.
 - **Push relay:** the backend sends to `exp.host`, which forwards to FCM
-  (and later APNs). Expo's optional push access token ("enhanced security")
+  and APNs. Expo's optional push access token ("enhanced security")
   is not enabled, so the push tokens themselves are what must stay private.
 - **Env:** `GOOGLE_SERVICES_JSON` (file variable, sensitive) for the
   `preview`/`production` environments. Local copy: `google-services.json`.
@@ -131,6 +131,31 @@ Last reviewed 2026-12-06.
   Android clients for the debug key and the EAS key (`bspoke-android-eas`).
 - **To do before Play releases:** a third Android client with Play's
   app-signing SHA-1 (M1).
+
+## Apple Developer Program
+
+- **Account:** individual, team `5TTW32BTLD` (the same ID the free personal
+  team had). Enrolled 2026-12; renews yearly.
+- **App:** bundle ID `social.bspoke` with Push Notifications and Sign in with
+  Apple. App Store Connect record "bspoke social" ("bspoke" was taken; the
+  home-screen name stays bspoke), app ID in `app/eas.json`.
+- **App Store Connect API key** (Admin role), used by EAS and `altool`:
+  `asc-api-key.p8`, with its key and issuer IDs in `asc-api.env`. `altool`
+  finds the key through a link in `~/.appstoreconnect/private_keys/`.
+- **APNs key** ("bspoke APNs", sandbox and production): `apns-key.p8`,
+  uploaded to EAS credentials on expo.dev. Expo's push relay uses it.
+- **Signing:** EAS holds the distribution certificate and the App Store
+  provisioning profile (both to 2027-12-10).
+- **Building and uploading** (`app/`), with `asc-api.env` loaded:
+  1. `EXPO_NO_CAPABILITY_SYNC=1 npx eas-cli build -p ios --profile production`.
+     EAS's capability sync fails on Sign in with Apple (Apple's API rejects
+     the setting it sends), so the capabilities were turned on through the App
+     Store Connect API instead and syncing stays off.
+  2. Download the `.ipa` and upload it with
+     `xcrun altool --upload-app -f <ipa> -t ios --apiKey <key ID> --apiIssuer <issuer ID>`.
+     `eas submit` needs an interactive prompt to take the key.
+- **TestFlight:** internal group "Team (Expo)" gets every build. External
+  testing (the friends) needs a beta review for the first build.
 
 ## PLC directory
 
@@ -161,9 +186,7 @@ Last reviewed 2026-12-06.
 
 ## Not set up yet
 
-- **Google Play Console** (personal account, $25): needs a closed test with
+- **Google Play Console** (personal account, $25): the account exists, but
+  publishing needs a physical Android device first. Then a closed test with
   12 testers for 14 days before production (M0 D4, M4 T7). Until then
   friends install the EAS preview APK.
-- **Apple Developer Program** (individual, $99/year): needed for TestFlight,
-  iOS push (APNs key, uploaded to EAS) and Sign in with Apple. Deferred
-  (M0 D3, M4 D1).
