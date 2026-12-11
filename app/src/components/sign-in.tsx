@@ -1,4 +1,6 @@
+import { Roboto_500Medium, useFonts } from '@expo-google-fonts/roboto';
 import * as AppleAuthentication from 'expo-apple-authentication';
+import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -24,6 +26,8 @@ export function SignIn() {
   const { signIn, signInWithGoogle, signInWithApple } = useSession();
   const theme = useTheme();
   const scheme = useColorScheme();
+  const [roboto] = useFonts({ Roboto_500Medium });
+  const g = scheme === 'dark' ? GOOGLE.dark : GOOGLE.light;
   const [apple, setApple] = useState(false);
   const [handle, setHandle] = useState('');
   const [busy, setBusy] = useState<'apple' | 'google' | 'handle' | null>(null);
@@ -89,21 +93,25 @@ export function SignIn() {
                 style={[styles.appleButton, busy !== null && { opacity: 0.4 }]}
               />
             ))}
+          {/* Google's sign-in button branding: the G logo, its colours, Roboto Medium. */}
           <Pressable
             onPress={google}
             disabled={busy !== null}
             accessibilityRole="button"
             accessibilityLabel="Continue with Google"
             style={({ pressed }) => [
-              styles.button,
-              { backgroundColor: theme.text, opacity: busy !== null ? 0.4 : pressed ? 0.7 : 1 },
+              styles.googleButton,
+              { backgroundColor: g.fill, borderColor: g.stroke, opacity: busy !== null ? 0.4 : pressed ? 0.7 : 1 },
             ]}>
             {busy === 'google' ? (
-              <ActivityIndicator color={theme.background} />
+              <ActivityIndicator color={g.text} />
             ) : (
-              <ThemedText type="smallBold" style={{ color: theme.background }}>
-                Continue with Google
-              </ThemedText>
+              <>
+                <Image source={require('@/assets/images/google-g.png')} style={styles.googleLogo} />
+                <ThemedText style={[styles.googleText, { color: g.text }, roboto && { fontFamily: 'Roboto_500Medium' }]}>
+                  Continue with Google
+                </ThemedText>
+              </>
             )}
           </Pressable>
           <ThemedText themeColor="textSecondary" style={styles.divider}>
@@ -146,6 +154,12 @@ export function SignIn() {
   );
 }
 
+// From Google's branding guidelines for its sign-in button.
+const GOOGLE = {
+  light: { fill: '#FFFFFF', stroke: '#747775', text: '#1F1F1F' },
+  dark: { fill: '#131314', stroke: '#8E918F', text: '#E3E3E3' },
+};
+
 function signInError(e: unknown): string {
   if (e instanceof UnsupportedHostError) {
     return "Bluesky accounts can't join bspoke yet: Bluesky hasn't turned on the group features we need. Accounts on other atproto hosts work.";
@@ -166,5 +180,16 @@ const styles = StyleSheet.create({
   button: { borderRadius: Spacing.three, paddingVertical: Spacing.three, alignItems: 'center' },
   secondary: { borderWidth: 1 },
   appleButton: { height: 48 },
+  googleButton: {
+    height: 48,
+    borderRadius: Spacing.three,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  googleLogo: { width: 20, height: 20 },
+  googleText: { fontSize: 16, lineHeight: 20, fontWeight: '500' },
   divider: { textAlign: 'center' },
 });

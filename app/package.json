@@ -5,6 +5,7 @@
   "dependencies": {
     "@atproto/oauth-client-expo": "^0.2.19",
     "@bspoke/lexicons": "*",
+    "@expo-google-fonts/roboto": "^0.4.3",
     "@expo/ui": "~58.1.0",
     "@react-native-google-signin/google-signin": "^17.0.0",
     "core-js": "^3.51.0",
