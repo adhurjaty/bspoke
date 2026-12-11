@@ -127,8 +127,10 @@ export function ChooseHandle() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
-  safeArea: { flex: 1, maxWidth: MaxContentWidth, paddingHorizontal: Spacing.four, justifyContent: 'center' },
-  form: { gap: Spacing.three },
+  safeArea: { flex: 1, maxWidth: MaxContentWidth, paddingHorizontal: Spacing.four },
+  // Full height, so the keyboard's padding lifts the form clear of it. A
+  // form-sized view re-centred in the screen only rose about half as far.
+  form: { flex: 1, justifyContent: 'center', gap: Spacing.three },
   field: {
     flexDirection: 'row',
     alignItems: 'center',
