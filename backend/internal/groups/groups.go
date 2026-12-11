@@ -50,6 +50,9 @@ type PDS interface {
 	PutMembers(ctx context.Context, s *pds.Session, space string, members []pds.Member) error
 	RemoveMembers(ctx context.Context, s *pds.Session, space string, dids []string) error
 	DeleteRecord(ctx context.Context, s *pds.Session, space, collection, rkey string) error
+	DeleteSpace(ctx context.Context, s *pds.Session, space string) error
+	AccountExists(ctx context.Context, did string) (bool, error)
+	DeleteAccount(ctx context.Context, did string) error
 }
 
 // Handles resolves members' DIDs to handles for the member list; "" when a

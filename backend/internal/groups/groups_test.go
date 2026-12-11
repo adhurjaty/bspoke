@@ -127,6 +127,44 @@ func (f *fakePDS) DeleteRecord(_ context.Context, s *pds.Session, space, collect
 	return nil
 }
 
+func (f *fakePDS) DeleteSpace(_ context.Context, s *pds.Session, space string) error {
+	if err := f.step("DeleteSpace"); err != nil {
+		return err
+	}
+	delete(f.spaces, space)
+	delete(f.members, space)
+	for k := range f.records {
+		if strings.HasPrefix(k, space+"/") {
+			delete(f.records, k)
+		}
+	}
+	return nil
+}
+
+func (f *fakePDS) AccountExists(_ context.Context, id string) (bool, error) {
+	if err := f.step("AccountExists"); err != nil {
+		return false, err
+	}
+	for h := range f.accounts {
+		if did(h) == id {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (f *fakePDS) DeleteAccount(_ context.Context, id string) error {
+	if err := f.step("DeleteAccount"); err != nil {
+		return err
+	}
+	for h := range f.accounts {
+		if did(h) == id {
+			delete(f.accounts, h)
+		}
+	}
+	return nil
+}
+
 func newService(t *testing.T, p PDS) *Service {
 	return &Service{DB: dbtest.Open(t), PDS: p, Secret: []byte("test-secret-test-secret-test-secret"), HandleDomain: "test", EmailDomain: "example.test", InviteBaseURL: "https://bspoke.test/i/", Creators: []string{owner.String()}}
 }

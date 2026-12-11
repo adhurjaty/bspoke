@@ -144,6 +144,11 @@ Last reviewed 2026-12-10.
   finds the key through a link in `~/.appstoreconnect/private_keys/`.
 - **APNs key** ("bspoke APNs", sandbox and production): `apns-key.p8`,
   uploaded to EAS credentials on expo.dev. Expo's push relay uses it.
+- **Sign in with Apple key** (primary App ID `social.bspoke`): `siwa-key.p8`.
+  The API signs its client secret with it to revoke a deleted account's Apple
+  sign-in (M5 T9). Held in the API's Coolify env vars `APPLE_TEAM_ID`,
+  `APPLE_SIGNIN_KEY_ID` and `APPLE_SIGNIN_KEY` (the file's contents); without
+  them deletions still work but don't revoke.
 - **Signing:** EAS holds the distribution certificate and the App Store
   provisioning profile (both to 2027-12-10).
 - **Building and uploading** (`app/`), with `asc-api.env` loaded:

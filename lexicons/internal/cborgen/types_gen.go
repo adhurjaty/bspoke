@@ -5,6 +5,8 @@ package main
 import "github.com/adhurjaty/bspoke/lexicons/bspoke"
 
 var types = []any{
+	bspoke.AuthDeleteAccount_Input{},
+	bspoke.AuthDeleteAccount_Output{},
 	bspoke.AuthSignInWithApple_Input{},
 	bspoke.AuthSignInWithApple_Output{},
 	bspoke.AuthSignInWithGoogle_Input{},

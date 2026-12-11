@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Linking, Pressable, StyleSheet, View } from 'react-native';
 
+import { DeleteAccount } from '@/components/delete-account';
 import { HintRow } from '@/components/hint-row';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
@@ -26,6 +27,7 @@ export function Account({ session }: { session: AppSession }) {
   const [push, setPush] = usePushState();
   const [pushBusy, setPushBusy] = useState(false);
   const [blocks, setBlocks] = useState<BlockView[] | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -114,6 +116,12 @@ export function Account({ session }: { session: AppSession }) {
           <ThemedText type="linkPrimary">Sign out</ThemedText>
         </Pressable>
       </View>
+      <Pressable onPress={() => setDeleting(true)} accessibilityRole="button" style={[styles.action, styles.start]}>
+        <ThemedText type="small" themeColor="textSecondary">
+          Delete account
+        </ThemedText>
+      </Pressable>
+      {deleting && <DeleteAccount onClose={() => setDeleting(false)} />}
     </>
   );
 }
@@ -128,4 +136,5 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   actions: { flexDirection: 'row', gap: Spacing.four },
   action: { paddingVertical: Spacing.one },
+  start: { alignSelf: 'flex-start' },
 });

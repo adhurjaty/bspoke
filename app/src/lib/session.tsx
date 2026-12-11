@@ -1,6 +1,7 @@
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createMMKV } from 'react-native-mmkv';
 
+import { deleteAccount as apiDeleteAccount } from '@/lib/api';
 import type { AppSession } from '@/lib/app-session';
 import { signInWithApple } from '@/lib/apple';
 import { signInWithGoogle, signOutOfGoogle } from '@/lib/google';
@@ -52,6 +53,8 @@ type State =
       session: AppSession;
       /** Google and Apple accounts manage their handle in the app; OAuth accounts do it on their own PDS. */
       canEditHandle: boolean;
+      /** How the user signed in: Google and Apple accounts live on bspoke's PDS. */
+      kind: 'oauth' | 'google' | 'apple';
       /** ok: show the app; choose: first-time handle screen; edit: "Change handle". */
       handle: 'ok' | 'choose' | 'edit';
     };
@@ -62,6 +65,8 @@ type SessionContext = {
   signInWithGoogle: () => Promise<void>;
   signInWithApple: () => Promise<void>;
   signOut: () => Promise<void>;
+  /** Deletes the account, then signs out; an Apple account passes a fresh authorization code. */
+  deleteAccount: (appleCode?: string) => Promise<{ appleRevoked?: boolean }>;
   /** Opens the handle screen ("Change handle"). */
   editHandle: () => void;
   /** Closes the handle screen (saved, kept, or cancelled). */
@@ -70,10 +75,12 @@ type SessionContext = {
 
 function signedIn(session: AppSession): State {
   const ours = bridged();
+  const kind = store.getString(CURRENT_KIND);
   return {
     status: 'signedIn',
     session,
     canEditHandle: ours,
+    kind: kind === 'google' || kind === 'apple' ? kind : 'oauth',
     handle: ours && store.getString(HANDLE_PENDING) === session.did ? 'choose' : 'ok',
   };
 }
@@ -156,6 +163,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [state]);
 
+  // The account is gone on success, so only local state is cleared: there's
+  // no push token or PDS session left to end.
+  const deleteAccount = useCallback(
+    async (appleCode?: string) => {
+      if (state.status !== 'signedIn') return {};
+      const result = await apiDeleteAccount(state.session, appleCode);
+      try {
+        await state.session.signOut().catch(() => {});
+        if (store.getString(CURRENT_KIND) === 'google') await signOutOfGoogle().catch(() => {});
+      } finally {
+        store.remove(CURRENT_DID);
+        store.remove(CURRENT_KIND);
+        store.remove(HANDLE_PENDING);
+        setState({ status: 'signedOut' });
+      }
+      return result;
+    },
+    [state],
+  );
+
   const editHandle = useCallback(() => {
     setState((s) => (s.status === 'signedIn' && s.canEditHandle ? { ...s, handle: 'edit' } : s));
   }, []);
@@ -166,8 +193,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ state, signIn, signInWithGoogle: signInGoogle, signInWithApple: signInApple, signOut, editHandle, finishHandle }),
-    [state, signIn, signInGoogle, signInApple, signOut, editHandle, finishHandle],
+    () => ({ state, signIn, signInWithGoogle: signInGoogle, signInWithApple: signInApple, signOut, deleteAccount, editHandle, finishHandle }),
+    [state, signIn, signInGoogle, signInApple, signOut, deleteAccount, editHandle, finishHandle],
   );
   return <Context value={value}>{children}</Context>;
 }

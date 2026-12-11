@@ -1,6 +1,6 @@
 // Package pds is a small client for the calls the backend makes to our own
-// PDS: creating group accounts (with the admin password) and managing their
-// spaces and records.
+// PDS: creating and deleting accounts (with the admin password) and managing
+// group spaces and records.
 package pds
 
 import (
@@ -117,6 +117,31 @@ func (c *Client) DeleteRecord(ctx context.Context, s *Session, space, collection
 	return c.call(ctx, "com.atproto.space.deleteRecord", bearer(s), map[string]any{
 		"space": space, "repo": s.DID, "collection": collection, "rkey": rkey,
 	}, nil)
+}
+
+// DeleteSpace deletes a space and the authority's records in it. A space
+// that's already gone is not an error.
+func (c *Client) DeleteSpace(ctx context.Context, s *Session, space string) error {
+	err := c.call(ctx, "com.atproto.space.deleteSpace", bearer(s), map[string]any{"space": space}, nil)
+	if IsError(err, "SpaceNotFound") {
+		return nil
+	}
+	return err
+}
+
+// AccountExists reports whether did has an account on this PDS (admin).
+func (c *Client) AccountExists(ctx context.Context, did string) (bool, error) {
+	err := c.do(ctx, http.MethodGet, "com.atproto.admin.getAccountInfo?"+url.Values{"did": {did}}.Encode(), c.adminAuth(), nil, nil)
+	if IsError(err, "NotFound") {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// DeleteAccount deletes an account and its repo, records in spaces
+// included (admin). Deleting an account that's gone already succeeds.
+func (c *Client) DeleteAccount(ctx context.Context, did string) error {
+	return c.call(ctx, "com.atproto.admin.deleteAccount", c.adminAuth(), map[string]any{"did": did}, nil)
 }
 
 // ListMembers returns the space's members (first page, up to 100), as its

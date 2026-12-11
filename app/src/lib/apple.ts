@@ -40,3 +40,19 @@ export async function signInWithApple(inviteCode?: string | null): Promise<Provi
   names.remove(credential.user);
   return session;
 }
+
+/**
+ * Asks Apple again, for account deletion: the authorization code lets the
+ * backend revoke bspoke's access to the Apple ID (M5-D4).
+ */
+export async function appleAuthorizationCode(): Promise<string> {
+  let credential: AppleAuthentication.AppleAuthenticationCredential;
+  try {
+    credential = await AppleAuthentication.signInAsync({ requestedScopes: [] });
+  } catch (e) {
+    if ((e as { code?: string }).code === 'ERR_REQUEST_CANCELED') throw new SignInCancelled();
+    throw e;
+  }
+  if (!credential.authorizationCode) throw new Error('Apple returned no authorization code');
+  return credential.authorizationCode;
+}

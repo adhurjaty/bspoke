@@ -172,6 +172,16 @@ export function getBlocks(session: AppSession): Promise<{ blocks: BlockView[] }>
 }
 
 /**
+ * Deletes the caller's account (M5-D4). An Apple account passes the code
+ * from a fresh Sign in with Apple so the backend can revoke bspoke's access;
+ * appleRevoked says whether that worked. Allowed longer than other calls:
+ * the backend hands groups over and removes the account from each one.
+ */
+export function deleteAccount(session: AppSession, appleAuthorizationCode?: string): Promise<{ appleRevoked?: boolean }> {
+  return call(session, 'POST', 'social.bspoke.auth.deleteAccount', appleAuthorizationCode ? { appleAuthorizationCode } : {}, 120_000);
+}
+
+/**
  * A key for createGroup's clientKey. It only has to be unique among one
  * user's own create requests (it's not a secret), so Math.random is enough.
  */
@@ -198,7 +208,7 @@ export async function timed<T>(run: (signal: AbortSignal) => Promise<T>, ms = RE
 }
 
 // path is the method's NSID, plus a query string for GETs.
-async function call<T>(session: AppSession, method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+async function call<T>(session: AppSession, method: 'GET' | 'POST', path: string, body?: unknown, ms = REQUEST_TIMEOUT_MS): Promise<T> {
   const token = await serviceAuth(session, path.split('?')[0]);
   return timed(async (signal) => {
     const res = await fetch(`${API_URL}/xrpc/${path}`, {
@@ -211,7 +221,7 @@ async function call<T>(session: AppSession, method: 'GET' | 'POST', path: string
       signal,
     });
     return parse<T>(res);
-  });
+  }, ms);
 }
 
 /** A service-auth token for one backend method (lxm), from the user's PDS. */

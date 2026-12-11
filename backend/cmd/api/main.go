@@ -20,6 +20,9 @@
 //	                      (default: the bspoke web client)
 //	APPLE_BUNDLE_IDS      comma-separated bundle IDs accepted as the Apple identity-token
 //	                      audience (default social.bspoke)
+//	APPLE_TEAM_ID         Apple developer team, for revoking a deleted account's Apple
+//	                      sign-in; with APPLE_SIGNIN_KEY_ID and APPLE_SIGNIN_KEY (the
+//	                      Sign in with Apple key's .p8 contents). Unset: not revoked
 //	USER_HANDLE_DOMAIN    Google and Apple users get <name>.<domain> (default bspoke.social)
 //	INVITE_BASE_URL       invite links are <url><code> (default https://bspoke.social/i/)
 //	WEB_ORIGINS           comma-separated origins allowed to fetch invite previews
@@ -51,6 +54,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/time/rate"
 
+	"github.com/adhurjaty/bspoke/backend/internal/account"
 	"github.com/adhurjaty/bspoke/backend/internal/chat"
 	"github.com/adhurjaty/bspoke/backend/internal/db"
 	"github.com/adhurjaty/bspoke/backend/internal/didweb"
@@ -137,6 +141,8 @@ func run(ctx context.Context) error {
 	api.Handle("GET /ws", hub)
 	modSvc := &moderation.Service{DB: pool, Views: chatSvc, Handles: groupSvc.Handles, Hidden: hub.Hide}
 	modSvc.Register(api.HandleXRPC)
+	accountSvc := &account.Service{DB: pool, Groups: groupSvc, PDS: pdsClient, Hidden: hub.Hide, Apple: appleRevoker(signinSvc.AppleVerifier)}
+	accountSvc.Register(api.HandleXRPC)
 	pushSvc := &push.Service{DB: pool, Handles: groupSvc.Handles, Active: hub.Active}
 	pushSvc.RegisterMethods(api.HandleXRPC)
 	pushSvc.Start(ctx)
@@ -195,6 +201,23 @@ func startIndexer(ctx context.Context, pool *pgxpool.Pool, groupSvc *groups.Serv
 	groupSvc.SpaceChanged = ix.SpaceChanged
 	go ix.Run(ctx)
 	return ix
+}
+
+// appleRevoker revokes Apple sign-ins of deleted accounts (M5-D4), or is
+// nil (logged) when the Sign in with Apple key isn't configured.
+func appleRevoker(v signin.Verifier) account.AppleRevoker {
+	team, keyID, key := os.Getenv("APPLE_TEAM_ID"), os.Getenv("APPLE_SIGNIN_KEY_ID"), os.Getenv("APPLE_SIGNIN_KEY")
+	if team == "" || keyID == "" || key == "" {
+		slog.Warn("APPLE_TEAM_ID, APPLE_SIGNIN_KEY_ID or APPLE_SIGNIN_KEY not set: deleted accounts' Apple sign-ins aren't revoked")
+		return nil
+	}
+	clientID := strings.Split(envOr("APPLE_BUNDLE_IDS", "social.bspoke"), ",")[0]
+	r, err := signin.NewAppleRevoker(team, keyID, clientID, []byte(key), v)
+	if err != nil {
+		slog.Error("APPLE_SIGNIN_KEY unusable: deleted accounts' Apple sign-ins aren't revoked", "err", err)
+		return nil
+	}
+	return r
 }
 
 func reconcileEvery() time.Duration {
