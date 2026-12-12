@@ -72,7 +72,7 @@
     },
     "social.bspoke.chat.defs": {
       "uri": "file://./schemas/social/bspoke/chat/defs.json",
-      "cid": "bafyreicrrra2rzr32fztga6yypdvwm2mdmfeeg4imukmsrcr3uqi6mexx4"
+      "cid": "bafyreif3vuclhtaf3vcwpu2ahuo7cgumy53xd2inkwdxa5s3jy2wtvzzdi"
     },
     "social.bspoke.chat.getMessages": {
       "uri": "file://./schemas/social/bspoke/chat/getMessages.json",

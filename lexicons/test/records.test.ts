@@ -43,6 +43,27 @@ test('chat message: rejects bad topic slug and over-long text', () => {
   assert.equal(chat.message.$matches({ $type: chat.message.$type, text: 'no date' }), false)
 })
 
+test('message view with reactions', () => {
+  const view = {
+    uri: messageUri,
+    author: { did: member, isMember: true },
+    text: 'hi',
+    topic: 'general',
+    createdAt: now,
+    sentAt: now,
+    reactions: [
+      { emoji: '🎉', count: 2, reactors: [{ did: member, rkey: '3n3x7xqjtpc2f' }, { did: authority, rkey: '3n3x7xqjtpc2g' }] },
+      { emoji: '👍', count: 1, reactors: [{ did: member, rkey: '3n3x7xqjtpc2h' }] },
+    ],
+  }
+  assert.ok(chat.defs.messageView.$matches(view), JSON.stringify(chat.defs.messageView.$safeValidate(view)))
+  assert.ok(chat.defs.messageView.$matches({ ...view, reactions: undefined }))
+  const bad = (r: object) => chat.defs.messageView.$matches({ ...view, reactions: [{ ...view.reactions[0], ...r }] })
+  assert.equal(bad({ emoji: '🎉🎉' }), false)
+  assert.equal(bad({ count: 0 }), false)
+  assert.equal(bad({ reactors: [{ did: member }] }), false)
+})
+
 test('reaction', () => {
   assert.ok(chat.reaction.$matches(chat.reaction.$parse({ $type: chat.reaction.$type, subject: { uri: messageUri, cid }, emoji: '🎉', createdAt: now })))
   assert.equal(chat.reaction.$matches({ $type: chat.reaction.$type, subject: { uri: messageUri, cid }, emoji: '🎉🎉', createdAt: now }), false)

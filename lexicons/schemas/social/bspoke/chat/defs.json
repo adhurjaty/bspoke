@@ -43,6 +43,54 @@
           "type": "string",
           "format": "datetime",
           "description": "When the message was last edited, if it was."
+        },
+        "reactions": {
+          "type": "array",
+          "description": "Emoji reactions, one entry per emoji, in order of first use. Absent when there are none.",
+          "items": {
+            "type": "ref",
+            "ref": "#reactionView"
+          }
+        }
+      }
+    },
+    "reactionView": {
+      "type": "object",
+      "required": ["emoji", "count", "reactors"],
+      "properties": {
+        "emoji": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "maxGraphemes": 1
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many members reacted with this emoji (a member counts once, even with two records)."
+        },
+        "reactors": {
+          "type": "array",
+          "description": "Each reaction record, oldest first. The viewer's own entries give the record keys to delete to take it back.",
+          "items": {
+            "type": "ref",
+            "ref": "#reactorView"
+          }
+        }
+      }
+    },
+    "reactorView": {
+      "type": "object",
+      "required": ["did", "rkey"],
+      "properties": {
+        "did": {
+          "type": "string",
+          "format": "did"
+        },
+        "rkey": {
+          "type": "string",
+          "format": "record-key",
+          "description": "The reaction record's key in the reactor's repo."
         }
       }
     },

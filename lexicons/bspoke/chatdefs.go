@@ -23,10 +23,28 @@ type ChatDefs_MessageView struct {
 	CreatedAt string `json:"createdAt" cborgen:"createdAt"`
 	// editedAt: When the message was last edited, if it was.
 	EditedAt *string `json:"editedAt,omitempty" cborgen:"editedAt,omitempty"`
+	// reactions: Emoji reactions, one entry per emoji, in order of first use. Absent when there are none.
+	Reactions []*ChatDefs_ReactionView `json:"reactions,omitempty" cborgen:"reactions,omitempty"`
 	// sentAt: When the author's PDS accepted it (from the record key). Messages are ordered by this.
 	SentAt string `json:"sentAt" cborgen:"sentAt"`
 	Text   string `json:"text" cborgen:"text"`
 	Topic  string `json:"topic" cborgen:"topic"`
 	// uri: The message record's URI (at:space/<authority>/<type>/<skey>/<author>/social.bspoke.chat.message/<rkey>).
 	Uri string `json:"uri" cborgen:"uri"`
+}
+
+// ChatDefs_ReactionView is a "reactionView" in the social.bspoke.chat.defs schema.
+type ChatDefs_ReactionView struct {
+	// count: How many members reacted with this emoji (a member counts once, even with two records).
+	Count int64  `json:"count" cborgen:"count"`
+	Emoji string `json:"emoji" cborgen:"emoji"`
+	// reactors: Each reaction record, oldest first. The viewer's own entries give the record keys to delete to take it back.
+	Reactors []*ChatDefs_ReactorView `json:"reactors" cborgen:"reactors"`
+}
+
+// ChatDefs_ReactorView is a "reactorView" in the social.bspoke.chat.defs schema.
+type ChatDefs_ReactorView struct {
+	Did string `json:"did" cborgen:"did"`
+	// rkey: The reaction record's key in the reactor's repo.
+	Rkey string `json:"rkey" cborgen:"rkey"`
 }
