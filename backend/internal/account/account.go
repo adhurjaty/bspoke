@@ -45,6 +45,9 @@ type Service struct {
 	Apple AppleRevoker
 	// Hidden is told about each message that disappears, for live clients.
 	Hidden func(ctx context.Context, space, uri string)
+	// Refreshed is told about each message (by its author) whose reactions
+	// changed because the account's reactions went, for live clients.
+	Refreshed func(ctx context.Context, space, uri, author string)
 }
 
 // Result says how a deletion went.
@@ -75,9 +78,11 @@ func (s *Service) Delete(ctx context.Context, did, appleCode string) (*Result, e
 	}
 
 	type hidden struct{ space, uri string }
+	type touched struct{ space, uri, author string }
 	var gone []hidden
+	var reacted []touched
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		gone = gone[:0]
+		gone, reacted = gone[:0], reacted[:0]
 		if ours {
 			// The records go with the account, and deleting an account tells
 			// the sync stream nothing, so the messages are tombstoned here.
@@ -96,6 +101,29 @@ func (s *Service) Delete(ctx context.Context, did, appleCode string) (*Result, e
 					return err
 				}
 				gone = append(gone, h)
+			}
+			rows.Close()
+			if err := rows.Err(); err != nil {
+				return err
+			}
+			// Its reactions (M7) go the same way. Each message they were on
+			// is reported once, if we have it.
+			rows, err = tx.Query(ctx, `
+				WITH r AS (
+					UPDATE reactions SET deleted_at = now()
+					WHERE reactor_did = $1 AND deleted_at IS NULL RETURNING space, subject_uri)
+				SELECT DISTINCT r.space, r.subject_uri, m.author_did
+				FROM r JOIN messages m ON m.uri = r.subject_uri`, did)
+			if err != nil {
+				return err
+			}
+			for rows.Next() {
+				var t touched
+				if err := rows.Scan(&t.space, &t.uri, &t.author); err != nil {
+					rows.Close()
+					return err
+				}
+				reacted = append(reacted, t)
 			}
 			rows.Close()
 			if err := rows.Err(); err != nil {
@@ -127,6 +155,11 @@ func (s *Service) Delete(ctx context.Context, did, appleCode string) (*Result, e
 	if s.Hidden != nil {
 		for _, h := range gone {
 			s.Hidden(ctx, h.space, h.uri)
+		}
+	}
+	if s.Refreshed != nil {
+		for _, t := range reacted {
+			s.Refreshed(ctx, t.space, t.uri, t.author)
 		}
 	}
 

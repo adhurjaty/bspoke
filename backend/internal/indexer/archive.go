@@ -91,6 +91,9 @@ func (ix *Indexer) startCursor(ctx context.Context, id string) (uint64, error) {
 		if err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, `UPDATE reactions SET seq = 0`); err != nil {
+			return err
+		}
 		slog.Warn("indexer: sync archive changed; rebuilding from the start",
 			"was", *savedID, "now", id, "old_seq", saved, "messages", tag.RowsAffected())
 		seq = 0

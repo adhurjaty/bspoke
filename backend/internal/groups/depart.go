@@ -102,6 +102,9 @@ func (s *Service) deleteGroup(ctx context.Context, g *row) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM messages WHERE space = ANY($1)`, spaces); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, `DELETE FROM reactions WHERE space = ANY($1)`, spaces); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM reconcile_writers WHERE space = ANY($1)`, spaces); err != nil {
 			return err
 		}

@@ -80,6 +80,17 @@ func fixture(t *testing.T) (*Service, *fakePDS, *fakeApple, *[]string) {
 			t.Fatal(err)
 		}
 	}
+	// alice reacted twice to bob's message and once to carol's; bob and
+	// carol reacted to alice's.
+	for i, r := range [][3]string{{alice, "ra1", "b1"}, {alice, "ra2", "b1"}, {alice, "ra3", "c1"}, {bob, "rb1", "a1"}, {carol, "rc1", "a1"}} {
+		subject := map[string]string{"b1": msgURI(bob, "b1"), "c1": msgURI(carol, "c1"), "a1": msgURI(alice, "a1")}[r[2]]
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO reactions (uri, space, reactor_did, rkey, subject_uri, emoji, created_at, sent_at, seq)
+			VALUES ($1, $2, $3, $4, $5, $6, now(), now(), 1)`,
+			space+"/"+r[0]+"/social.bspoke.chat.reaction/"+r[1], space, r[0], r[1], subject, []string{"👍", "🎉", "😂", "👍", "👍"}[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
 	// bob reported carol's message; alice reported bob's.
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO reports (id, group_id, message_uri, reporter_did, reason) VALUES
@@ -115,6 +126,7 @@ func remaining(t *testing.T, s *Service, did string) map[string]int {
 		"reports":      `SELECT count(*) FROM reports WHERE reporter_did = $1`,
 		"members":      `SELECT count(*) FROM group_members WHERE did = $1`,
 		"messages":     `SELECT count(*) FROM messages WHERE author_did = $1 AND deleted_at IS NULL`,
+		"reactions":    `SELECT count(*) FROM reactions WHERE reactor_did = $1 AND deleted_at IS NULL`,
 		"reconcile":    `SELECT count(*) FROM reconcile_writers WHERE author_did = $1`,
 		"msgsWithText": `SELECT count(*) FROM messages WHERE author_did = $1 AND text <> ''`,
 	} {
@@ -127,6 +139,8 @@ func remaining(t *testing.T, s *Service, did string) map[string]int {
 
 func TestDeleteAppleAccount(t *testing.T) {
 	s, p, apple, hidden := fixture(t)
+	var refreshed []string
+	s.Refreshed = func(_ context.Context, sp, uri, author string) { refreshed = append(refreshed, uri+" by "+author) }
 	res, err := s.Delete(context.Background(), alice, "fresh-code")
 	if err != nil {
 		t.Fatal(err)
@@ -147,6 +161,12 @@ func TestDeleteAppleAccount(t *testing.T) {
 	if !slices.Equal(*hidden, []string{msgURI(alice, "a1"), msgURI(alice, "a2")}) {
 		t.Fatalf("hidden = %v", *hidden)
 	}
+	// Her reactions went: each message they were on is refreshed once, with
+	// its author (so the author's blockers are left out).
+	slices.Sort(refreshed)
+	if want := []string{msgURI(bob, "b1") + " by " + bob, msgURI(carol, "c1") + " by " + carol}; !slices.Equal(refreshed, want) {
+		t.Fatalf("refreshed = %v, want %v", refreshed, want)
+	}
 	// Everyone else's things stay: bob's block of alice goes (it's about
 	// her), his block of carol stays.
 	if n := count(t, s, `SELECT count(*) FROM blocks`); n != 1 {
@@ -154,6 +174,9 @@ func TestDeleteAppleAccount(t *testing.T) {
 	}
 	if n := count(t, s, `SELECT count(*) FROM messages WHERE deleted_at IS NULL`); n != 2 {
 		t.Fatalf("live messages = %d, want bob's and carol's", n)
+	}
+	if n := count(t, s, `SELECT count(*) FROM reactions WHERE deleted_at IS NULL`); n != 2 {
+		t.Fatalf("live reactions = %d, want bob's and carol's", n)
 	}
 	if left := remaining(t, s, bob); left["identities"] != 1 || left["push_tokens"] != 1 {
 		t.Fatalf("bob's rows = %v", left)
@@ -217,7 +240,7 @@ func TestDeleteOtherHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	left := remaining(t, s, carol)
-	if left["messages"] != 1 || left["members"] != 1 || left["blocks"] != 0 || len(*hidden) != 0 {
+	if left["messages"] != 1 || left["reactions"] != 1 || left["members"] != 1 || left["blocks"] != 0 || len(*hidden) != 0 {
 		t.Fatalf("left of carol = %v, hidden %v", left, *hidden)
 	}
 	if len(p.accounts) != 2 {

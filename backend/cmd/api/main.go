@@ -141,7 +141,7 @@ func run(ctx context.Context) error {
 	api.Handle("GET /ws", hub)
 	modSvc := &moderation.Service{DB: pool, Views: chatSvc, Handles: groupSvc.Handles, Hidden: hub.Hide}
 	modSvc.Register(api.HandleXRPC)
-	accountSvc := &account.Service{DB: pool, Groups: groupSvc, PDS: pdsClient, Hidden: hub.Hide, Apple: appleRevoker(signinSvc.AppleVerifier)}
+	accountSvc := &account.Service{DB: pool, Groups: groupSvc, PDS: pdsClient, Hidden: hub.Hide, Refreshed: hub.Refresh, Apple: appleRevoker(signinSvc.AppleVerifier)}
 	accountSvc.Register(api.HandleXRPC)
 	pushSvc := &push.Service{DB: pool, Handles: groupSvc.Handles, Active: hub.Active}
 	pushSvc.RegisterMethods(api.HandleXRPC)

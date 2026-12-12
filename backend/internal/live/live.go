@@ -128,6 +128,13 @@ func (h *Hub) Hide(ctx context.Context, space, uri string) {
 	h.Publish(ctx, []indexer.Change{{Op: "delete", Space: space, URI: uri}})
 }
 
+// Refresh sends a message again (an update) after something about it
+// changed outside the stream, such as its reactions on an account deletion.
+// author is the message's author, so their blockers are left out.
+func (h *Hub) Refresh(ctx context.Context, space, uri, author string) {
+	h.Publish(ctx, []indexer.Change{{Op: "update", Space: space, URI: uri, Author: author}})
+}
+
 // Active reports whether did has the app open in the foreground on some
 // socket.
 func (h *Hub) Active(did string) bool {

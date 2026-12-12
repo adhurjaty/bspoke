@@ -12,19 +12,19 @@ import (
 // fakeTruth is a space on a pretend PDS.
 type fakeTruth struct {
 	ws    []writerRev
-	ops   map[string][]messageOp // by author
-	calls map[string][]string    // author -> the since values asked for
-	gone  map[string]bool        // authors whose repo was deleted
+	ops   map[string][]recordOp // by author
+	calls map[string][]string   // author -> the since values asked for
+	gone  map[string]bool       // authors whose repo was deleted
 }
 
 func (f *fakeTruth) open(context.Context, string) (truthSpace, error) { return f, nil }
 func (f *fakeTruth) writers(context.Context) ([]writerRev, error)     { return f.ws, nil }
-func (f *fakeTruth) messageOps(_ context.Context, author, since string) ([]messageOp, error) {
+func (f *fakeTruth) chatOps(_ context.Context, author, since string) ([]recordOp, error) {
 	f.calls[author] = append(f.calls[author], since)
 	if f.gone[author] {
 		return nil, errRepoGone
 	}
-	var out []messageOp
+	var out []recordOp
 	for _, op := range f.ops[author] {
 		if since == "" || op.rev > since {
 			out = append(out, op)
@@ -62,15 +62,15 @@ func TestReconcile(t *testing.T) {
 	edited := msg("after the edit")
 	f := &fakeTruth{
 		ws: []writerRev{{author: alice, rev: tid(time.Now())}, {author: bob, rev: tid(old), removed: true}},
-		ops: map[string][]messageOp{alice: {
-			{rev: tid(old), rkey: ok, cid: "cid", value: msg("fine")},
-			{rev: tid(old), rkey: stale, cid: "cid", value: msg("before the edit")},
-			{rev: tid(old.Add(time.Second)), rkey: stale, cid: "cid-edited", value: edited},
-			{rev: tid(old), rkey: gone, cid: "cid", value: msg("deleted on the PDS")},
-			{rev: tid(old.Add(2 * time.Second)), rkey: gone},
-			{rev: tid(old), rkey: ahead, cid: "cid-other", value: msg("something else")},
-			{rev: tid(old.Add(3 * time.Second)), rkey: missed, cid: "cid", value: msg("never streamed")},
-			{rev: tid(time.Now()), rkey: fresh, cid: "cid", value: msg("just sent")},
+		ops: map[string][]recordOp{alice: {
+			{collection: messageNSID, rev: tid(old), rkey: ok, cid: "cid", value: msg("fine")},
+			{collection: messageNSID, rev: tid(old), rkey: stale, cid: "cid", value: msg("before the edit")},
+			{collection: messageNSID, rev: tid(old.Add(time.Second)), rkey: stale, cid: "cid-edited", value: edited},
+			{collection: messageNSID, rev: tid(old), rkey: gone, cid: "cid", value: msg("deleted on the PDS")},
+			{collection: messageNSID, rev: tid(old.Add(2 * time.Second)), rkey: gone},
+			{collection: messageNSID, rev: tid(old), rkey: ahead, cid: "cid-other", value: msg("something else")},
+			{collection: messageNSID, rev: tid(old.Add(3 * time.Second)), rkey: missed, cid: "cid", value: msg("never streamed")},
+			{collection: messageNSID, rev: tid(time.Now()), rkey: fresh, cid: "cid", value: msg("just sent")},
 		}},
 		calls: map[string][]string{},
 	}
@@ -124,7 +124,7 @@ func TestReconcile(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.ops[alice][len(f.ops[alice])-1].rev = tid(old.Add(4 * time.Second))
-	f.ops[alice][5] = messageOp{rev: tid(old), rkey: ahead, cid: "cid", value: msg("stream is here")} // the PDS caught up with "ahead"
+	f.ops[alice][5] = recordOp{collection: messageNSID, rev: tid(old), rkey: ahead, cid: "cid", value: msg("stream is here")} // the PDS caught up with "ahead"
 	f.ws[0].rev = tid(old.Add(4 * time.Second))
 	changes = nil
 	ix.reconcileOnce(ctx, true)
@@ -158,7 +158,7 @@ func TestReconcileSkipsDeletedRepo(t *testing.T) {
 	missed := rkey(9 * time.Minute)
 	ix.truth = &fakeTruth{
 		ws:    []writerRev{{author: bob, rev: tid(old)}, {author: alice, rev: tid(old)}},
-		ops:   map[string][]messageOp{alice: {{rev: tid(old), rkey: missed, cid: "cid", value: msg("never streamed")}}},
+		ops:   map[string][]recordOp{alice: {{collection: messageNSID, rev: tid(old), rkey: missed, cid: "cid", value: msg("never streamed")}}},
 		calls: map[string][]string{},
 		gone:  map[string]bool{bob: true},
 	}
@@ -176,7 +176,7 @@ func TestReconcileSkipsDeletedRepo(t *testing.T) {
 
 func TestReconcileSkipsWhileRebuilding(t *testing.T) {
 	ix, _ := fixture(t)
-	f := &fakeTruth{ws: []writerRev{{author: alice, rev: tid(base)}}, ops: map[string][]messageOp{}, calls: map[string][]string{}}
+	f := &fakeTruth{ws: []writerRev{{author: alice, rev: tid(base)}}, ops: map[string][]recordOp{}, calls: map[string][]string{}}
 	ix.truth = f
 	ix.reconcileOnce(context.Background(), true)
 	if len(f.calls[alice]) != 0 {

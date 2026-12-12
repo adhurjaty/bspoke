@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -15,7 +16,10 @@ import (
 	"github.com/adhurjaty/bspoke/backend/internal/chat"
 )
 
-const messageNSID = "social.bspoke.chat.message"
+const (
+	messageNSID  = "social.bspoke.chat.message"
+	reactionNSID = "social.bspoke.chat.reaction"
+)
 
 // clockSlack allows for the gap between our clock (membership periods) and
 // the author's PDS clock (the rkey TID) at either end of a membership.
@@ -62,7 +66,7 @@ func (ix *Indexer) cursor(ctx context.Context) (uint64, error) {
 
 func applyEvent(ctx context.Context, tx pgx.Tx, ev *jetstream.Event) (*Change, error) {
 	c := ev.Commit
-	if c == nil || c.Collection != messageNSID {
+	if c == nil || (c.Collection != messageNSID && c.Collection != reactionNSID) {
 		return nil, nil // sync markers, scope changes, group records
 	}
 	log := slog.With("space", ev.Space, "author", ev.DID, "rkey", c.Rkey, "seq", ev.Seq)
@@ -76,8 +80,11 @@ func applyEvent(ctx context.Context, tx pgx.Tx, ev *jetstream.Event) (*Change, e
 	}
 	tid, err := syntax.ParseTID(c.Rkey)
 	if err != nil {
-		log.Warn("indexer: message rkey isn't a TID; ignored")
+		log.Warn("indexer: record key isn't a TID; ignored", "collection", c.Collection)
 		return nil, nil
+	}
+	if c.Collection == reactionNSID {
+		return applyReaction(ctx, tx, ev, groupID, tid)
 	}
 	uri := ev.Space + "/" + ev.DID + "/" + messageNSID + "/" + c.Rkey
 	at := time.UnixMicro(ev.TimeUS)
@@ -106,14 +113,8 @@ func applyEvent(ctx context.Context, tx pgx.Tx, ev *jetstream.Event) (*Change, e
 	if created.IsZero() {
 		created = sent
 	}
-	// Only messages written while the author was a member count (M2-D5):
-	// each rejoin backfills the author's old messages again, which are kept,
-	// but nothing they wrote outside a membership period is.
-	var member bool
-	if err := tx.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM group_members
-		WHERE group_id = $1 AND did = $2 AND joined_at <= $3 AND (left_at IS NULL OR left_at >= $4))`,
-		groupID, ev.DID, sent.Add(clockSlack), sent.Add(-clockSlack)).Scan(&member); err != nil {
+	member, err := wasMember(ctx, tx, groupID, ev.DID, sent)
+	if err != nil {
 		return nil, err
 	}
 	if !member {
@@ -153,6 +154,137 @@ func applyEvent(ctx context.Context, tx pgx.Tx, ev *jetstream.Event) (*Change, e
 		return nil, nil
 	}
 	return changed(nil, "update", ev, uri)
+}
+
+// wasMember says whether did was a member of the group when its PDS
+// accepted a record (sent). Only messages and reactions written while the
+// author was a member count (M2-D5): each rejoin backfills the author's old
+// records again, which are kept, but nothing written outside a membership
+// period is.
+func wasMember(ctx context.Context, tx pgx.Tx, groupID, did string, sent time.Time) (bool, error) {
+	var member bool
+	err := tx.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM group_members
+		WHERE group_id = $1 AND did = $2 AND joined_at <= $3 AND (left_at IS NULL OR left_at >= $4))`,
+		groupID, did, sent.Add(clockSlack), sent.Add(-clockSlack)).Scan(&member)
+	return member, err
+}
+
+// applyReaction stores a reaction (M7 T2) under the same rules as messages:
+// seq-checked, a tombstone on delete, members only. A stored change is
+// reported as an update of the message it's on, so live clients get the
+// message again with new counts (and push, which is for new messages only,
+// stays quiet). A reaction on a message we don't have is kept but not
+// reported: the message's view will include it once it arrives.
+func applyReaction(ctx context.Context, tx pgx.Tx, ev *jetstream.Event, groupID string, tid syntax.TID) (*Change, error) {
+	c := ev.Commit
+	log := slog.With("space", ev.Space, "reactor", ev.DID, "rkey", c.Rkey, "seq", ev.Seq)
+	uri := ev.Space + "/" + ev.DID + "/" + reactionNSID + "/" + c.Rkey
+	at := time.UnixMicro(ev.TimeUS)
+
+	if c.Operation == jetstream.OpDelete {
+		var subject string
+		var wasDeleted bool
+		err := tx.QueryRow(ctx, `
+			WITH old AS (SELECT deleted_at IS NOT NULL AS deleted FROM reactions WHERE uri = $1)
+			UPDATE reactions SET deleted_at = COALESCE(deleted_at, $2), seq = $3
+			WHERE uri = $1 AND seq < $3
+			RETURNING subject_uri, (SELECT deleted FROM old)`, uri, at, int64(ev.Seq)).Scan(&subject, &wasDeleted)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && wasDeleted) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		return reactionChange(ctx, tx, ev.Space, subject)
+	}
+
+	subject, emoji, created, ok := parseReaction(c.Record, ev.Space)
+	if !ok {
+		log.Warn("indexer: invalid reaction record; ignored")
+		return nil, nil
+	}
+	sent := tid.Time()
+	if created.IsZero() {
+		created = sent
+	}
+	member, err := wasMember(ctx, tx, groupID, ev.DID, sent)
+	if err != nil {
+		return nil, err
+	}
+	if !member {
+		log.Info("indexer: reaction from outside a membership period; ignored")
+		return nil, nil
+	}
+	var isNew, wasDeleted bool
+	var oldSubject, oldEmoji *string
+	err = tx.QueryRow(ctx, `
+		WITH old AS (SELECT subject_uri, emoji, deleted_at IS NOT NULL AS deleted FROM reactions WHERE uri = $1)
+		INSERT INTO reactions (uri, space, reactor_did, rkey, subject_uri, emoji, cid, created_at, sent_at, seq)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		ON CONFLICT (uri) DO UPDATE SET
+			subject_uri = EXCLUDED.subject_uri, emoji = EXCLUDED.emoji, cid = EXCLUDED.cid,
+			created_at = EXCLUDED.created_at, deleted_at = NULL, seq = EXCLUDED.seq
+		WHERE reactions.seq < EXCLUDED.seq
+		RETURNING NOT EXISTS (SELECT 1 FROM old), COALESCE((SELECT deleted FROM old), false),
+			(SELECT subject_uri FROM old), (SELECT emoji FROM old)`,
+		uri, ev.Space, ev.DID, c.Rkey, subject, emoji, nullable(c.CID), created, sent, int64(ev.Seq)).
+		Scan(&isNew, &wasDeleted, &oldSubject, &oldEmoji)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil, nil // an older seq replayed
+	case err != nil:
+		return nil, err
+	case !isNew && !wasDeleted && eq(oldSubject, &subject) && eq(oldEmoji, &emoji):
+		return nil, nil // the same reaction again (a rebuild or a rejoin's backfill)
+	}
+	// An update that moved a reaction to another message (the app never
+	// does that) reports only the new one; the old one's count catches up on
+	// the next fetch.
+	return reactionChange(ctx, tx, ev.Space, subject)
+}
+
+// reactionChange reports a reaction change as an update of its message, or
+// nothing if we don't have the message.
+func reactionChange(ctx context.Context, tx pgx.Tx, space, subject string) (*Change, error) {
+	var author string
+	err := tx.QueryRow(ctx, `SELECT author_did FROM messages WHERE uri = $1`, subject).Scan(&author)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &Change{Op: "update", Space: space, URI: subject, Author: author}, nil
+}
+
+// parseReaction checks a reaction record against the lexicon's limits. The
+// subject must be a message in the same space; createdAt is zero if it
+// doesn't parse.
+func parseReaction(rec map[string]any, space string) (subject, emoji string, created time.Time, ok bool) {
+	ref, _ := rec["subject"].(map[string]any)
+	subject, _ = ref["uri"].(string)
+	rest, inSpace := strings.CutPrefix(subject, space+"/")
+	parts := strings.Split(rest, "/")
+	if !inSpace || len(parts) != 3 || parts[1] != messageNSID {
+		return "", "", time.Time{}, false
+	}
+	if _, err := syntax.ParseDID(parts[0]); err != nil {
+		return "", "", time.Time{}, false
+	}
+	if _, err := syntax.ParseTID(parts[2]); err != nil {
+		return "", "", time.Time{}, false
+	}
+	emoji, _ = rec["emoji"].(string)
+	if emoji == "" || len(emoji) > 64 || !utf8.ValidString(emoji) || uniseg.GraphemeClusterCount(emoji) != 1 {
+		return "", "", time.Time{}, false
+	}
+	if s, _ := rec["createdAt"].(string); s != "" {
+		if dt, err := syntax.ParseDatetimeLenient(s); err == nil {
+			created = dt.Time()
+		}
+	}
+	return subject, emoji, created, true
 }
 
 func eq(a, b *string) bool { return (a == nil && b == nil) || (a != nil && b != nil && *a == *b) }

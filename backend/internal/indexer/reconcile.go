@@ -67,9 +67,9 @@ type truthSource interface {
 type truthSpace interface {
 	// writers lists the space's writers with their latest repo revision.
 	writers(ctx context.Context) ([]writerRev, error)
-	// messageOps lists author's chat message changes after revision since
-	// ("" for all of them), oldest first.
-	messageOps(ctx context.Context, author, since string) ([]messageOp, error)
+	// chatOps lists author's chat message and reaction changes after
+	// revision since ("" for all of them), oldest first.
+	chatOps(ctx context.Context, author, since string) ([]recordOp, error)
 }
 
 type writerRev struct {
@@ -80,10 +80,11 @@ type writerRev struct {
 // errRepoGone: the writer's repo no longer exists (a deleted account).
 var errRepoGone = errors.New("repo not found")
 
-type messageOp struct {
-	rev, rkey string
-	cid       string         // "" for a delete
-	value     map[string]any // the record (nil for a delete)
+type recordOp struct {
+	collection string // messageNSID or reactionNSID
+	rev, rkey  string
+	cid        string         // "" for a delete
+	value      map[string]any // the record (nil for a delete)
 }
 
 // reconcileInterval is how often the reconciler runs (0: off).
@@ -164,6 +165,7 @@ func (ix *Indexer) spacesToReconcile(ctx context.Context, full bool) ([]string, 
 		SELECT g.space_uri FROM groups g
 		WHERE g.status = 'ready' AND g.space_uri IS NOT NULL AND ($1
 			OR EXISTS (SELECT 1 FROM messages m WHERE m.space = g.space_uri AND m.indexed_at > now() - $2::interval)
+			OR EXISTS (SELECT 1 FROM reactions r WHERE r.space = g.space_uri AND r.indexed_at > now() - $2::interval)
 			OR EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = g.id
 				AND (gm.joined_at > now() - $2::interval OR gm.left_at > now() - $2::interval)))
 		ORDER BY g.space_uri`, full, activeWindow.String())
@@ -213,7 +215,7 @@ func (ix *Indexer) reconcileSpace(ctx context.Context, space string, seq uint64)
 		if w.removed || saved[w.author] == w.rev {
 			continue // membership is the group service's business (M2)
 		}
-		ops, err := ts.messageOps(ctx, w.author, saved[w.author])
+		ops, err := ts.chatOps(ctx, w.author, saved[w.author])
 		if errors.Is(err, errRepoGone) {
 			// A deleted account the space still lists as a writer (deleteAccount
 			// removes members first, so only an account deleted some other way).
@@ -243,17 +245,18 @@ func (ix *Indexer) reconcileSpace(ctx context.Context, space string, seq uint64)
 	return repairs, nil
 }
 
-// repairWriter applies the latest state of each of author's messages that
-// we lack or have out of date. settled is false if any change is too recent
+// repairWriter applies the latest state of each of author's messages and
+// reactions that we lack or have out of date. settled is false if any change is too recent
 // to judge (the stream may still be delivering it).
-func (ix *Indexer) repairWriter(ctx context.Context, space, author string, ops []messageOp, seq uint64) (n int, settled bool, err error) {
-	latest := map[string]messageOp{}
+func (ix *Indexer) repairWriter(ctx context.Context, space, author string, ops []recordOp, seq uint64) (n int, settled bool, err error) {
+	latest := map[string]recordOp{} // by collection/rkey
 	var order []string
 	for _, op := range ops {
-		if _, ok := latest[op.rkey]; !ok {
-			order = append(order, op.rkey)
+		key := op.collection + "/" + op.rkey
+		if _, ok := latest[key]; !ok {
+			order = append(order, key)
 		}
-		latest[op.rkey] = op
+		latest[key] = op
 	}
 	settled = true
 	now := time.Now()
@@ -261,17 +264,22 @@ func (ix *Indexer) repairWriter(ctx context.Context, space, author string, ops [
 	err = pgx.BeginFunc(ctx, ix.cfg.DB, func(tx pgx.Tx) error {
 		changes = changes[:0]
 		n = 0
-		for _, rkey := range order {
-			op := latest[rkey]
+		for _, key := range order {
+			op := latest[key]
+			rkey := op.rkey
 			if rev, err := syntax.ParseTID(op.rev); err == nil && now.Sub(rev.Time()) < reconcileGrace {
 				settled = false
 				continue
 			}
-			uri := space + "/" + author + "/" + messageNSID + "/" + rkey
+			uri := space + "/" + author + "/" + op.collection + "/" + rkey
+			table := "messages"
+			if op.collection == reactionNSID {
+				table = "reactions"
+			}
 			var cid *string
 			var deleted bool
 			var rowSeq int64
-			err := tx.QueryRow(ctx, `SELECT cid, deleted_at IS NOT NULL, seq FROM messages WHERE uri = $1`, uri).Scan(&cid, &deleted, &rowSeq)
+			err := tx.QueryRow(ctx, `SELECT cid, deleted_at IS NOT NULL, seq FROM `+table+` WHERE uri = $1`, uri).Scan(&cid, &deleted, &rowSeq)
 			exists := err == nil
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
@@ -298,7 +306,7 @@ func (ix *Indexer) repairWriter(ctx context.Context, space, author string, ops [
 			}
 			ev := jetstream.Event{
 				Space: space, DID: author, Seq: seq, TimeUS: now.UnixMicro(), Kind: jetstream.KindCommit,
-				Commit: &jetstream.Commit{Operation: operation, Collection: messageNSID, Rkey: rkey, CID: op.cid, Record: op.value},
+				Commit: &jetstream.Commit{Operation: operation, Collection: op.collection, Rkey: rkey, CID: op.cid, Record: op.value},
 			}
 			c, err := applyEvent(ctx, tx, &ev)
 			if err != nil {
@@ -314,8 +322,8 @@ func (ix *Indexer) repairWriter(ctx context.Context, space, author string, ops [
 			c.Backfill = late > backfillAfter
 			changes = append(changes, *c)
 			n++
-			slog.Warn("reconciler: repaired a message the stream missed",
-				"space", space, "author", author, "rkey", rkey, "op", c.Op, "late", late.String())
+			slog.Warn("reconciler: repaired a record the stream missed",
+				"space", space, "author", author, "collection", op.collection, "rkey", rkey, "op", c.Op, "late", late.String())
 		}
 		return nil
 	})
@@ -383,7 +391,7 @@ func (p pdsSpace) writers(ctx context.Context) ([]writerRev, error) {
 	}
 }
 
-func (p pdsSpace) messageOps(ctx context.Context, author, since string) ([]messageOp, error) {
+func (p pdsSpace) chatOps(ctx context.Context, author, since string) ([]recordOp, error) {
 	did, err := syntax.ParseDID(author)
 	if err != nil {
 		return nil, err
@@ -396,7 +404,7 @@ func (p pdsSpace) messageOps(ctx context.Context, author, since string) ([]messa
 		}
 		opts.Since = &tid
 	}
-	var out []messageOp
+	var out []recordOp
 	repo := p.s.Repo(did)
 	for {
 		page, err := repo.ListOps(ctx, opts)
@@ -407,10 +415,11 @@ func (p pdsSpace) messageOps(ctx context.Context, author, since string) ([]messa
 			return nil, err
 		}
 		for _, op := range page.Ops {
-			if op.Collection.String() != messageNSID {
+			coll := op.Collection.String()
+			if coll != messageNSID && coll != reactionNSID {
 				continue
 			}
-			m := messageOp{rev: op.Revision.String(), rkey: op.Rkey.String()}
+			m := recordOp{collection: coll, rev: op.Revision.String(), rkey: op.Rkey.String()}
 			if op.CID != nil {
 				m.cid = op.CID.String()
 				if len(op.Value) > 0 {
