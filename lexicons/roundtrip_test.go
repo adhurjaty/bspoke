@@ -23,6 +23,7 @@ const (
 	messageURI = space + "/did:plc:chnico7jc2ks2x5roas632ka/social.bspoke.chat.message/3n3x7xqjtpc2e"
 	cid        = "bafyreidg56eo7zynf6ihz4xb627vwoqf5idnevkmwp7sxc4tijg6xngbu4"
 	now        = "2026-12-05T21:00:00.000Z"
+	blobCID    = "bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy"
 )
 
 type record interface {
@@ -38,7 +39,9 @@ var cases = []struct {
 	{"message", `{"$type":"social.bspoke.chat.message","text":"see @s1b","topic":"trip-planning",
 		"facets":[{"index":{"byteStart":4,"byteEnd":8},"features":[{"$type":"app.bsky.richtext.facet#mention","did":"did:plc:chnico7jc2ks2x5roas632ka"}]}],
 		"reply":{"root":{"uri":"` + messageURI + `","cid":"` + cid + `"},"parent":{"uri":"` + messageURI + `","cid":"` + cid + `"}},
-		"embeds":[{"$type":"social.bspoke.chat.message#recordEmbed","record":{"uri":"` + messageURI + `","cid":"` + cid + `"}}],
+		"embeds":[{"$type":"social.bspoke.chat.message#recordEmbed","record":{"uri":"` + messageURI + `","cid":"` + cid + `"}},
+			{"$type":"social.bspoke.chat.message#imageEmbed","image":{"$type":"blob","ref":{"$link":"` + blobCID + `"},"mimeType":"image/gif","size":516111},
+			"alt":"a party","aspectRatio":{"width":220,"height":124}}],
 		"createdAt":"` + now + `"}`, func() record { return &bspoke.ChatMessage{} }},
 	{"reaction", `{"$type":"social.bspoke.chat.reaction","subject":{"uri":"` + messageURI + `","cid":"` + cid + `"},"emoji":"🎉","createdAt":"` + now + `"}`,
 		func() record { return &bspoke.ChatReaction{} }},

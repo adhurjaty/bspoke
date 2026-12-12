@@ -15,6 +15,7 @@ var types = []any{
 	bspoke.ChatDefs_MessageView{},
 	bspoke.ChatGetMessages_Output{},
 	bspoke.ChatMessage{},
+	bspoke.ChatMessage_AspectRatio{},
 	bspoke.ChatMessage_ImageEmbed{},
 	bspoke.ChatMessage_RecordEmbed{},
 	bspoke.ChatMessage_ReplyRef{},

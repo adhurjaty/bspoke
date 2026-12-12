@@ -80,7 +80,7 @@
     },
     "social.bspoke.chat.message": {
       "uri": "file://./schemas/social/bspoke/chat/message.json",
-      "cid": "bafyreiheftevf6rpi7m3bc3wjptprb4uyrt67xwc6xqgmnjlux43yube5m"
+      "cid": "bafyreiammcjriml7iw52apqpn3tuga3k22jizs3l4ob527xc2yewcu62ty"
     },
     "social.bspoke.chat.reaction": {
       "uri": "file://./schemas/social/bspoke/chat/reaction.json",

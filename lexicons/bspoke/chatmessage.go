@@ -32,6 +32,14 @@ type ChatMessage struct {
 	Topic *string `json:"topic,omitempty" cborgen:"topic,omitempty"`
 }
 
+// ChatMessage_AspectRatio is a "aspectRatio" in the social.bspoke.chat.message schema.
+//
+// Width and height as a ratio; the pixel size works. Same shape as app.bsky.embed.defs#aspectRatio.
+type ChatMessage_AspectRatio struct {
+	Height int64 `json:"height" cborgen:"height"`
+	Width  int64 `json:"width" cborgen:"width"`
+}
+
 type ChatMessage_Embeds_Elem struct {
 	ChatMessage_RecordEmbed *ChatMessage_RecordEmbed
 	ChatMessage_ImageEmbed  *ChatMessage_ImageEmbed
@@ -102,9 +110,11 @@ func (t *ChatMessage_Embeds_Elem) UnmarshalCBOR(r io.Reader) error {
 
 // ChatMessage_ImageEmbed is a "imageEmbed" in the social.bspoke.chat.message schema.
 type ChatMessage_ImageEmbed struct {
-	LexiconTypeID string           `json:"$type" cborgen:"$type,const=social.bspoke.chat.message#imageEmbed"`
-	Alt           *string          `json:"alt,omitempty" cborgen:"alt,omitempty"`
-	Image         *lexutil.LexBlob `json:"image" cborgen:"image"`
+	LexiconTypeID string  `json:"$type" cborgen:"$type,const=social.bspoke.chat.message#imageEmbed"`
+	Alt           *string `json:"alt,omitempty" cborgen:"alt,omitempty"`
+	// aspectRatio: The image's width and height, so clients can size it before it loads.
+	AspectRatio *ChatMessage_AspectRatio `json:"aspectRatio,omitempty" cborgen:"aspectRatio,omitempty"`
+	Image       *lexutil.LexBlob         `json:"image" cborgen:"image"`
 }
 
 // ChatMessage_RecordEmbed is a "recordEmbed" in the social.bspoke.chat.message schema.

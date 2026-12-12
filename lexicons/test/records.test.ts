@@ -2,6 +2,7 @@
 // at:space URIs and space refs as our PDS returns them.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { jsonToLex } from '@atproto/lex'
 import { social } from '../src/index.ts'
 
 const authority = 'did:plc:4l47hjzcimnaw32hda3bszem'
@@ -23,6 +24,17 @@ test('chat message: minimal, with topic, reply and record embed', () => {
     createdAt: now,
   })
   assert.ok(chat.message.$matches(full), JSON.stringify(chat.message.$safeValidate(full)))
+})
+
+test('chat message: image embed with and without aspect ratio', () => {
+  // As the PDS returns it in JSON; jsonToLex turns the $link into a CID.
+  const image = jsonToLex({ $type: 'blob', ref: { $link: 'bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy' }, mimeType: 'image/gif', size: 516111 })
+  const embed = (extra: object) => [{ $type: 'social.bspoke.chat.message#imageEmbed', image, alt: 'a party', ...extra }]
+  const withRatio = { $type: chat.message.$type, text: '', embeds: embed({ aspectRatio: { width: 220, height: 124 } }), createdAt: now }
+  assert.ok(chat.message.$matches(chat.message.$parse(withRatio)), JSON.stringify(chat.message.$safeValidate(withRatio)))
+  assert.ok(chat.message.$matches(chat.message.$parse({ ...withRatio, embeds: embed({}) })))
+  assert.equal(chat.message.$matches({ ...withRatio, embeds: embed({ aspectRatio: { width: 0, height: 124 } }) }), false)
+  assert.equal(chat.message.$matches({ ...withRatio, embeds: embed({ aspectRatio: { width: 220 } }) }), false)
 })
 
 test('chat message: rejects bad topic slug and over-long text', () => {
