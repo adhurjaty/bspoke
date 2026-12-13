@@ -3,9 +3,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ApiError, getMessages, type MessageView } from '@/lib/api';
 import type { AppSession } from '@/lib/app-session';
-import { deleteMessage, editMessage, messageUri, newMessage, sendMessage } from '@/lib/chat';
+import { deleteMessage, deleteReaction, editMessage, messageUri, newMessage, newReaction, sendMessage, sendReaction } from '@/lib/chat';
 import { apiErrorMessage } from '@/lib/errors';
 import { live } from '@/lib/live';
+import { planToggle, reactionKey, settle, withWanted, type ReactOp, type Wanted } from '@/lib/reactions';
 import { nextTid } from '@/lib/tid';
 
 /** How long a sent message waits for the backend before it's marked delayed. */
@@ -79,12 +80,27 @@ export type Chat = {
   edit: (m: MessageView, text: string) => Promise<string | null>;
   /** Deletes one of your messages; resolves to an error to show, or null. */
   remove: (m: MessageView) => Promise<string | null>;
+  /**
+   * Adds your reaction with emoji to m, or takes it back if you already
+   * reacted with it. Shown at once; sent now or when the connection is
+   * back. Returns an error to show instead, or null.
+   */
+  react: (m: MessageView, emoji: string) => string | null;
 };
 
 /** A topic's messages, newest first, and sending to it. */
 export function useChat(session: AppSession | null, space: string, topic: string): Chat {
   const [loaded, setLoaded] = useState<MessageView[] | null>(null);
   const [changes, setChanges] = useState<Map<string, Change>>(new Map());
+  // Reactions (M7 T4, see reactions.ts): what you asked for, shown until the
+  // backend agrees, and the writes still to send, in order.
+  const [wanted, setWanted] = useState<Map<string, Wanted>>(new Map());
+  const reactOps = useRef<ReactOp[]>([]);
+  const reacting = useRef(false);
+  const loadedRef = useRef(loaded);
+  useEffect(() => {
+    loadedRef.current = loaded;
+  }, [loaded]);
   const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -213,10 +229,16 @@ export function useChat(session: AppSession | null, space: string, topic: string
     }, [space, topic, loadNewest]),
   );
 
+  // What you want shown over the backend's reactions drops away once it
+  // agrees (and nothing for it is still to send).
+  useEffect(() => {
+    if (loaded && session) setWanted((w) => settle(w, loaded, session.did, reactOps.current));
+  }, [loaded, session]);
+
   // Local changes apply while the backend still has the version they were
   // made on; once it reports anything newer (our edit, or a later one), its
   // copy wins. A deleted message just stops appearing.
-  const messages =
+  const edited =
     loaded &&
     (changes.size === 0
       ? loaded
@@ -226,6 +248,8 @@ export function useChat(session: AppSession | null, space: string, topic: string
           if (c.kind === 'delete') return [];
           return [{ ...m, text: c.text, editedAt: m.editedAt ?? (new Date().toISOString() as MessageView['editedAt']) }];
         }));
+  const me = session?.did;
+  const messages = edited && me && wanted.size > 0 ? edited.map((m) => withWanted(m, me, wanted)) : edited;
 
   // The backend's copy's version (m may be shown with a change over it).
   const base = (m: MessageView) => version(loaded?.find((x) => x.uri === m.uri) ?? m);
@@ -327,12 +351,59 @@ export function useChat(session: AppSession | null, space: string, topic: string
     [session, space, topic],
   );
 
-  // Sends queued messages, oldest first, until one finds no connection.
+  // Sends queued reaction writes in order, until one finds no connection or
+  // the server is having trouble (the next flush tries again). A write the
+  // PDS refuses is dropped with the rest for its emoji, and what you wanted
+  // for it is forgotten, so the backend's copy shows again.
+  const flushReactions = useCallback(async () => {
+    if (!session || reacting.current) return;
+    reacting.current = true;
+    try {
+      while (reactOps.current.length > 0) {
+        const op = { ...reactOps.current[0], started: true };
+        // Marked before it's sent: a take-back from now on must delete it.
+        reactOps.current = reactOps.current.map((o) => (o.id === op.id ? op : o));
+        try {
+          if (op.kind === 'create') await sendReaction(session, space, newReaction({ uri: op.uri, cid: op.cid }, op.emoji), op.rkey);
+          else await deleteReaction(session, space, op.rkey);
+        } catch (e) {
+          const done =
+            e instanceof ApiError &&
+            ((op.kind === 'create' && e.error === 'RecordAlreadyExists') || (op.kind === 'delete' && e.error.includes('NotFound')));
+          if (!done) {
+            if (!(e instanceof ApiError)) {
+              setNet('down');
+              return;
+            }
+            if (e.status >= 500 || e.status === 429) return;
+            const key = reactionKey(op.uri, op.emoji);
+            reactOps.current = reactOps.current.filter((o) => reactionKey(o.uri, o.emoji) !== key);
+            setWanted((w) => {
+              const next = new Map(w);
+              next.delete(key);
+              return next;
+            });
+            setError(apiErrorMessage(e, 'react'));
+            continue;
+          }
+        }
+        reactOps.current = reactOps.current.filter((o) => o.id !== op.id);
+        reachable();
+      }
+    } finally {
+      reacting.current = false;
+      setWanted((w) => settle(w, loadedRef.current ?? [], session.did, reactOps.current));
+    }
+  }, [session, space]);
+
+  // Sends queued messages, oldest first, until one finds no connection;
+  // then queued reactions.
   const flush = useCallback(async () => {
     for (const o of outgoingRef.current) {
       if (o.state === 'queued' && !(await write(o))) return;
     }
-  }, [write]);
+    await flushReactions();
+  }, [write, flushReactions]);
   useEffect(() => {
     flushRef.current = flush;
   }, [flush]);
@@ -370,6 +441,22 @@ export function useChat(session: AppSession | null, space: string, topic: string
     write({ ...o, tries: 0 });
   };
 
+  const react = (m: MessageView, emoji: string): string | null => {
+    if (!session) return 'Sign in again to react.';
+    const backend = loaded?.find((x) => x.uri === m.uri) ?? m;
+    if (!backend.cid) return 'This message can’t take reactions yet.';
+    try {
+      newReaction({ uri: backend.uri, cid: backend.cid }, emoji); // a single emoji?
+    } catch {
+      return 'Pick a single emoji.';
+    }
+    const plan = planToggle(m, backend, emoji, session.did, reactOps.current, nextTid());
+    reactOps.current = plan.ops;
+    setWanted((w) => new Map(w).set(reactionKey(plan.wanted.uri, plan.wanted.emoji), plan.wanted));
+    if (!offline) flushReactions();
+    return null;
+  };
+
   const refresh = async () => {
     setRefreshing(true);
     await loadNewest();
@@ -392,7 +479,7 @@ export function useChat(session: AppSession | null, space: string, topic: string
     }
   };
 
-  return { messages, outgoing, error, offline, catchingUp: catchingUp && !offline, refreshing, refresh, loadOlder, send, retry, edit, remove };
+  return { messages, outgoing, error, offline, catchingUp: catchingUp && !offline, refreshing, refresh, loadOlder, send, retry, edit, remove, react };
 }
 
 // Merges a page into what's loaded (by URI, the page wins), newest first.

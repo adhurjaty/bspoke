@@ -6,6 +6,6 @@
     "app"
   ],
   "scripts": {
-    "check": "npm run -w @bspoke/lexicons check && npm run -w @bspoke/app typecheck && npm run -w @bspoke/app lint"
+    "check": "npm run -w @bspoke/lexicons check && npm run -w @bspoke/app typecheck && npm run -w @bspoke/app lint && npm run -w @bspoke/app test"
   }
 }

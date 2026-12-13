@@ -4,6 +4,7 @@ import { ApiError, timed } from '@/lib/api';
 import type { AppSession } from '@/lib/app-session';
 
 const message = social.bspoke.chat.message;
+const reaction = social.bspoke.chat.reaction;
 
 export type ChatMessage = social.bspoke.chat.message.Main;
 
@@ -44,6 +45,25 @@ export function editMessage(session: AppSession, space: string, uri: string, rec
 /** Deletes one of your messages from your repo; members stop seeing it. */
 export function deleteMessage(session: AppSession, space: string, uri: string): Promise<unknown> {
   return write(session, 'deleteRecord', { space, repo: session.did, collection: message.$type, rkey: rkeyOf(uri) });
+}
+
+/** Builds a reaction record (throws if it isn't valid, e.g. not a single emoji). */
+export function newReaction(subject: { uri: string; cid: string }, emoji: string, createdAt = new Date()) {
+  return reaction.$parse({ $type: reaction.$type, subject, emoji, createdAt: createdAt.toISOString() });
+}
+
+/**
+ * Writes a reaction to the group's space under rkey (a TID from nextTid).
+ * As with messages, sending the same rkey again fails with
+ * RecordAlreadyExists, so a retry can't make a second reaction.
+ */
+export function sendReaction(session: AppSession, space: string, record: ReturnType<typeof newReaction>, rkey: string): Promise<unknown> {
+  return write(session, 'createRecord', { space, repo: session.did, collection: reaction.$type, rkey, record });
+}
+
+/** Deletes one of your reaction records (taking a reaction back). */
+export function deleteReaction(session: AppSession, space: string, rkey: string): Promise<unknown> {
+  return write(session, 'deleteRecord', { space, repo: session.did, collection: reaction.$type, rkey });
 }
 
 /** The record key: the last segment of a message URI. */
