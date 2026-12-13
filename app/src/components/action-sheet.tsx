@@ -1,3 +1,4 @@
+import { type ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, useColorScheme, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -13,10 +14,13 @@ export type SheetAction = { label: string; destructive?: boolean; onPress: () =>
  */
 export function ActionSheet({
   title,
+  header,
   actions,
   onClose,
 }: {
   title?: string;
+  /** Shown under the title, above the actions (e.g. quick reactions). */
+  header?: ReactNode;
   actions: SheetAction[] | null; // null: hidden
   onClose: () => void;
 }) {
@@ -38,6 +42,7 @@ export function ActionSheet({
               {title}
             </ThemedText>
           ) : null}
+          {header}
           {actions?.map((a) => (
             <Pressable
               key={a.label}

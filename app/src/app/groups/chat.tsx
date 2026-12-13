@@ -16,6 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-screens/experimental';
 
 import { ActionSheet, type SheetAction } from '@/components/action-sheet';
+import { EmojiPicker, QuickReactions, ReactionChips } from '@/components/reactions';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -29,6 +30,9 @@ import { useChat, type Outgoing } from '@/lib/use-chat';
 // land on the wrong edges of an inverted list (it's flipped), so the chat
 // pads for both bars itself. Android's native tabs already pad the screen.
 const BARS = { top: Platform.OS === 'ios', bottom: Platform.OS === 'ios' };
+
+/** How long a long-press on a just-sent message waits for it to be confirmed. */
+const AWAIT_CONFIRM_MS = 5_000;
 
 type Row = { kind: 'message'; m: MessageView } | { kind: 'outgoing'; o: Outgoing };
 
@@ -67,7 +71,10 @@ export default function ChatScreen() {
       })
       .catch(() => {}); // the slug, no group name and no owner actions will do
   }, [session, space, topic]);
-  const [sheet, setSheet] = useState<{ title: string; actions: SheetAction[] } | null>(null);
+  // A message's long-press sheet (quick reactions and actions), and the
+  // message the full emoji picker is open for.
+  const [sheet, setSheet] = useState<{ m: MessageView; title: string; actions: SheetAction[] } | null>(null);
+  const [picking, setPicking] = useState<MessageView | null>(null);
   const label = names.topic ?? topic;
   const name = names.group;
   const theme = useTheme();
@@ -123,13 +130,29 @@ export default function ChatScreen() {
     setComposeError(null);
   };
 
-  // The message actions sheet, for your own messages.
-  const actions = (m: MessageView) =>
-    Alert.alert('Your message', undefined, [
-      { text: 'Cancel', style: 'cancel' },
+  // Adds or takes back a reaction; the change shows at once.
+  const react = (m: MessageView, emoji: string): string | null => {
+    const err = chat.react(m, emoji);
+    if (err) Alert.alert('Couldn’t react', err);
+    return err;
+  };
+
+  // The actions sheet for your own messages.
+  const actions = (m: MessageView) => {
+    const list: SheetAction[] = [
       {
-        text: 'Delete',
-        style: 'destructive',
+        label: 'Edit',
+        onPress: () => {
+          setEditing(m);
+          setDraft(m.text);
+          setComposeError(null);
+          // After the sheet has closed, or the focus goes nowhere.
+          setTimeout(() => input.current?.focus(), 250);
+        },
+      },
+      {
+        label: 'Delete',
+        destructive: true,
         onPress: () =>
           Alert.alert('Delete this message?', 'It’s removed for everyone in the group.', [
             { text: 'Cancel', style: 'cancel' },
@@ -144,17 +167,9 @@ export default function ChatScreen() {
             },
           ]),
       },
-      {
-        text: 'Edit',
-        onPress: () => {
-          setEditing(m);
-          setDraft(m.text);
-          setComposeError(null);
-          // After the alert has closed, or the focus goes nowhere.
-          setTimeout(() => input.current?.focus(), 250);
-        },
-      },
-    ]);
+    ];
+    setSheet({ m, title: `You: ${m.text.slice(0, 80)}`, actions: list });
+  };
 
   // The actions sheet for someone else's message.
   const others = (m: MessageView) => {
@@ -208,8 +223,32 @@ export default function ChatScreen() {
           ]),
       });
     }
-    setSheet({ title: `${who}: ${m.text.slice(0, 80)}`, actions: list });
+    setSheet({ m, title: `${who}: ${m.text.slice(0, 80)}`, actions: list });
   };
+
+  // A long-press on a message you've just sent, before the backend has
+  // confirmed it: its sheet opens once it's confirmed (usually a second or
+  // two), or a note says to try again if that takes longer.
+  const awaiting = useRef<{ uri: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const awaitConfirm = (uri: string) => {
+    if (awaiting.current) clearTimeout(awaiting.current.timer);
+    const timer = setTimeout(() => {
+      awaiting.current = null;
+      Alert.alert('Still sending', 'Try again in a moment.');
+    }, AWAIT_CONFIRM_MS);
+    awaiting.current = { uri, timer };
+  };
+  useEffect(() => {
+    const w = awaiting.current;
+    const m = w && chat.messages?.find((x) => x.uri === w.uri);
+    if (!w || !m) return;
+    clearTimeout(w.timer);
+    awaiting.current = null;
+    actions(m);
+    // actions is rebuilt each render; only a new message list matters here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat.messages]);
+  useEffect(() => () => clearTimeout(awaiting.current?.timer), []);
 
   const renderRow = ({ item }: { item: Row }) => {
     if (item.kind === 'message') {
@@ -217,10 +256,11 @@ export default function ChatScreen() {
       const mine = m.author.did === session?.did;
       const who = mine ? 'You' : m.author.handle ? `@${m.author.handle}` : m.author.did;
       return (
+        <View style={[styles.row, mine && styles.mine]}>
         <Pressable
           onLongPress={() => (mine ? actions(m) : others(m))}
-          accessibilityHint={mine ? 'Long-press to edit or delete' : 'Long-press to report or block'}
-          style={[styles.bubble, mine && styles.mine, { backgroundColor: mine ? theme.backgroundSelected : theme.backgroundElement }]}>
+          accessibilityHint={mine ? 'Long-press to react, edit or delete' : 'Long-press to react, report or block'}
+          style={[styles.bubble, { backgroundColor: mine ? theme.backgroundSelected : theme.backgroundElement }]}>
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
             {who}
             {m.author.isMember ? '' : ' (removed)'} · {time(m.sentAt)}
@@ -228,16 +268,23 @@ export default function ChatScreen() {
           </ThemedText>
           <ThemedText>{m.text}</ThemedText>
         </Pressable>
+        <ReactionChips m={m} me={session?.did} onToggle={(e) => react(m, e)} />
+        </View>
       );
     }
     const { o } = item;
     return (
       <Pressable
         onPress={() => chat.retry(o.id)}
+        onLongPress={
+          o.state === 'sending' || o.state === 'sent' || o.state === 'delayed'
+            ? () => awaitConfirm(o.uri)
+            : undefined
+        }
         disabled={o.state !== 'failed' && o.state !== 'queued'}
         accessibilityRole={o.state === 'failed' || o.state === 'queued' ? 'button' : undefined}
-        style={[styles.bubble, styles.mine, { backgroundColor: theme.backgroundSelected, opacity: o.state === 'sending' ? 0.6 : 1 }]}>
-        <ThemedText selectable>{o.text}</ThemedText>
+        style={[styles.row, styles.mine, styles.bubble, { backgroundColor: theme.backgroundSelected, opacity: o.state === 'sending' ? 0.6 : 1 }]}>
+        <ThemedText>{o.text}</ThemedText>
         <ThemedText type="small" themeColor="textSecondary" testID={`status-${o.state}`}>
           {STATUS[o.state]}
           {o.state === 'failed' && o.error ? `\n${o.error}` : ''}
@@ -343,7 +390,30 @@ export default function ChatScreen() {
           </View>
         </View>
       </SafeAreaView>
-      <ActionSheet title={sheet?.title} actions={sheet?.actions ?? null} onClose={() => setSheet(null)} />
+      <ActionSheet
+        title={sheet?.title}
+        header={
+          sheet && (
+            <QuickReactions
+              m={sheet.m}
+              me={session?.did}
+              onPick={(e) => {
+                setSheet(null);
+                react(sheet.m, e);
+              }}
+              onMore={() => {
+                const m = sheet.m;
+                setSheet(null);
+                // iOS won't present a modal while another is still closing.
+                setTimeout(() => setPicking(m), 350);
+              }}
+            />
+          )
+        }
+        actions={sheet?.actions ?? null}
+        onClose={() => setSheet(null)}
+      />
+      <EmojiPicker visible={picking !== null} onPick={(e) => (picking ? chat.react(picking, e) : null)} onClose={() => setPicking(null)} />
     </ThemedView>
   );
 }
@@ -359,8 +429,9 @@ function time(iso: string): string {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   list: { padding: Spacing.three, gap: Spacing.two },
-  bubble: { borderRadius: Spacing.three, padding: Spacing.two, paddingHorizontal: Spacing.three, gap: Spacing.half, maxWidth: '85%', alignSelf: 'flex-start' },
-  mine: { alignSelf: 'flex-end' },
+  row: { maxWidth: '85%', alignSelf: 'flex-start', alignItems: 'flex-start' },
+  mine: { alignSelf: 'flex-end', alignItems: 'flex-end' },
+  bubble: { borderRadius: Spacing.three, padding: Spacing.two, paddingHorizontal: Spacing.three, gap: Spacing.half },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.two, paddingVertical: Spacing.two, paddingHorizontal: Spacing.three },
   empty: { textAlign: 'center', padding: Spacing.four },
   error: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.one },
