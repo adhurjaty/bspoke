@@ -127,6 +127,9 @@ func (s *Service) hydrate(ctx context.Context, viewer syntax.DID, uris []string)
 		return nil, err
 	}
 	s.addHandles(ctx, views)
+	if err := s.addReactions(ctx, views); err != nil {
+		return nil, err
+	}
 	for _, u := range uris {
 		if it := byURI[u]; it != nil {
 			out = append(out, it)

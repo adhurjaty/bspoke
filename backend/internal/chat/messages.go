@@ -109,6 +109,9 @@ func (s *Service) Messages(ctx context.Context, caller syntax.DID, q Query) ([]*
 		next = encodeCursor(sents[q.Limit-1], out[q.Limit-1].Uri)
 	}
 	s.addHandles(ctx, out)
+	if err := s.addReactions(ctx, out); err != nil {
+		return nil, "", err
+	}
 	return out, next, nil
 }
 
@@ -141,6 +144,9 @@ func (s *Service) View(ctx context.Context, uri string) (*bspoke.ChatDefs_Messag
 		return nil, err
 	}
 	s.addHandles(ctx, out)
+	if err := s.addReactions(ctx, out); err != nil {
+		return nil, err
+	}
 	return out[0], nil
 }
 
@@ -196,6 +202,56 @@ func (s *Service) addHandles(ctx context.Context, msgs []*bspoke.ChatDefs_Messag
 		}
 		m.Author.Handle = h
 	}
+}
+
+// addReactions fills each message's reactions (M7-D1): one entry per emoji
+// in order of first use, each with its reactors oldest first. A person's
+// second record with the same emoji (two phones, say) is listed, so their
+// app can delete both to take it back, but counts once.
+func (s *Service) addReactions(ctx context.Context, msgs []*bspoke.ChatDefs_MessageView) error {
+	if len(msgs) == 0 {
+		return nil
+	}
+	byURI := make(map[string]*bspoke.ChatDefs_MessageView, len(msgs))
+	uris := make([]string, 0, len(msgs))
+	for _, m := range msgs {
+		byURI[m.Uri] = m
+		uris = append(uris, m.Uri)
+	}
+	rows, err := s.DB.Query(ctx, `
+		SELECT subject_uri, emoji, reactor_did, rkey FROM reactions
+		WHERE subject_uri = ANY($1) AND deleted_at IS NULL
+		ORDER BY subject_uri, sent_at, uri`, uris)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type key struct{ subject, emoji, did string }
+	seen := map[key]bool{}
+	for rows.Next() {
+		var subject, emoji, did, rkey string
+		if err := rows.Scan(&subject, &emoji, &did, &rkey); err != nil {
+			return err
+		}
+		m := byURI[subject]
+		var r *bspoke.ChatDefs_ReactionView
+		for _, e := range m.Reactions {
+			if e.Emoji == emoji {
+				r = e
+				break
+			}
+		}
+		if r == nil {
+			r = &bspoke.ChatDefs_ReactionView{Emoji: emoji}
+			m.Reactions = append(m.Reactions, r)
+		}
+		r.Reactors = append(r.Reactors, &bspoke.ChatDefs_ReactorView{Did: did, Rkey: rkey})
+		if k := (key{subject, emoji, did}); !seen[k] {
+			seen[k] = true
+			r.Count++
+		}
+	}
+	return rows.Err()
 }
 
 // A cursor is the last row's exact sent time and URI (the sort key),
