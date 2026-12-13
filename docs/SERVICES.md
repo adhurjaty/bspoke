@@ -189,6 +189,56 @@ Last reviewed 2026-12-10.
   `ghcr.io/bluesky-social/jetstream-spaces` (the sync service), both public.
   Other images come from Docker Hub (`postgres`, `caddy`, `alpine`, `busybox`).
 
+## Incidents
+
+### 2026-12-11 to 2026-12-13: nothing indexed for about 2½ days
+
+- **What users saw:** messages sent from 2026-12-11 06:04 UTC on stayed on
+  "Sent" and never appeared for anyone else. They were safe on the PDS the
+  whole time; only indexing had stopped. Found 2026-12-13 ~21:10 UTC while
+  testing M7 on an iPhone; fixed by 22:15.
+- **Cause:** a test account was deleted (our PDS) at 06:00. The PDS marked
+  it removed in its two group spaces' writer lists, correctly. The sync
+  service (jetstream-spaces) still tried to finish with it: it checked the
+  account's status (`getRepoStatus`) and handle about 45 times a second,
+  got `RepoNotFound` each time, and treated it as temporary. Two effects:
+  - **Rate limit.** The sync service and the API reach the PDS through the
+    proxy from the same Docker gateway address, so they share one per-IP
+    limit (3,000 requests per 5 minutes). The sync loop used it up, and the
+    API's sign-ins and delegations for the sync service got 429s.
+  - **A feedback loop in the API.** The sync service asks again as soon as a
+    delegation is refused, and the API asked the PDS every time: about 15
+    failed calls a second, 45,000 in three days. It used up the group
+    accounts' own sign-in allowances too.
+  - **No live stream.** The sync service never finished catching up, so it
+    later refused the indexer's live connection (503).
+- **Why nothing alerted:** `/health` stayed `ok`. The stream counted as
+  connected (it just carried no events), and the reconciler kept running;
+  its per-space errors don't fail `/health`.
+- **Fixes, in order:**
+  1. API: after a failed delegation, refuse that space from memory and
+     retry after 5 seconds, doubling up to 5 minutes; log once
+     (`5172d6b`).
+  2. PDS restarted to clear its in-memory rate-limit counts (it has no
+     Redis), then `PDS_RATE_LIMIT_BYPASS_IPS` set so our own services skip
+     the per-IP limit (`bde430d`, applied through the Coolify API, two more
+     restarts of ~15 s). The address they arrive as was found in the PDS's
+     request logs (`x-forwarded-for`); the PDS matches exact addresses only.
+     From then the reconciler indexed the missed messages.
+  3. Sync service reset: stopped, `/data/jetstream-spaces` moved aside to
+     `/data/jetstream-spaces.bak-20261213` in its volume, started. It rebuilt
+     in under a minute, seeing the deleted account as removed from the
+     start; the indexer replayed the new archive from the beginning. PDS
+     traffic fell from ~2,900 requests a minute to ~20, and a test message
+     was indexed in 0.4 s.
+- **Follow-ups:**
+  - `/health` should fail when the reconciler can't check any space for
+    a while, or when no event has arrived despite writes on the PDS.
+  - Deleting an account can still set off the sync service's loop. Until it
+    handles a deleted writer, check its logs after deleting an account, and
+    reset it as above if `RepoNotFound` errors repeat.
+  - Delete the `.bak-20261213` folder once things have stayed healthy.
+
 ## Not set up yet
 
 - **Google Play Console** (personal account, $25): the account exists, but
