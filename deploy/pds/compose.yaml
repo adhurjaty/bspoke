@@ -43,6 +43,14 @@ services:
       PDS_CRAWLERS: https://bsky.network
       PDS_INVITE_REQUIRED: "true"
       PDS_RATE_LIMITS_ENABLED: "true"
+      # Our own services (the sync service and the API) reach the PDS from
+      # this server through the proxy, and arrive as a Docker gateway
+      # address (10.0.5.1, seen in the PDS's x-forwarded-for; the others are
+      # in case the routing changes). They'd share one per-IP limit, which
+      # the sync service used up retrying a deleted account (2026-12-11 to
+      # -13) and starved the API's delegations, so nothing was indexed.
+      # Exact addresses only: the PDS doesn't match ranges.
+      PDS_RATE_LIMIT_BYPASS_IPS: 10.0.5.1,10.0.1.1,5.78.111.152
       LOG_ENABLED: "true"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/xrpc/_health || exit 1"]
