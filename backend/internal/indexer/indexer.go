@@ -38,6 +38,13 @@ const (
 	// sessionTTL is how long a group account's session is reused for
 	// delegations (the PDS rate-limits sign-ins; access tokens last longer).
 	sessionTTL = 30 * time.Minute
+	// After a failed delegation, requests for that space are refused
+	// without asking the PDS, for failBackoffMin doubling up to
+	// failBackoffMax. The sync service asks again as soon as it's refused,
+	// so without this a PDS rate limit (429) feeds itself: every retry is
+	// another request over the limit.
+	failBackoffMin = 5 * time.Second
+	failBackoffMax = 5 * time.Minute
 )
 
 // Spaces lists the spaces we manage and signs in as their owners.
@@ -96,11 +103,22 @@ type Indexer struct {
 
 	mu       sync.Mutex
 	sessions map[string]cachedSession // by space
+	failures map[string]failure       // by space: recent delegation failures
+	now      func() time.Time         // time.Now; tests override it
 	notify   chan string
 
 	truth  truthSource // the reconciler's view of the PDS (nil: off)
 	rec    reconcileState
 	stream streamState
+}
+
+// errBackingOff marks a delegation refused without asking the PDS.
+var errBackingOff = errors.New("backing off after a failure")
+
+type failure struct {
+	err     error
+	until   time.Time
+	backoff time.Duration
 }
 
 type cachedSession struct {
@@ -110,7 +128,7 @@ type cachedSession struct {
 
 // New validates cfg and returns an Indexer.
 func New(cfg Config) (*Indexer, error) {
-	ix := &Indexer{cfg: cfg, sessions: map[string]cachedSession{}, notify: make(chan string, 64)}
+	ix := &Indexer{cfg: cfg, sessions: map[string]cachedSession{}, failures: map[string]failure{}, now: time.Now, notify: make(chan string, 64)}
 	app, err := appclient.New(appclient.Config{SyncURL: cfg.SyncURL, BrokerSecret: cfg.BrokerSecret, Backend: broker{ix}})
 	if err != nil {
 		return nil, err
@@ -276,7 +294,9 @@ func (b broker) Authorize(ctx context.Context, req appclient.AuthorizationReques
 		return appclient.ErrSpaceNotManaged
 	}
 	if err != nil {
-		slog.Error("indexer: delegation", "space", space, "err", err)
+		if !errors.Is(err, errBackingOff) { // logged once when it started
+			slog.Error("indexer: delegation", "space", space, "err", err)
+		}
 		return appclient.ErrUnavailable
 	}
 	slog.Debug("indexer: authorized", "space", space)
@@ -284,8 +304,37 @@ func (b broker) Authorize(ctx context.Context, req appclient.AuthorizationReques
 }
 
 // delegation gets a delegation token for space, reusing the group account's
-// session and signing in again once if the PDS turns it down.
+// session and signing in again once if the PDS turns it down. After a
+// failure it backs off (failBackoffMin): until then it returns the same
+// error without asking the PDS.
 func (ix *Indexer) delegation(ctx context.Context, space string) (string, error) {
+	ix.mu.Lock()
+	f, failed := ix.failures[space]
+	ix.mu.Unlock()
+	if failed && ix.now().Before(f.until) {
+		return "", fmt.Errorf("%w: %w", errBackingOff, f.err)
+	}
+	token, err := ix.delegate(ctx, space)
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	switch {
+	case err == nil || errors.Is(err, groups.ErrGroupNotFound) || ctx.Err() != nil:
+		delete(ix.failures, space)
+	default:
+		backoff := failBackoffMin
+		if failed {
+			backoff = min(f.backoff*2, failBackoffMax)
+		}
+		ix.failures[space] = failure{err: err, until: ix.now().Add(backoff), backoff: backoff}
+		if !failed {
+			slog.Warn("indexer: delegation failing; backing off", "space", space, "for", backoff, "err", err)
+		}
+		return "", err
+	}
+	return token, err
+}
+
+func (ix *Indexer) delegate(ctx context.Context, space string) (string, error) {
 	for attempt := 0; ; attempt++ {
 		s, err := ix.session(ctx, space, attempt > 0)
 		if err != nil {
