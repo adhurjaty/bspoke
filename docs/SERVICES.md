@@ -185,9 +185,23 @@ Last reviewed 2026-12-10.
 
 ## Container registries
 
-- `ghcr.io/bluesky-social/pds:0.4` (the PDS) and
-  `ghcr.io/bluesky-social/jetstream-spaces` (the sync service), both public.
-  Other images come from Docker Hub (`postgres`, `caddy`, `alpine`, `busybox`).
+- `ghcr.io/bluesky-social/pds:0.4` (the PDS), public.
+- `ghcr.io/adhurjaty/bspoke-sync` (the sync service): upstream
+  `jetstream-spaces` at the commit we pin, plus the patches in
+  `deploy/sync/patches/`. Built from `deploy/sync/Dockerfile` by the
+  `sync image` workflow on pushes to `main` that touch it, and published under
+  the tag in `deploy/sync/IMAGE_TAG`; the workflow never overwrites a tag and
+  checks that `deploy/sync/compose.yaml` uses it. To change the image: edit the
+  Dockerfile or a patch, bump `IMAGE_TAG` and the compose tag together, push,
+  then apply the compose through the Coolify API and restart the service. The
+  local stack builds the same Dockerfile (`dev/sync.compose.yaml`).
+  - `repo-not-found-is-deleted.patch`: our PDS answers `getRepoStatus` for a
+    deleted account with `RepoNotFound`, and the DID still resolves to it, so
+    upstream never confirms the deletion and retries without end (the
+    2026-12-11 incident below). With the PDS's origin listed in
+    `JETSTREAM_SPACES_REPO_NOT_FOUND_IS_DELETED`, that answer counts as
+    deleted. Reproduced and fixed on the local stack (2026-12-23).
+- Other images come from Docker Hub (`postgres`, `caddy`, `alpine`, `busybox`).
 
 ## Incidents
 
@@ -234,9 +248,8 @@ Last reviewed 2026-12-10.
 - **Follow-ups:**
   - `/health` should fail when the reconciler can't check any space for
     a while, or when no event has arrived despite writes on the PDS.
-  - Deleting an account can still set off the sync service's loop. Until it
-    handles a deleted writer, check its logs after deleting an account, and
-    reset it as above if `RepoNotFound` errors repeat.
+  - Deleting an account set off the sync service's loop. Fixed by patching
+    the sync service (Container registries above).
   - Delete the `.bak-20261213` folder once things have stayed healthy.
 
 ## Not set up yet

@@ -62,9 +62,14 @@ services:
       pds: { condition: service_healthy }
 
   sync:
-    image: ghcr.io/bluesky-social/jetstream-spaces:7916fc1dad4476a09818550f9e52c7899ec26946
-    platform: linux/amd64 # no arm64 image; emulated on Apple silicon
+    # Production's image, built from deploy/sync (upstream plus our patches).
+    image: bspoke-sync:dev
+    build:
+      context: deploy/sync
+    platform: linux/amd64 # as production; emulated on Apple silicon
     network_mode: service:pds
+    environment:
+      JETSTREAM_SPACES_REPO_NOT_FOUND_IS_DELETED: http://localhost:2583
     configs:
       - source: sync-broker-token
         target: /broker-token

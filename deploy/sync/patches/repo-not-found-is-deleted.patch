@@ -1,0 +1,73 @@
+diff --git a/internal/core/account_recovery.go b/internal/core/account_recovery.go
+index bcf31b1..cbfb1ca 100644
+--- a/internal/core/account_recovery.go
++++ b/internal/core/account_recovery.go
+@@ -136,6 +136,10 @@ func (m *Manager) currentAccountStatus(ctx context.Context, did syntax.DID) (acc
+ 	client := atclient.NewAPIClient(host)
+ 	client.Client = m.sourceHTTPClient()
+ 	status, err := atproto.SyncGetRepoStatus(ctx, client, did.String())
++	if apiErrorName(err) == "RepoNotFound" && repoNotFoundMeansDeleted(host) {
++		account.Status = "deleted"
++		return account, nil
++	}
+ 	if err != nil {
+ 		return account, sourceFailure(fmt.Errorf("checking current PDS account status: %w", err))
+ 	}
+diff --git a/internal/core/repo_not_found.go b/internal/core/repo_not_found.go
+new file mode 100644
+index 0000000..87c510b
+--- /dev/null
++++ b/internal/core/repo_not_found.go
+@@ -0,0 +1,24 @@
++package core
++
++import (
++	"os"
++	"strings"
++)
++
++// repoNotFoundMeansDeleted reports whether host is listed in
++// JETSTREAM_SPACES_REPO_NOT_FOUND_IS_DELETED (comma-separated origins, such
++// as https://pds.example.com). The reference PDS answers getRepoStatus for a
++// deleted account with RepoNotFound rather than status "deleted", and the
++// account's DID still resolves to it, so without this a deletion is never
++// confirmed and the check is retried without end. List only hosts whose
++// accounts never move in from elsewhere: a migrating account can briefly be
++// missing from its new host.
++func repoNotFoundMeansDeleted(host string) bool {
++	host = strings.TrimRight(host, "/")
++	for _, listed := range strings.Split(os.Getenv("JETSTREAM_SPACES_REPO_NOT_FOUND_IS_DELETED"), ",") {
++		if listed = strings.TrimRight(strings.TrimSpace(listed), "/"); listed != "" && listed == host {
++			return true
++		}
++	}
++	return false
++}
+diff --git a/internal/core/repo_not_found_test.go b/internal/core/repo_not_found_test.go
+new file mode 100644
+index 0000000..b1669b0
+--- /dev/null
++++ b/internal/core/repo_not_found_test.go
+@@ -0,0 +1,22 @@
++package core
++
++import "testing"
++
++func TestRepoNotFoundMeansDeleted(t *testing.T) {
++	t.Setenv("JETSTREAM_SPACES_REPO_NOT_FOUND_IS_DELETED", " https://pds.example.com/ ,http://localhost:2583")
++	for host, want := range map[string]bool{
++		"https://pds.example.com":  true,
++		"https://pds.example.com/": true,
++		"http://localhost:2583":    true,
++		"https://bsky.social":      false,
++		"":                         false,
++	} {
++		if got := repoNotFoundMeansDeleted(host); got != want {
++			t.Errorf("repoNotFoundMeansDeleted(%q) = %v, want %v", host, got, want)
++		}
++	}
++	t.Setenv("JETSTREAM_SPACES_REPO_NOT_FOUND_IS_DELETED", "")
++	if repoNotFoundMeansDeleted("") {
++		t.Error("an empty list matched an empty host")
++	}
++}

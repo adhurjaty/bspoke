@@ -1,0 +1,44 @@
+# Builds our jetstream-spaces image (deploy/sync/Dockerfile: upstream at a
+# pinned commit plus deploy/sync/patches) and publishes it to GHCR under the
+# tag in deploy/sync/IMAGE_TAG. A published tag is never overwritten: change
+# the Dockerfile or a patch, bump IMAGE_TAG, and point compose.yaml at it.
+name: sync image
+
+on:
+  push:
+    branches: [main]
+    paths: [deploy/sync/Dockerfile, deploy/sync/patches/**, deploy/sync/IMAGE_TAG]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tag
+        id: tag
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/bspoke-sync:$(cat deploy/sync/IMAGE_TAG)"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          grep -qF "image: $image" deploy/sync/compose.yaml || { echo "compose.yaml doesn't use $image"; exit 1; }
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Refuse to overwrite a published tag
+        run: |
+          if docker manifest inspect "${{ steps.tag.outputs.image }}" >/dev/null 2>&1; then
+            echo "${{ steps.tag.outputs.image }} is already published; bump deploy/sync/IMAGE_TAG"; exit 1
+          fi
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: deploy/sync
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.tag.outputs.image }}

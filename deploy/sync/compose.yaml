@@ -23,8 +23,14 @@ services:
       - umask 077 && printf %s "$$BROKER_TOKEN" > /data/broker-token && chown 65532:65532 /data /data/broker-token
 
   bspoke-sync:
-    image: ghcr.io/bluesky-social/jetstream-spaces:7916fc1dad4476a09818550f9e52c7899ec26946
+    # Upstream 7916fc1 with our patches (deploy/sync/Dockerfile, built and
+    # published by .github/workflows/sync-image.yml; tag in IMAGE_TAG).
+    image: ghcr.io/adhurjaty/bspoke-sync:7916fc1-bspoke.1
     restart: unless-stopped
+    environment:
+      # Our PDS answers RepoNotFound for a deleted account; count that as
+      # deleted (patches/repo-not-found-is-deleted.patch).
+      JETSTREAM_SPACES_REPO_NOT_FOUND_IS_DELETED: https://pds.bspoke.social
     depends_on:
       init-broker-token:
         condition: service_completed_successfully
