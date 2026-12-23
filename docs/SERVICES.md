@@ -201,6 +201,14 @@ Last reviewed 2026-12-10.
     2026-12-11 incident below). With the PDS's origin listed in
     `JETSTREAM_SPACES_REPO_NOT_FOUND_IS_DELETED`, that answer counts as
     deleted. Reproduced and fixed on the local stack (2026-12-23).
+  - Not patched: when a group is deleted (its last member leaves, or an
+    account deletion takes a group nobody else is in), the sync service keeps
+    asking for the space until its next catalogue check (up to a minute; our
+    API answers `SpaceNotManaged`, and it logs "space authorization stopped"
+    about once a second), withdraws it, then exits with code 0. Docker's
+    restart policy brings it back `steady` in about 7 s and the indexer
+    resumes from its cursor, so a group deletion costs about 10 s of indexing
+    delay. Seen on production and reproduced on the local stack (2026-12-23).
 - Other images come from Docker Hub (`postgres`, `caddy`, `alpine`, `busybox`).
 
 ## Incidents

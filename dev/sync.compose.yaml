@@ -67,6 +67,9 @@ services:
     build:
       context: deploy/sync
     platform: linux/amd64 # as production; emulated on Apple silicon
+    # As production: it exits cleanly after withdrawing a deleted group's
+    # space (docs/SERVICES.md, Container registries) and expects a restart.
+    restart: unless-stopped
     network_mode: service:pds
     environment:
       JETSTREAM_SPACES_REPO_NOT_FOUND_IS_DELETED: http://localhost:2583
