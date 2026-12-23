@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput } from 'react-native';
 
+import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -37,7 +38,7 @@ export default function AddTopicScreen() {
   return (
     <ThemedView style={styles.container}>
       {/* A ScrollView so iOS insets the form below the sheet's header. */}
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
+      <KeyboardScrollView sheet contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.form}>
         <TextInput
           value={name}
           onChangeText={setName}
@@ -66,7 +67,7 @@ export default function AddTopicScreen() {
           )}
         </Pressable>
         {error && <ThemedText type="small">{error}</ThemedText>}
-      </ScrollView>
+      </KeyboardScrollView>
     </ThemedView>
   );
 }

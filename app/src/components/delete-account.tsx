@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -89,46 +90,44 @@ export function DeleteAccount({ onClose }: { onClose: () => void }) {
               <ThemedText type="linkPrimary">Cancel</ThemedText>
             </Pressable>
           </View>
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
-            <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
-              <ThemedText type="subtitle">Delete your account?</ThemedText>
-              <ThemedText themeColor="textSecondary">This happens right away and can’t be undone. What goes:</ThemedText>
-              {points.map((p) => (
-                <View key={p} style={styles.point}>
-                  <ThemedText themeColor="textSecondary">•</ThemedText>
-                  <ThemedText style={styles.flex}>{p}</ThemedText>
-                </View>
-              ))}
-              {kind === 'apple' ? (
-                <ThemedText type="small" themeColor="textSecondary">
-                  Apple will ask you to confirm. That also removes bspoke from your Apple Account.
-                </ThemedText>
-              ) : (
-                <TextInput
-                  value={typed}
-                  onChangeText={setTyped}
-                  placeholder={`Type “${CONFIRM_WORD}” to confirm`}
-                  placeholderTextColor={theme.textSecondary}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  editable={!busy}
-                  returnKeyType="done"
-                  onSubmitEditing={submit}
-                  accessibilityLabel={`Type ${CONFIRM_WORD} to confirm`}
-                  style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
-                />
-              )}
-              {error && <ThemedText type="small">{error}</ThemedText>}
-              <Pressable
-                onPress={submit}
-                disabled={!confirmed || busy}
-                accessibilityRole="button"
-                accessibilityLabel="Delete account"
-                style={[styles.button, { opacity: !confirmed || busy ? 0.4 : 1 }]}>
-                {busy ? <ActivityIndicator color="#fff" /> : <ThemedText type="smallBold" style={styles.buttonText}>Delete account</ThemedText>}
-              </Pressable>
-            </ScrollView>
-          </KeyboardAvoidingView>
+          <KeyboardScrollView sheet contentContainerStyle={styles.form}>
+            <ThemedText type="subtitle">Delete your account?</ThemedText>
+            <ThemedText themeColor="textSecondary">This happens right away and can’t be undone. What goes:</ThemedText>
+            {points.map((p) => (
+              <View key={p} style={styles.point}>
+                <ThemedText themeColor="textSecondary">•</ThemedText>
+                <ThemedText style={styles.flex}>{p}</ThemedText>
+              </View>
+            ))}
+            {kind === 'apple' ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                Apple will ask you to confirm. That also removes bspoke from your Apple Account.
+              </ThemedText>
+            ) : (
+              <TextInput
+                value={typed}
+                onChangeText={setTyped}
+                placeholder={`Type “${CONFIRM_WORD}” to confirm`}
+                placeholderTextColor={theme.textSecondary}
+                autoCapitalize="none"
+                autoCorrect={false}
+                editable={!busy}
+                returnKeyType="done"
+                onSubmitEditing={submit}
+                accessibilityLabel={`Type ${CONFIRM_WORD} to confirm`}
+                style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
+              />
+            )}
+            {error && <ThemedText type="small">{error}</ThemedText>}
+            <Pressable
+              onPress={submit}
+              disabled={!confirmed || busy}
+              accessibilityRole="button"
+              accessibilityLabel="Delete account"
+              style={[styles.button, { opacity: !confirmed || busy ? 0.4 : 1 }]}>
+              {busy ? <ActivityIndicator color="#fff" /> : <ThemedText type="smallBold" style={styles.buttonText}>Delete account</ThemedText>}
+            </Pressable>
+          </KeyboardScrollView>
         </SafeAreaView>
       </ThemedView>
     </Modal>

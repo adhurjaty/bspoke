@@ -3,13 +3,13 @@ import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
-  ScrollView,
   StyleSheet,
   Switch,
   TextInput,
   View,
 } from 'react-native';
 
+import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -66,7 +66,7 @@ export default function NewSubgroupScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
+      <KeyboardScrollView sheet contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.form}>
         <TextInput
           value={name}
           onChangeText={setName}
@@ -129,7 +129,7 @@ export default function NewSubgroupScreen() {
           )}
         </Pressable>
         {error && <ThemedText type="small">{error}</ThemedText>}
-      </ScrollView>
+      </KeyboardScrollView>
     </ThemedView>
   );
 }

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
@@ -63,7 +64,7 @@ export function ChooseHandle() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.form}>
+        <KeyboardScrollView contentContainerStyle={styles.form}>
           <ThemedText type="subtitle">{firstTime ? 'Choose your handle' : 'Change your handle'}</ThemedText>
           <ThemedText themeColor="textSecondary">
             {firstTime
@@ -119,7 +120,7 @@ export function ChooseHandle() {
             </Pressable>
           ) : null}
           {error && <ThemedText type="small">{error}</ThemedText>}
-        </KeyboardAvoidingView>
+        </KeyboardScrollView>
       </SafeAreaView>
     </ThemedView>
   );
@@ -130,7 +131,7 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, maxWidth: MaxContentWidth, paddingHorizontal: Spacing.four },
   // Full height, so the keyboard's padding lifts the form clear of it. A
   // form-sized view re-centred in the screen only rose about half as far.
-  form: { flex: 1, justifyContent: 'center', gap: Spacing.three },
+  form: { flexGrow: 1, justifyContent: 'center', gap: Spacing.three },
   field: {
     flexDirection: 'row',
     alignItems: 'center',

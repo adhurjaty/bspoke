@@ -2,9 +2,10 @@ import { Roboto_500Medium, useFonts } from '@expo-google-fonts/roboto';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
@@ -62,7 +63,7 @@ export function SignIn() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.form}>
+        <KeyboardScrollView contentContainerStyle={styles.form}>
           <ThemedText type="title">bspoke</ThemedText>
           {invite && preview.status === 'ok' && (
             <ThemedText>
@@ -108,7 +109,10 @@ export function SignIn() {
             ) : (
               <>
                 <Image source={require('@/assets/images/google-g.png')} style={styles.googleLogo} />
-                <ThemedText style={[styles.googleText, { color: g.text }, roboto && { fontFamily: 'Roboto_500Medium' }]}>
+                {/* Next to Apple's button, which keeps its size, so this barely grows. */}
+                <ThemedText
+                  maxFontSizeMultiplier={1.3}
+                  style={[styles.googleText, { color: g.text }, roboto && { fontFamily: 'Roboto_500Medium' }]}>
                   Continue with Google
                 </ThemedText>
               </>
@@ -148,7 +152,7 @@ export function SignIn() {
             )}
           </Pressable>
           {error && <ThemedText type="small">{error}</ThemedText>}
-        </KeyboardAvoidingView>
+        </KeyboardScrollView>
       </SafeAreaView>
     </ThemedView>
   );
@@ -175,7 +179,7 @@ function signInError(e: unknown): string {
 const styles = StyleSheet.create({
   container: { flex: 1, flexDirection: 'row', justifyContent: 'center' },
   safeArea: { flex: 1, maxWidth: MaxContentWidth, paddingHorizontal: Spacing.four, justifyContent: 'center' },
-  form: { gap: Spacing.three },
+  form: { flexGrow: 1, justifyContent: 'center', gap: Spacing.three },
   input: { borderRadius: Spacing.three, paddingHorizontal: Spacing.three, paddingVertical: Spacing.three, fontSize: 16 },
   button: { borderRadius: Spacing.three, paddingVertical: Spacing.three, alignItems: 'center' },
   secondary: { borderWidth: 1 },

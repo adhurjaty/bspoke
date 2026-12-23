@@ -358,7 +358,8 @@ const styles = StyleSheet.create({
   button: { flex: 1, borderRadius: Spacing.three, paddingVertical: Spacing.three, alignItems: 'center' },
   secondary: { borderWidth: 1 },
   leave: { flex: 0, marginTop: Spacing.three },
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  // Wraps, so the action moves under the heading at large text sizes.
+  sectionHeader: { flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.two, justifyContent: 'space-between', alignItems: 'center' },
   member: { borderRadius: Spacing.three, padding: Spacing.three, flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   memberText: { flex: 1, gap: Spacing.half },
 });

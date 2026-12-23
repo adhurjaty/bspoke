@@ -8,10 +8,20 @@ export type ThemedTextProps = TextProps & {
   themeColor?: ThemeColor;
 };
 
+// Headings start large, so they stop growing sooner than body text: at the
+// largest text sizes they'd otherwise break mid-word.
+const MAX_SCALE: Partial<Record<NonNullable<ThemedTextProps['type']>, number>> = { title: 1.6, subtitle: 2 };
+
 export function ThemedText({ style, type = 'default', themeColor, ...rest }: ThemedTextProps) {
   const theme = useTheme();
 
-  return <Text style={[{ color: theme[themeColor ?? 'text'] }, styles[type], style]} {...rest} />;
+  return (
+    <Text
+      style={[{ color: theme[themeColor ?? 'text'] }, styles[type], style]}
+      maxFontSizeMultiplier={MAX_SCALE[type]}
+      {...rest}
+    />
+  );
 }
 
 const styles = StyleSheet.create({

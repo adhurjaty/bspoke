@@ -89,34 +89,37 @@ export default function HomeScreen() {
             </ThemedText>
           </Pressable>
         </View>
-        {showAccount && session && (
-          <ThemedView type="backgroundElement" style={styles.account}>
-            <Account session={session} />
-          </ThemedView>
-        )}
-        {home.error && (
-          <ThemedText type="small" style={styles.pad}>
-            {home.error}
-          </ThemedText>
-        )}
-        {home.items === null && !home.error ? (
-          <ActivityIndicator style={styles.container} />
-        ) : (
-          <FlatList
-            data={home.items ?? []}
-            keyExtractor={(it) => it.message.uri}
-            renderItem={renderItem}
-            contentContainerStyle={styles.list}
-            onEndReached={home.loadOlder}
-            onEndReachedThreshold={0.5}
-            refreshControl={<RefreshControl refreshing={home.refreshing} onRefresh={home.refresh} />}
-            ListEmptyComponent={
+        {/* The account panel and any error scroll with the feed, so all of the
+            panel can be reached at large text sizes. */}
+        <FlatList
+          data={home.items ?? []}
+          keyExtractor={(it) => it.message.uri}
+          renderItem={renderItem}
+          contentContainerStyle={styles.list}
+          onEndReached={home.loadOlder}
+          onEndReachedThreshold={0.5}
+          refreshControl={<RefreshControl refreshing={home.refreshing} onRefresh={home.refresh} />}
+          ListHeaderComponent={
+            <>
+              {showAccount && session && (
+                <ThemedView type="backgroundElement" style={styles.account}>
+                  <Account session={session} />
+                </ThemedView>
+              )}
+              {home.error && <ThemedText type="small">{home.error}</ThemedText>}
+            </>
+          }
+          ListHeaderComponentStyle={styles.listHeader}
+          ListEmptyComponent={
+            home.items === null && !home.error ? (
+              <ActivityIndicator style={styles.empty} />
+            ) : (
               <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
                 Messages from all your groups and subgroups show up here, newest first. New here? Start a group in Groups, or open an invite link.
               </ThemedText>
-            }
-          />
-        )}
+            )
+          }
+        />
       </SafeAreaView>
     </ThemedView>
   );
@@ -133,15 +136,18 @@ function time(iso: string): string {
 const styles = StyleSheet.create({
   container: { flex: 1, flexDirection: 'row', justifyContent: 'center' },
   safeArea: { flex: 1, maxWidth: MaxContentWidth },
+  // Wraps, so Account stays on screen under a large-text "Home".
   header: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: Spacing.three,
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
   },
-  account: { marginHorizontal: Spacing.three, borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.two },
-  pad: { paddingHorizontal: Spacing.three },
+  account: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.two },
+  listHeader: { gap: Spacing.two },
   list: { padding: Spacing.three, gap: Spacing.two, paddingBottom: BottomTabInset + Spacing.three },
   item: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.half },
   empty: { textAlign: 'center', padding: Spacing.four },

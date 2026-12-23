@@ -4,7 +4,7 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Vie
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { HeaderMaxFontScale, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { getGroups, type Group } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/errors';
@@ -54,7 +54,9 @@ export default function GroupsScreen() {
               accessibilityRole="button"
               accessibilityLabel="New group"
               hitSlop={Spacing.three}>
-              <ThemedText type="smallBold">New</ThemedText>
+              <ThemedText type="smallBold" maxFontSizeMultiplier={HeaderMaxFontScale}>
+                New
+              </ThemedText>
             </Pressable>
           ),
         }}

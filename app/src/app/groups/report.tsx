@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
+import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -42,64 +43,62 @@ export default function ReportScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.container}>
-        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
-          {text ? (
-            <View style={[styles.quote, { backgroundColor: theme.backgroundElement }]}>
-              {author ? (
-                <ThemedText type="small" themeColor="textSecondary">
-                  {author}
-                </ThemedText>
-              ) : null}
-              <ThemedText numberOfLines={4}>{text}</ThemedText>
-            </View>
-          ) : null}
-          <ThemedText type="smallBold">What’s wrong with it?</ThemedText>
-          {REASONS.map((r) => (
-            <Pressable
-              key={r.value}
-              onPress={() => setReason(r.value)}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: reason === r.value }}
-              style={[
-                styles.option,
-                { backgroundColor: theme.backgroundElement, borderColor: reason === r.value ? theme.text : 'transparent' },
-              ]}>
-              <ThemedText>{r.label}</ThemedText>
-              {reason === r.value && <ThemedText type="smallBold">✓</ThemedText>}
-            </Pressable>
-          ))}
-          <TextInput
-            value={note}
-            onChangeText={setNote}
-            placeholder="Add a note for the owner (optional)"
-            placeholderTextColor={theme.textSecondary}
-            maxLength={300}
-            multiline
-            editable={!busy}
-            accessibilityLabel="Note"
-            style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
-          />
-          <ThemedText type="small" themeColor="textSecondary">
-            Only the group’s owner sees reports. If they take the message down, it’s hidden in bspoke for everyone; the author’s copy of it stays in their account.
-          </ThemedText>
-          {error && <ThemedText type="small">{error}</ThemedText>}
-          <Pressable
-            onPress={submit}
-            disabled={!reason || busy}
-            accessibilityRole="button"
-            accessibilityLabel="Send report"
-            style={[styles.button, { backgroundColor: theme.text, opacity: !reason || busy ? 0.4 : 1 }]}>
-            {busy ? (
-              <ActivityIndicator color={theme.background} />
-            ) : (
-              <ThemedText type="smallBold" style={{ color: theme.background }}>
-                Send report
+      <KeyboardScrollView sheet contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.form}>
+        {text ? (
+          <View style={[styles.quote, { backgroundColor: theme.backgroundElement }]}>
+            {author ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                {author}
               </ThemedText>
-            )}
+            ) : null}
+            <ThemedText numberOfLines={4}>{text}</ThemedText>
+          </View>
+        ) : null}
+        <ThemedText type="smallBold">What’s wrong with it?</ThemedText>
+        {REASONS.map((r) => (
+          <Pressable
+            key={r.value}
+            onPress={() => setReason(r.value)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: reason === r.value }}
+            style={[
+              styles.option,
+              { backgroundColor: theme.backgroundElement, borderColor: reason === r.value ? theme.text : 'transparent' },
+            ]}>
+            <ThemedText>{r.label}</ThemedText>
+            {reason === r.value && <ThemedText type="smallBold">✓</ThemedText>}
           </Pressable>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        ))}
+        <TextInput
+          value={note}
+          onChangeText={setNote}
+          placeholder="Add a note for the owner (optional)"
+          placeholderTextColor={theme.textSecondary}
+          maxLength={300}
+          multiline
+          editable={!busy}
+          accessibilityLabel="Note"
+          style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
+        />
+        <ThemedText type="small" themeColor="textSecondary">
+          Only the group’s owner sees reports. If they take the message down, it’s hidden in bspoke for everyone; the author’s copy of it stays in their account.
+        </ThemedText>
+        {error && <ThemedText type="small">{error}</ThemedText>}
+        <Pressable
+          onPress={submit}
+          disabled={!reason || busy}
+          accessibilityRole="button"
+          accessibilityLabel="Send report"
+          style={[styles.button, { backgroundColor: theme.text, opacity: !reason || busy ? 0.4 : 1 }]}>
+          {busy ? (
+            <ActivityIndicator color={theme.background} />
+          ) : (
+            <ThemedText type="smallBold" style={{ color: theme.background }}>
+              Send report
+            </ThemedText>
+          )}
+        </Pressable>
+      </KeyboardScrollView>
     </ThemedView>
   );
 }

@@ -2,7 +2,7 @@ import { router, Stack } from 'expo-router';
 import { Platform, Pressable } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
+import { HeaderMaxFontScale, Spacing } from '@/constants/theme';
 
 // iOS sheets have no back button; swiping down isn't obvious, so they get a
 // Cancel. Android's modals keep their back arrow.
@@ -13,7 +13,7 @@ const modal = (title: string) => ({
     Platform.OS === 'ios'
       ? () => (
           <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={Spacing.two}>
-            <ThemedText>Cancel</ThemedText>
+            <ThemedText maxFontSizeMultiplier={HeaderMaxFontScale}>Cancel</ThemedText>
           </Pressable>
         )
       : undefined,

@@ -61,3 +61,7 @@ export const Spacing = {
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;
+
+// The header bar doesn't grow with the text size, so its buttons' text stops
+// growing here instead of being clipped.
+export const HeaderMaxFontScale = 1.5;

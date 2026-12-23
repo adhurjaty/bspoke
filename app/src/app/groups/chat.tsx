@@ -4,7 +4,6 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
-  Keyboard,
   Platform,
   Pressable,
   RefreshControl,
@@ -19,7 +18,8 @@ import { ActionSheet, type SheetAction } from '@/components/action-sheet';
 import { EmojiPicker, QuickReactions, ReactionChips } from '@/components/reactions';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { HeaderMaxFontScale, Spacing } from '@/constants/theme';
+import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
 import { blockAccount, findGroup, getGroups, takedown, type MessageView } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/errors';
@@ -85,24 +85,8 @@ export default function ChatScreen() {
   const [editing, setEditing] = useState<MessageView | null>(null);
   const [saving, setSaving] = useState(false);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
-  // Pad by the keyboard's actual overlap with this view, measured in the
-  // window. KeyboardAvoidingView measures against its parent, which is wrong
-  // both edge to edge on Android and under iOS's overlaid bars.
-  const container = useRef<ComponentRef<typeof View>>(null);
-  const [keyboardInset, setKeyboardInset] = useState(0);
-  useEffect(() => {
-    // iOS announces the keyboard before it moves; Android only once it's up.
-    const ios = Platform.OS === 'ios';
-    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => {
-      // The measured box includes the padding, so this holds while padded too.
-      container.current?.measureInWindow((_x, y, _w, h) => setKeyboardInset(Math.max(0, y + h - e.endCoordinates.screenY)));
-    });
-    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardInset(0));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
+  // Pad by the keyboard's overlap with this view.
+  const { ref: container, inset: keyboardInset } = useKeyboardInset();
 
   // Inverted list: index 0 is at the bottom, so newest first, ours last sent at the very bottom.
   const rows: Row[] = [
@@ -307,7 +291,7 @@ export default function ChatScreen() {
                     onPress={() => router.push({ pathname: '/groups/[space]', params: { space } })}
                     accessibilityRole="button"
                     hitSlop={Spacing.two}>
-                    <ThemedText type="small" themeColor="textSecondary">
+                    <ThemedText type="small" themeColor="textSecondary" maxFontSizeMultiplier={HeaderMaxFontScale}>
                       Group
                     </ThemedText>
                   </Pressable>

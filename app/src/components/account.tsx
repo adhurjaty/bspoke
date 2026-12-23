@@ -131,7 +131,8 @@ function who(b: BlockView): string {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.two },
+  // Wraps, so the toggle moves under its label at large text sizes.
+  row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.two },
   blocks: { gap: Spacing.one },
   flex: { flex: 1 },
   actions: { flexDirection: 'row', gap: Spacing.four },
