@@ -88,7 +88,9 @@ export function ChooseHandle() {
               accessibilityLabel="Handle"
               style={[styles.input, { color: theme.text }]}
             />
-            <ThemedText themeColor="textSecondary">.{domain}</ThemedText>
+            <ThemedText themeColor="textSecondary" maxFontSizeMultiplier={2} style={styles.domain}>
+              .{domain}
+            </ThemedText>
           </View>
           {name.length > 0 && problem ? (
             <ThemedText type="small" themeColor="textSecondary">
@@ -107,7 +109,7 @@ export function ChooseHandle() {
             {busy ? (
               <ActivityIndicator color={theme.background} />
             ) : (
-              <ThemedText type="smallBold" style={{ color: theme.background }}>
+              <ThemedText type="smallBold" style={[styles.buttonText, { color: theme.background }]}>
                 {unchanged ? (firstTime ? `Keep @${current}` : 'Done') : `Use @${name}.${domain}`}
               </ThemedText>
             )}
@@ -132,13 +134,18 @@ const styles = StyleSheet.create({
   // Full height, so the keyboard's padding lifts the form clear of it. A
   // form-sized view re-centred in the screen only rose about half as far.
   form: { flexGrow: 1, justifyContent: 'center', gap: Spacing.three },
+  // Wraps, so at large text sizes the domain moves under the name instead of
+  // squeezing the field to nothing.
   field: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     borderRadius: Spacing.three,
     paddingHorizontal: Spacing.three,
   },
-  input: { flex: 1, paddingVertical: Spacing.three, fontSize: 16 },
-  button: { borderRadius: Spacing.three, paddingVertical: Spacing.three, alignItems: 'center' },
+  input: { flexGrow: 1, minWidth: '50%', paddingVertical: Spacing.three, fontSize: 16 },
+  domain: { paddingBottom: Spacing.one },
+  button: { borderRadius: Spacing.three, padding: Spacing.three, alignItems: 'center' },
+  buttonText: { textAlign: 'center' },
   cancel: { alignItems: 'center', paddingVertical: Spacing.two },
 });
