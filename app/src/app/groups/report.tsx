@@ -34,7 +34,7 @@ export default function ReportScreen() {
     try {
       await createReport(state.session, { space, message, reason, note: note.trim() || undefined });
       router.back();
-      Alert.alert('Reported', 'The group’s owner will see it. They can hide the message in bspoke or remove its author.');
+      Alert.alert('Reported', 'The group’s owner and bspoke will see it. bspoke reviews every report within 24 hours.');
     } catch (e) {
       setError(apiErrorMessage(e, 'send the report'));
       setBusy(false);
@@ -72,7 +72,7 @@ export default function ReportScreen() {
         <TextInput
           value={note}
           onChangeText={setNote}
-          placeholder="Add a note for the owner (optional)"
+          placeholder="Add a note (optional)"
           placeholderTextColor={theme.textSecondary}
           maxLength={300}
           multiline
@@ -81,7 +81,7 @@ export default function ReportScreen() {
           style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
         />
         <ThemedText type="small" themeColor="textSecondary">
-          Only the group’s owner sees reports. If they take the message down, it’s hidden in bspoke for everyone; the author’s copy of it stays in their account.
+          Only the group’s owner and bspoke see reports. If the message is taken down, it’s hidden in bspoke for everyone; the author’s copy of it stays in their account.
         </ThemedText>
         {error && <ThemedText type="small">{error}</ThemedText>}
         <Pressable
