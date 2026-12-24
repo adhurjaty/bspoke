@@ -264,6 +264,6 @@ Last reviewed 2026-12-10.
 ## Not set up yet
 
 - **Google Play Console** (personal account, $25): the account exists, but
-  publishing needs a physical Android device first. Then a closed test with
-  12 testers for 14 days before production (M0 D4, M4 T7). Until then
-  friends install the EAS preview APK.
+  publishing needs a physical Android device first. The friends will use a
+  closed testing track rather than production (M5 D5), so the 12-tester,
+  14-day rule doesn't apply. Until then friends install the EAS preview APK.

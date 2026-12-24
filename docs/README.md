@@ -9,6 +9,6 @@ The [v1 project plan](https://claude.ai/artifact/3QdFF2zChKgmjAucqTB1sw) lays ou
 | M2 | Invitations: invite links, joining, member list, leave and remove | [M2.md](M2.md) |
 | M3 | Subgroups, topics, messages and home feed | [M3.md](M3.md) |
 | M4 | Push notifications and moderation (report, block, takedowns) | [M4.md](M4.md) |
-| M5 | Hardening and launch (reconciler, metrics, restore drill, TestFlight and Play testing) | [M5.md](M5.md) |
+| M5 | Hardening and launch (reconciler, metrics, restore drill, unlisted App Store and Play closed testing) | [M5.md](M5.md) |
 | M6 | v2: spikes and decisions (images in spaces, keyboard GIFs, GIF sizes) | [M6.md](M6.md) |
 | M7 | v2: emoji reactions | [M7.md](M7.md) |
