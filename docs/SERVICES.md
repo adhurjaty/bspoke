@@ -258,7 +258,8 @@ Last reviewed 2026-12-10.
     a while, or when no event has arrived despite writes on the PDS.
   - Deleting an account set off the sync service's loop. Fixed by patching
     the sync service (Container registries above).
-  - Delete the `.bak-20261213` folder once things have stayed healthy.
+  - The `.bak-20261213` folder was deleted on 2026-12-23, after ten healthy
+    days (it was in the sync service's volume, not on the host's `/data`).
 
 ## Not set up yet
 
