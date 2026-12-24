@@ -2,6 +2,7 @@ import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useColorScheme } from 'react-native';
 
+import { AcceptTerms } from '@/components/accept-terms';
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import AppTabs from '@/components/app-tabs';
 import { ChooseHandle } from '@/components/choose-handle';
@@ -10,6 +11,7 @@ import { SignIn } from '@/components/sign-in';
 import { usePendingInvite } from '@/lib/invite';
 import { useNotificationTaps, usePushRegistration } from '@/lib/push';
 import { SessionProvider, useSession } from '@/lib/session';
+import { useTermsAccepted } from '@/lib/terms';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -28,9 +30,11 @@ export default function TabLayout() {
 function Root() {
   const { state } = useSession();
   const invite = usePendingInvite();
+  const [accepted, accept] = useTermsAccepted(state.status === 'signedIn' ? state.session.did : null);
   if (state.status === 'restoring') return null;
   if (state.status !== 'signedIn') return <SignIn />;
   if (state.handle !== 'ok') return <ChooseHandle />;
+  if (!accepted) return <AcceptTerms onAccept={accept} />;
   // The join screen sits over the tabs (not instead of them) so that joining
   // can navigate to the group.
   return (

@@ -11,6 +11,7 @@ import { apiErrorMessage } from '@/lib/errors';
 import { getHandle } from '@/lib/handle';
 import { setPushEnabled, usePushState, type PushState } from '@/lib/push';
 import { useSession } from '@/lib/session';
+import { PRIVACY_URL, TERMS_URL } from '@/lib/terms';
 
 const PUSH_LABEL: Record<PushState, string> = {
   on: 'On',
@@ -116,11 +117,23 @@ export function Account({ session }: { session: AppSession }) {
           <ThemedText type="linkPrimary">Sign out</ThemedText>
         </Pressable>
       </View>
-      <Pressable onPress={() => setDeleting(true)} accessibilityRole="button" style={[styles.action, styles.start]}>
-        <ThemedText type="small" themeColor="textSecondary">
-          Delete account
-        </ThemedText>
-      </Pressable>
+      <View style={styles.actions}>
+        <Pressable onPress={() => Linking.openURL(TERMS_URL)} accessibilityRole="link" style={styles.action}>
+          <ThemedText type="small" themeColor="textSecondary">
+            Terms
+          </ThemedText>
+        </Pressable>
+        <Pressable onPress={() => Linking.openURL(PRIVACY_URL)} accessibilityRole="link" style={styles.action}>
+          <ThemedText type="small" themeColor="textSecondary">
+            Privacy
+          </ThemedText>
+        </Pressable>
+        <Pressable onPress={() => setDeleting(true)} accessibilityRole="button" style={styles.action}>
+          <ThemedText type="small" themeColor="textSecondary">
+            Delete account
+          </ThemedText>
+        </Pressable>
+      </View>
       {deleting && <DeleteAccount onClose={() => setDeleting(false)} />}
     </>
   );
@@ -135,7 +148,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.two },
   blocks: { gap: Spacing.one },
   flex: { flex: 1 },
-  actions: { flexDirection: 'row', gap: Spacing.four },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.four },
   action: { paddingVertical: Spacing.one },
-  start: { alignSelf: 'flex-start' },
 });
