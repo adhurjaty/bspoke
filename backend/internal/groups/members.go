@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
@@ -89,13 +90,20 @@ func (s *Service) Leave(ctx context.Context, caller syntax.DID, space string) er
 	return s.remove(ctx, g, caller.String(), "")
 }
 
-// Remove removes member from a group; only the owner may.
+// Remove removes member from a group; only the owner or a moderator may.
 func (s *Service) Remove(ctx context.Context, caller syntax.DID, space string, member syntax.DID) error {
+	moderator := slices.Contains(s.Moderators, caller.String())
 	g, err := s.memberGroup(ctx, caller, space)
+	if errors.Is(err, ErrGroupNotFound) && moderator {
+		g, err = s.load(ctx, `WHERE space_uri = $1 AND status = 'ready'`, space)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = ErrGroupNotFound
+		}
+	}
 	if err != nil {
 		return err
 	}
-	if g.owner != caller.String() {
+	if g.owner != caller.String() && !moderator {
 		return ErrNotOwner
 	}
 	if member.String() == g.owner {

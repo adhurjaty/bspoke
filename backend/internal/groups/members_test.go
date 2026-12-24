@@ -136,3 +136,27 @@ func TestRemove(t *testing.T) {
 		t.Fatalf("removing twice: err = %v, PDS calls %d -> %d", err, calls, f.calls["RemoveMembers"])
 	}
 }
+
+// A moderator removes a member from a group they aren't in.
+func TestModeratorRemoves(t *testing.T) {
+	ctx := context.Background()
+	s, _, space := groupWithMembers(t)
+	mod := syntax.DID("did:plc:moderator0000000000000000")
+	if err := s.Remove(ctx, mod, space, third); !errors.Is(err, ErrGroupNotFound) {
+		t.Fatalf("stranger removing: err = %v, want ErrGroupNotFound", err)
+	}
+	s.Moderators = []string{mod.String()}
+	if err := s.Remove(ctx, mod, space, owner); !errors.Is(err, ErrOwnerCannotLeave) {
+		t.Fatalf("moderator removing the owner: err = %v, want ErrOwnerCannotLeave", err)
+	}
+	if err := s.Remove(ctx, mod, space+"x", third); !errors.Is(err, ErrGroupNotFound) {
+		t.Fatalf("no such group: err = %v", err)
+	}
+	if err := s.Remove(ctx, mod, space, third); err != nil {
+		t.Fatal(err)
+	}
+	var removedBy string
+	if err := s.DB.QueryRow(ctx, `SELECT removed_by FROM group_members WHERE did = $1 AND left_at IS NOT NULL`, third.String()).Scan(&removedBy); err != nil || removedBy != mod.String() {
+		t.Fatalf("removed_by = %q, %v; want the moderator", removedBy, err)
+	}
+}

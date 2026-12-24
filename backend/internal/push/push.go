@@ -68,6 +68,7 @@ type Service struct {
 	Now func() time.Time
 
 	queue chan indexer.Change
+	ctx   context.Context // Start's, for Alert
 	stats stats
 }
 
@@ -140,6 +141,7 @@ func (s *Service) Notify(_ context.Context, changes []indexer.Change) {
 // Start makes the queue; call it before handing Notify to the indexer.
 func (s *Service) Start(ctx context.Context) {
 	s.queue = make(chan indexer.Change, queueSize)
+	s.ctx = ctx
 	go s.run(ctx)
 }
 
@@ -155,6 +157,50 @@ func (s *Service) run(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// Alert pushes a notice to every device of dids (the moderators, for a new
+// report) in the background; it never blocks.
+func (s *Service) Alert(dids []string, title, body string, data map[string]string) {
+	if len(dids) == 0 {
+		return
+	}
+	parent := s.ctx
+	if parent == nil {
+		parent = context.Background()
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(parent, time.Minute)
+		defer cancel()
+		if err := s.alert(ctx, dids, title, body, data); err != nil && parent.Err() == nil {
+			s.stats.sendErrors.Add(1)
+			slog.Error("push: alert failed", "err", err)
+		}
+	}()
+}
+
+func (s *Service) alert(ctx context.Context, dids []string, title, body string, data map[string]string) error {
+	rows, err := s.DB.Query(ctx, `SELECT token FROM push_tokens WHERE did = ANY($1)`, dids)
+	if err != nil {
+		return err
+	}
+	tokens, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	var msgs []Message
+	for _, t := range tokens {
+		msgs = append(msgs, Message{
+			To: t, Title: title, Body: truncate(body, bodyRunes), Data: data,
+			ChannelID: channelID, Priority: "high", Sound: "default",
+		})
+	}
+	for start := 0; start < len(msgs); start += batchSize {
+		if err := s.send(ctx, msgs[start:min(start+batchSize, len(msgs))]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Message is one push for Expo's API.

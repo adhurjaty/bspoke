@@ -37,6 +37,10 @@ file records it.
   to one (M2-D2). Unset in production: every existing owner is a member of
   their own group, and new people arrive through invites. Never set it to
   `*` here; that's for the local stack.
+  `MODERATOR_DIDS` (default empty), DIDs that can review and act on reports
+  in any group (take down, dismiss, remove the author) and get a push for
+  each new report: the developer, who answers for reports within 24 hours
+  (App Store guideline 1.2). Production: the owner's own account.
 - **Client IPs:** the invite preview's rate limit keys on the rightmost
   `X-Forwarded-For` entry, which is only trustworthy because Caddy faces
   clients directly and replaces that header. If Cloudflare proxying is ever

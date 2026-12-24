@@ -78,6 +78,9 @@ type Service struct {
 	// else must already be a member of some group. "*" lets anyone (local
 	// development only).
 	Creators []string
+	// Moderators may remove a member from any group, member or not, to
+	// act on reports (moderation.Service.Moderators).
+	Moderators []string
 	// Handles names members in getMembers; nil leaves handles out.
 	Handles Handles
 	// SpaceChanged, if set, is told when a space is created or gains a

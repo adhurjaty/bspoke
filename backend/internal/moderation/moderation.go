@@ -6,12 +6,17 @@
 // its source and every bspoke read path skips it (chat.shown). A block is
 // private to the blocker and hides the blocked account's messages from
 // them only (chat.visibleTo, the live hub and the push sender).
+//
+// Moderators (the app's developer) can review and act on reports in any
+// group, member or not, and hear about each new one: App Store guideline
+// 1.2 asks the developer to act on reports within 24 hours.
 package moderation
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -58,6 +63,20 @@ type Service struct {
 	// Hidden, if set, hears about each taken-down message (the live hub
 	// sends members a delete).
 	Hidden func(ctx context.Context, space, uri string)
+	// Moderators may review and act on reports in any group.
+	Moderators []string
+	// Reported, if set, hears about each new report (the push sender
+	// alerts the moderators).
+	Reported func(ctx context.Context, n Notice)
+}
+
+// Notice describes a new report for the moderators.
+type Notice struct {
+	Space, Group, Reason, Text string
+}
+
+func (s *Service) moderator(caller syntax.DID) bool {
+	return slices.Contains(s.Moderators, caller.String())
 }
 
 // group finds the caller's current group by space.
@@ -71,8 +90,16 @@ func (s *Service) group(ctx context.Context, caller syntax.DID, space string) (i
 	return id, owner, err
 }
 
-// ownedGroup is group, for the owner only.
+// ownedGroup is group, for the owner or a moderator only.
 func (s *Service) ownedGroup(ctx context.Context, caller syntax.DID, space string) (string, error) {
+	if s.moderator(caller) {
+		var id string
+		err := s.DB.QueryRow(ctx, `SELECT id FROM groups WHERE space_uri = $1 AND status = 'ready'`, space).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", ErrGroupNotFound
+		}
+		return id, err
+	}
 	id, owner, err := s.group(ctx, caller, space)
 	if err == nil && owner != caller.String() {
 		err = ErrNotOwner
@@ -131,11 +158,20 @@ func (s *Service) CreateReport(ctx context.Context, caller syntax.DID, r Report)
 			reason = EXCLUDED.reason, note = EXCLUDED.note, created_at = now(),
 			status = 'open', resolved_by = NULL, resolved_at = NULL`,
 		syntax.NewTIDNow(0).String(), groupID, r.Message, caller.String(), r.Reason, note)
-	return err
+	if err != nil || s.Reported == nil {
+		return err
+	}
+	n := Notice{Space: r.Space, Reason: r.Reason}
+	if err := s.DB.QueryRow(ctx, `SELECT g.name, m.text FROM groups g, messages m WHERE g.id = $1 AND m.uri = $2`,
+		groupID, r.Message).Scan(&n.Group, &n.Text); err != nil {
+		return err
+	}
+	s.Reported(ctx, n)
+	return nil
 }
 
 // Reports lists the group's open reports on messages still shown, newest
-// first (owner only).
+// first (owner or moderator).
 func (s *Service) Reports(ctx context.Context, caller syntax.DID, space string) ([]*bspoke.ModerationDefs_ReportView, error) {
 	groupID, err := s.ownedGroup(ctx, caller, space)
 	if err != nil {
@@ -194,7 +230,7 @@ func (s *Service) DismissReports(ctx context.Context, caller syntax.DID, space, 
 }
 
 // Takedown hides a message in bspoke for everyone and closes its reports
-// (owner only). Taking down a message again is a no-op.
+// (owner or moderator). Taking down a message again is a no-op.
 func (s *Service) Takedown(ctx context.Context, caller syntax.DID, space, uri string) error {
 	groupID, err := s.ownedGroup(ctx, caller, space)
 	if err != nil {

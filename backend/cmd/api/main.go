@@ -113,6 +113,9 @@ func run(ctx context.Context) error {
 		HandleDomain:  envOr("USER_HANDLE_DOMAIN", "bspoke.social"),
 		EmailDomain:   emailDomain,
 	}
+	// Moderators (the developer) act on reports in any group and get a push
+	// for each new one (App Store guideline 1.2).
+	moderators := splitList(os.Getenv("MODERATOR_DIDS"))
 	groupSvc := &groups.Service{
 		DB:            pool,
 		PDS:           pdsClient,
@@ -124,6 +127,7 @@ func run(ctx context.Context) error {
 		// One page view is one call; this allows a burst of 10, then one every 2s.
 		PreviewLimit: ratelimit.PerIP(rate.Every(2*time.Second), 10),
 		Creators:     splitList(os.Getenv("GROUP_CREATOR_DIDS")),
+		Moderators:   moderators,
 	}
 	signinSvc.Invites = groupSvc
 
@@ -139,13 +143,20 @@ func run(ctx context.Context) error {
 	chatSvc.Register(api.HandleXRPC)
 	hub := &live.Hub{DB: pool, Views: chatSvc, Validator: validator, Policy: serviceauth.RejectBlueskyHosted(dir), AuthLimit: authLimit}
 	api.Handle("GET /ws", hub)
-	modSvc := &moderation.Service{DB: pool, Views: chatSvc, Handles: groupSvc.Handles, Hidden: hub.Hide}
+	modSvc := &moderation.Service{DB: pool, Views: chatSvc, Handles: groupSvc.Handles, Hidden: hub.Hide, Moderators: moderators}
 	modSvc.Register(api.HandleXRPC)
 	accountSvc := &account.Service{DB: pool, Groups: groupSvc, PDS: pdsClient, Hidden: hub.Hide, Refreshed: hub.Refresh, Apple: appleRevoker(signinSvc.AppleVerifier)}
 	accountSvc.Register(api.HandleXRPC)
 	pushSvc := &push.Service{DB: pool, Handles: groupSvc.Handles, Active: hub.Active}
 	pushSvc.RegisterMethods(api.HandleXRPC)
 	pushSvc.Start(ctx)
+	modSvc.Reported = func(_ context.Context, n moderation.Notice) {
+		reason := map[string]string{"spam": "Spam", "harassment": "Harassment"}[n.Reason]
+		if reason == "" {
+			reason = "Something else"
+		}
+		pushSvc.Alert(moderators, "New report in "+n.Group, reason+": "+n.Text, map[string]string{"kind": "report", "space": n.Space})
+	}
 	ix := startIndexer(ctx, pool, groupSvc, pdsClient, dir, func(ctx context.Context, changes []indexer.Change) {
 		hub.Publish(ctx, changes)
 		pushSvc.Notify(ctx, changes)

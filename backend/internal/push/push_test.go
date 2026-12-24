@@ -148,6 +148,25 @@ func TestPushGoesToTheRightDevices(t *testing.T) {
 	}
 }
 
+func TestAlertGoesToTheGivenAccounts(t *testing.T) {
+	s, expo := fixture(t)
+	data := map[string]string{"kind": "report", "space": space}
+	if err := s.alert(context.Background(), []string{bob.String(), dave.String()}, "New report in Crew", "Spam: hi", data); err != nil {
+		t.Fatal(err)
+	}
+	var to []string
+	for _, m := range expo.sent {
+		to = append(to, m.To)
+		if m.Title != "New report in Crew" || m.Body != "Spam: hi" || m.Data["kind"] != "report" || m.Data["space"] != space {
+			t.Fatalf("push = %+v", m)
+		}
+	}
+	slices.Sort(to)
+	if want := []string{tok(bob), tok(dave)}; !slices.Equal(to, want) {
+		t.Fatalf("sent to %v, want %v (dave too: an alert ignores the open app)", to, want)
+	}
+}
+
 func TestNoPushForOldOrHiddenMessages(t *testing.T) {
 	ctx := context.Background()
 	s, expo := fixture(t)

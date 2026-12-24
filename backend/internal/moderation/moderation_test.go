@@ -169,6 +169,47 @@ func TestDismiss(t *testing.T) {
 	}
 }
 
+// A moderator acts on reports in any group without being in it, and
+// hears about each new report.
+func TestModerator(t *testing.T) {
+	ctx := context.Background()
+	s, _, hidden := fixture(t)
+	var notices []Notice
+	s.Reported = func(_ context.Context, n Notice) { notices = append(notices, n) }
+	if err := s.CreateReport(ctx, erin, Report{Space: space, Message: daveMsg, Reason: "spam"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(notices) != 1 || notices[0] != (Notice{Space: space, Group: "G", Reason: "spam", Text: "text"}) {
+		t.Fatalf("notices = %+v", notices)
+	}
+	if _, err := s.Reports(ctx, carol, space); !errors.Is(err, ErrGroupNotFound) {
+		t.Fatalf("non-member reading reports: err = %v, want ErrGroupNotFound", err)
+	}
+	s.Moderators = []string{carol.String()}
+	reps, err := s.Reports(ctx, carol, space)
+	if err != nil || len(reps) != 1 || reps[0].Message.Uri != daveMsg {
+		t.Fatalf("moderator's reports = %+v, %v", reps, err)
+	}
+	if err := s.Takedown(ctx, carol, space, daveMsg); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(*hidden, []string{daveMsg}) {
+		t.Fatalf("hidden = %v", *hidden)
+	}
+	if err := s.CreateReport(ctx, dave, Report{Space: space, Message: erinMsg, Reason: "other"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DismissReports(ctx, carol, space, erinMsg); err != nil {
+		t.Fatal(err)
+	}
+	if reps, _ := s.Reports(ctx, carol, space); len(reps) != 0 {
+		t.Fatalf("reports left = %+v", reps)
+	}
+	if _, err := s.Reports(ctx, carol, space+"x"); !errors.Is(err, ErrGroupNotFound) {
+		t.Fatalf("no such group: err = %v", err)
+	}
+}
+
 func TestBlocks(t *testing.T) {
 	ctx := context.Background()
 	s, c, _ := fixture(t)

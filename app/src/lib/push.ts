@@ -156,7 +156,10 @@ export function usePushRegistration(session: AppSession | null) {
   }, [session]);
 }
 
-/** Tapping a message push opens its chat, including from a cold start. */
+/**
+ * Tapping a message push opens its chat, including from a cold start; a
+ * report push (moderators only) opens the group's reports.
+ */
 export function useNotificationTaps() {
   const last = Notifications.useLastNotificationResponse();
   const handled = useRef<string | null>(null);
@@ -165,8 +168,12 @@ export function useNotificationTaps() {
     const id = last.notification.request.identifier;
     if (handled.current === id) return;
     handled.current = id;
-    const data = last.notification.request.content.data as { space?: string; topic?: string };
+    const data = last.notification.request.content.data as { space?: string; topic?: string; kind?: string };
     if (typeof data?.space !== 'string') return;
+    if (data.kind === 'report') {
+      router.push({ pathname: '/groups/reports', params: { space: data.space } });
+      return;
+    }
     router.push({ pathname: '/groups/chat', params: { space: data.space, topic: data.topic ?? 'general', from: 'home' } });
   }, [last]);
 }
