@@ -1,5 +1,5 @@
-import { type ComponentRef, useRef } from 'react';
-import { Platform, ScrollView, type ScrollViewProps, StyleSheet, TextInput, View } from 'react-native';
+import { type ComponentRef, useEffect, useRef } from 'react';
+import { Keyboard, Platform, ScrollView, type ScrollViewProps, StyleSheet, TextInput, View } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
 import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
@@ -17,7 +17,7 @@ const android = Platform.OS === 'android';
  *
  * Pass `sheet` for a form in an iOS sheet. A sheet lays out from its own top,
  * so the overlap can't be measured there; UIKit's own keyboard insets for the
- * ScrollView are used instead.
+ * ScrollView are used instead, and the same scroll follows them.
  */
 export function KeyboardScrollView({
   sheet = false,
@@ -33,12 +33,14 @@ export function KeyboardScrollView({
   const content = useRef(0);
   const offset = useRef(0);
 
-  const reveal = () => {
+  // `extra`: how far past the content's end the ScrollView can scroll; UIKit's
+  // keyboard inset in a sheet.
+  const reveal = (extra = 0) => {
     const field = TextInput.State.currentlyFocusedInput();
     const inner = scroll.current?.getInnerViewRef();
     if (!field || !inner) return;
     field.measureLayout(inner, (_x, y) => {
-      const top = Math.min(y - Spacing.three, content.current - viewport.current);
+      const top = Math.min(y - Spacing.three, content.current - viewport.current + extra);
       scroll.current?.scrollTo({ y: Math.max(0, top), animated: true });
     });
   };
@@ -57,6 +59,15 @@ export function KeyboardScrollView({
     // it, which would leave the form too high once the keyboard is gone.
     onHidden: () => setTimeout(settle, 300),
   });
+
+  // In an iOS sheet UIKit scrolls only far enough to show the field, leaving
+  // its button under the keyboard. The sheet reaches the screen's bottom, so
+  // its inset is about the keyboard's height.
+  useEffect(() => {
+    if (padded) return;
+    const sub = Keyboard.addListener('keyboardDidShow', (e) => reveal(e.endCoordinates.height));
+    return () => sub.remove();
+  }, [padded]);
 
   return (
     <View ref={ref} style={[styles.flex, { paddingBottom: inset }]}>

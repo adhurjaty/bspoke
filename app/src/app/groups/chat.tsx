@@ -245,7 +245,7 @@ export default function ChatScreen() {
           onLongPress={() => (mine ? actions(m) : others(m))}
           accessibilityHint={mine ? 'Long-press to react, edit or delete' : 'Long-press to react, report or block'}
           style={[styles.bubble, { backgroundColor: mine ? theme.backgroundSelected : theme.backgroundElement }]}>
-          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+          <ThemedText type="small" themeColor="textSecondary">
             {who}
             {m.author.isMember ? '' : ' (removed)'} · {time(m.sentAt)}
             {m.editedAt ? ' · edited' : ''}
