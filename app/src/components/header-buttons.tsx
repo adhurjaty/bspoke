@@ -1,6 +1,6 @@
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Avatar } from '@/components/avatar';
 import { ThemedText } from '@/components/themed-text';
@@ -24,11 +24,31 @@ export function DrawerButton({ label, children }: { label: string; children: Rea
   );
 }
 
-/** Your name and avatar at top right: open your settings. */
+/** The group's name, with its member count under it once the API sends one. */
+export function GroupTitle({ name, count }: { name: string; count?: number }) {
+  return (
+    <View style={styles.title} accessible accessibilityRole="header">
+      <ThemedText type="smallBold" numberOfLines={1} maxFontSizeMultiplier={HeaderMaxFontScale} style={styles.name}>
+        {name}
+      </ThemedText>
+      {count !== undefined && (
+        <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} maxFontSizeMultiplier={HeaderMaxFontScale}>
+          {count === 1 ? '1 member' : `${count} members`}
+        </ThemedText>
+      )}
+    </View>
+  );
+}
+
+/**
+ * Your name and avatar at top right: open your settings. At large text
+ * sizes the name goes, so the group's name keeps the room.
+ */
 export function YouButton() {
   const { state } = useSession();
   const session = state.status === 'signedIn' ? state.session : null;
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
   const [handle, setHandle] = useState<string | null>(null);
   useEffect(() => {
     if (!session) return;
@@ -48,9 +68,11 @@ export function YouButton() {
       accessibilityLabel="Your settings"
       hitSlop={Spacing.two}
       style={[styles.right, { backgroundColor: theme.backgroundElement }]}>
-      <ThemedText type="smallBold" numberOfLines={1} maxFontSizeMultiplier={HeaderMaxFontScale} style={styles.handle}>
-        {handle ? handle.split('.')[0] : 'You'}
-      </ThemedText>
+      {fontScale < 1.3 && (
+        <ThemedText type="smallBold" numberOfLines={1} maxFontSizeMultiplier={HeaderMaxFontScale} style={styles.handle}>
+          {handle ? handle.split('.')[0] : 'You'}
+        </ThemedText>
+      )}
       {session && <Avatar id={session.did} name={handle ?? '?'} size="person" kind="person" />}
     </Pressable>
   );
@@ -71,4 +93,6 @@ const styles = StyleSheet.create({
     maxWidth: 160,
   },
   handle: { flexShrink: 1 },
+  title: { flexShrink: 1 },
+  name: { fontSize: 17 },
 });

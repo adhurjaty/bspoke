@@ -60,6 +60,7 @@ function Notifications() {
 const modal = (title: string) => ({
   title,
   presentation: 'modal' as const,
+  headerTransparent: false,
   headerLeft:
     Platform.OS === 'ios'
       ? () => (
@@ -85,6 +86,7 @@ function AppStack() {
       <Stack.Screen name="subgroup/[space]" options={{ title: '' }} />
       <Stack.Screen name="chat" options={{ title: '' }} />
       <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+      <Stack.Screen name="group-settings" options={{ title: 'Group settings' }} />
       <Stack.Screen name="reports" options={{ title: 'Reports' }} />
       <Stack.Screen name="new" options={modal('New group')} />
       <Stack.Screen name="add-topic" options={modal('Add topic')} />

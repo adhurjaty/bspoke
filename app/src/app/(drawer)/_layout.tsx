@@ -15,7 +15,7 @@ export default function DrawerLayout() {
     <Drawer
       drawerContent={(props) => <GroupDrawer {...props} />}
       backBehavior="history"
-      screenOptions={{ headerRight: () => <YouButton />, headerTitleAlign: 'center' }}>
+      screenOptions={{ headerRight: () => <YouButton />, headerTitleAlign: 'left' }}>
       <Drawer.Screen name="g/[space]" options={{ title: '' }} />
       <Drawer.Screen name="home" options={{ title: 'Home' }} />
     </Drawer>
