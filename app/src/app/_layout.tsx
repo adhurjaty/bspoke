@@ -9,12 +9,13 @@ import { JoinInvite } from '@/components/join-invite';
 import { SignIn } from '@/components/sign-in';
 import { ThemedText } from '@/components/themed-text';
 import { HeaderMaxFontScale, Spacing } from '@/constants/theme';
-import { usePendingInvite } from '@/lib/invite';
+import { captureLaunchInvite, usePendingInvite } from '@/lib/invite';
 import { useNotificationTaps, usePushRegistration } from '@/lib/push';
 import { SessionProvider, useSession } from '@/lib/session';
 import { useTermsAccepted } from '@/lib/terms';
 
 SplashScreen.preventAutoHideAsync();
+captureLaunchInvite();
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
@@ -50,8 +51,9 @@ function Root() {
 // Mounted with the app, so the router is ready when a tap navigates.
 function Notifications() {
   const { state } = useSession();
-  usePushRegistration(state.status === 'signedIn' ? state.session : null);
-  useNotificationTaps();
+  const session = state.status === 'signedIn' ? state.session : null;
+  usePushRegistration(session);
+  useNotificationTaps(session);
   return null;
 }
 
