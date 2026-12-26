@@ -57,8 +57,9 @@ As in the mockups:
 - [ ] **T4: Group screen.** Header (square, name, count, your pill), Topics with last-message times, Subgroups (each with its own square and count), "+" on both, the Group settings button; pull to refresh.
   - Done when: matches the mockup on iOS and Android, at the largest text size too; adding a topic or subgroup shows it without a restart.
   - 2026-12-26, in part: the screen matches the mockup on the iPhone simulator and the Android emulator, and at the largest text size on both (the pill drops to the avatar; nothing clips). A topic added to s1b test group showed on going back, with no restart. Group settings opens a page holding what used to be on the group screen (invite link, reports, members, Leave), which T6 restyles. Still to see: the member counts, since production's API predates T1. The box gets ticked once the API is deployed.
-- [ ] **T5: Drawer.** Home, your groups with the current one highlighted, New group (today's create flow).
+- [x] **T5: Drawer.** Home, your groups with the current one highlighted, New group (today's create flow).
   - Done when: switching groups from the drawer updates the main screen and the stored last group; creating a group from it lands in the new group.
+  - 2026-12-26: the drawer matches the mockup on the iPhone simulator (light and dark) and the Android emulator: bspoke title, Home with a house (SF Symbol / Material icon), GROUPS with the open group on indigo, New group in indigo at the bottom. Switching groups updates the screen and the stored group (cold start reopens it, as in T2). Creating a group from New group ("T5 throwaway", s1b, left in production) landed in it, and the drawer then listed it first and selected. The member counts show once the API is deployed.
 - [ ] **T6: Group settings.** Owner and member versions of the page, moving the invite link, reports and members off today's group screen; editing the name and description (T1); Leave group for members.
   - Done when: an owner renames a group and other members see the new name; a member leaves and lands in another group or the empty screen; reports and remove behave as today.
 - [ ] **T7: Your settings and Home.** The Account panel becomes a page from the header pill; Home moves into the drawer with the same header.
@@ -85,3 +86,4 @@ As in the mockups:
 - 2026-12-26: T2 done: a root stack holds the opener (`/`), the drawer (`/g/[space]` and `/home`), and everything pushed over it (chat, subgroups, settings, reports and the sheets), so the sheets needed no nesting. The last group is kept per account in MMKV. Back shows only the chevron. Placeholder square, drawer and settings until T3, T5 and T7.
 - 2026-12-26: T3 done: avatars in the header, the drawer and your pill (name and avatar on a grey capsule, as in the mockups).
 - 2026-12-26: T4 built: the group screen as in the mockups, plus a `/group-settings` page holding the old sections. The sheets got an opaque header: in the root stack, their forms had slid under it.
+- 2026-12-26: T5 built: the drawer as in the mockups; the theme gains indigo accent colours (AA in light and dark); Home's header gets the same house tile.

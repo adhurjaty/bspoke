@@ -2,7 +2,7 @@ import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
-import { DrawerButton } from '@/components/header-buttons';
+import { DrawerButton, HomeTile } from '@/components/header-buttons';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
@@ -25,7 +25,7 @@ export default function HomeScreen() {
     navigation.setOptions({
       headerLeft: () => (
         <DrawerButton label="Home">
-          <ThemedText maxFontSizeMultiplier={1.5}>⌂</ThemedText>
+          <HomeTile />
         </DrawerButton>
       ),
     });

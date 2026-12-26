@@ -1,4 +1,5 @@
 import { router, useNavigation } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
@@ -21,6 +22,16 @@ export function DrawerButton({ label, children }: { label: string; children: Rea
       style={styles.left}>
       {children}
     </Pressable>
+  );
+}
+
+/** Home's tile: a house where a group has its square. */
+export function HomeTile() {
+  const theme = useTheme();
+  return (
+    <View style={[styles.tile, { backgroundColor: theme.backgroundElement }]}>
+      <SymbolView name={{ ios: 'house', android: 'home' }} size={20} tintColor={theme.text} />
+    </View>
   );
 }
 
@@ -94,5 +105,6 @@ const styles = StyleSheet.create({
   },
   handle: { flexShrink: 1 },
   title: { flexShrink: 1 },
+  tile: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   name: { fontSize: 17 },
 });

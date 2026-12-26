@@ -12,6 +12,11 @@ export const Colors = {
     backgroundElement: '#F0F0F3',
     backgroundSelected: '#E0E1E6',
     textSecondary: '#60646C',
+    // Indigo, for the current group in the drawer and New group (AA on
+    // background and on accentSoft).
+    accent: '#4747C2',
+    accentSoft: '#EEEEFB',
+    accentBorder: '#9B9BEA',
   },
   dark: {
     text: '#ffffff',
@@ -19,6 +24,9 @@ export const Colors = {
     backgroundElement: '#212225',
     backgroundSelected: '#2E3135',
     textSecondary: '#B0B4BA',
+    accent: '#9B9EF0',
+    accentSoft: '#25264F',
+    accentBorder: '#5958B1',
   },
 } as const;
 
