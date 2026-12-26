@@ -171,9 +171,9 @@ export function useNotificationTaps() {
     const data = last.notification.request.content.data as { space?: string; topic?: string; kind?: string };
     if (typeof data?.space !== 'string') return;
     if (data.kind === 'report') {
-      router.push({ pathname: '/groups/reports', params: { space: data.space } });
+      router.push({ pathname: '/reports', params: { space: data.space } });
       return;
     }
-    router.push({ pathname: '/groups/chat', params: { space: data.space, topic: data.topic ?? 'general', from: 'home' } });
+    router.push({ pathname: '/chat', params: { space: data.space, topic: data.topic ?? 'general', from: 'home' } });
   }, [last]);
 }

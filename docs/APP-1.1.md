@@ -48,8 +48,9 @@ As in the mockups:
 
 - [x] **T1: API for the header and renaming.** As D1 and D2 decide: `memberCount` in `groupView`, and `updateGroup` (owner only; name 1–64 characters, description up to 300, the same checks as creation), with tests. Publish the lexicon changes after approval.
   - Done when: `go test` covers the count, a rename by the owner, a refusal for a member, and bad input; the lexicons are published.
-- [ ] **T2: Navigation shell.** Replace the tabs with the drawer (D3) around a stack: the group screen at `/g/[space]`, plus Home, your settings, group settings, chat and the existing sheets. The last group is stored per device and per account; the app opens there.
+- [x] **T2: Navigation shell.** Replace the tabs with the drawer (D3) around a stack: the group screen at `/g/[space]`, plus Home, your settings, group settings, chat and the existing sheets. The last group is stored per device and per account; the app opens there.
   - Done when: a cold start opens the last group; with it gone (left or removed) the app falls back to another group or the empty screen; back from a chat returns to its group.
+  - 2026-12-26: passed on the iPhone 17 simulator (s1b) and the Android emulator (s1a), both on dev builds against production. A cold start opened the newest group with nothing stored, then the last group viewed after switching from the drawer. Back from a chat returned to its group (iOS back button, Android system back). A link to a top-level space that isn't yours went back to the opener, which reopened the last group. A subgroup opens pushed over its group, and Settings and Home open from the header and the drawer. `pickGroup` has unit tests. The empty screen is a placeholder until T8.
 - [ ] **T3: Avatars.** A shared component for group squares and people's circles: up to two initials, a colour picked from the ID out of a fixed set, sizes for header, list and drawer, with text that passes contrast.
   - Done when: the same group or person gets the same colour on every screen and both platforms; a test covers the initials (one word, two words, emoji, a handle).
 - [ ] **T4: Group screen.** Header (square, name, count, your pill), Topics with last-message times, Subgroups (each with its own square and count), "+" on both, the Group settings button; pull to refresh.
@@ -71,6 +72,7 @@ As in the mockups:
 
 - **Expo Router drawer with the existing sheets:** the report, add-topic and new-subgroup sheets are stack modals today; inside a drawer they may need moving to a stack nested in it. Check early in T2.
 - **Deep links:** invite links and pushes today assume the Groups stack. The new routes must keep `social.bspoke://invite/…` and the App Links working.
+- **Android edge swipe:** with gesture navigation, a swipe from the left edge is the system's back gesture, so it leaves the app instead of opening the drawer; the square is the way in there. Found in T2.
 - **Large text:** the header holds a square, a name and a pill on one line; at the largest size the name has to truncate and the pill may shrink to the avatar alone.
 
 ## Log
@@ -78,3 +80,4 @@ As in the mockups:
 - 2026-12-26: Plan written from the mockups. Subgroups as a section beside Topics, a settings page for members too, initials for icons, New group in the drawer, no unread tracking.
 - 2026-12-26: D1 to D3 approved as recommended: `updateGroup` and `memberCount` (one lexicon batch, still needing approval to publish), and Expo Router's drawer.
 - 2026-12-26: T1 done: `memberCount` in `groupView` and `updateGroup` (owner only; rewrites the profile record, and a listed subgroup's entry in its parent), with tests; both lexicons published. The OAuth client metadata gains the `updateGroup` scope, so atproto sign-ins sign in again on 1.1; the website deploy that serves it is still to do.
+- 2026-12-26: T2 done: a root stack holds the opener (`/`), the drawer (`/g/[space]` and `/home`), and everything pushed over it (chat, subgroups, settings, reports and the sheets), so the sheets needed no nesting. The last group is kept per account in MMKV. Back shows only the chevron. Placeholder square, drawer and settings until T3, T5 and T7.

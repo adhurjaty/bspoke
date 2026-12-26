@@ -1,7 +1,8 @@
-import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { router, useFocusEffect, useNavigation } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, View } from 'react-native';
 
+import { DrawerButton, Square } from '@/components/header-buttons';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -20,16 +21,22 @@ import {
   type Member,
 } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/errors';
+import { setLastGroup } from '@/lib/last-group';
+import { openGroup } from '@/lib/nav';
 import { useSession } from '@/lib/session';
 
 /**
  * A group or subgroup: topics, subgroups (top-level groups only), members,
  * and for a top-level group's owner, the invite link. A non-secret subgroup
  * the viewer isn't in shows only its name.
+ *
+ * A top-level group is the drawer's main screen: it's remembered as the
+ * group to open next time, and if it's gone (left or removed), the app
+ * goes back to the opener, which picks another.
  */
-export default function GroupScreen() {
-  const { space } = useLocalSearchParams<{ space: string }>();
+export function GroupScreen({ space }: { space: string }) {
   const { state } = useSession();
+  const navigation = useNavigation();
   const theme = useTheme();
   const session = state.status === 'signedIn' ? state.session : null;
   const [group, setGroup] = useState<Group | null>(null);
@@ -51,9 +58,14 @@ export default function GroupScreen() {
       const g = findGroup(groups, space);
       setGroup(g);
       if (!g) {
+        if (!isSubgroupSpace(space)) {
+          router.replace('/');
+          return;
+        }
         setError('This group isn’t available to you.');
         return;
       }
+      if (!g.parent) setLastGroup(session.did, space);
       if (g.viewerIsMember === false) {
         setMembers(null);
         setError(null);
@@ -142,16 +154,33 @@ export default function GroupScreen() {
         onPress: () =>
           act(`leave the ${kind}`, async () => {
             await leaveGroup(session!, space);
-            router.dismissTo('/groups');
+            if (isSubgroup) router.back();
+            else router.replace('/');
           }),
       },
       ],
     );
 
+  // A top-level group's header (in the drawer) gets the group's square,
+  // which opens the drawer; a subgroup's keeps its back button.
+  const name = group?.name ?? '';
+  const topLevel = !!group && !group.parent;
+  useEffect(() => {
+    navigation.setOptions({
+      title: name,
+      ...(topLevel && {
+        headerLeft: () => (
+          <DrawerButton label={name}>
+            <Square name={name} />
+          </DrawerButton>
+        ),
+      }),
+    });
+  }, [navigation, name, topLevel]);
+
   if (!group && !error) {
     return (
       <ThemedView style={styles.container}>
-        <Stack.Screen options={{ title: '' }} />
         <ActivityIndicator style={styles.container} />
       </ThemedView>
     );
@@ -159,7 +188,6 @@ export default function GroupScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <Stack.Screen options={{ title: group?.name ?? 'Group' }} />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={styles.content}
@@ -183,7 +211,7 @@ export default function GroupScreen() {
             <View style={styles.sectionHeader}>
               <ThemedText type="smallBold">Topics</ThemedText>
               <Pressable
-                onPress={() => router.push({ pathname: '/groups/add-topic', params: { space, groupName: group.name } })}
+                onPress={() => router.push({ pathname: '/add-topic', params: { space, groupName: group.name } })}
                 accessibilityRole="button"
                 hitSlop={Spacing.two}>
                 <ThemedText type="small" themeColor="textSecondary">
@@ -195,7 +223,7 @@ export default function GroupScreen() {
               <Pressable
                 key={t.slug}
                 onPress={() =>
-                  router.push({ pathname: '/groups/chat', params: { space, topic: t.slug, topicName: t.name, name: group.name } })
+                  router.push({ pathname: '/chat', params: { space, topic: t.slug, topicName: t.name, name: group.name } })
                 }
                 accessibilityRole="button"
                 accessibilityLabel={`#${t.name}`}
@@ -220,7 +248,7 @@ export default function GroupScreen() {
             <View style={styles.sectionHeader}>
               <ThemedText type="smallBold">Subgroups</ThemedText>
               <Pressable
-                onPress={() => router.push({ pathname: '/groups/new-subgroup', params: { parent: space } })}
+                onPress={() => router.push({ pathname: '/new-subgroup', params: { parent: space } })}
                 accessibilityRole="button"
                 hitSlop={Spacing.two}>
                 <ThemedText type="small" themeColor="textSecondary">
@@ -236,7 +264,7 @@ export default function GroupScreen() {
             {group.subgroups?.map((sg) => (
               <Pressable
                 key={sg.space}
-                onPress={() => router.push({ pathname: '/groups/[space]', params: { space: sg.space } })}
+                onPress={() => openGroup(sg)}
                 accessibilityRole="button"
                 accessibilityLabel={sg.name}
                 style={[styles.member, { backgroundColor: theme.backgroundElement }]}>
@@ -287,7 +315,7 @@ export default function GroupScreen() {
 
         {isOwner && (
           <Pressable
-            onPress={() => router.push({ pathname: '/groups/reports', params: { space } })}
+            onPress={() => router.push({ pathname: '/reports', params: { space } })}
             accessibilityRole="button"
             accessibilityLabel={`Reports${reportCount ? `, ${reportCount} open` : ''}`}
             style={[styles.member, { backgroundColor: theme.backgroundElement }]}>
@@ -363,3 +391,8 @@ const styles = StyleSheet.create({
   member: { borderRadius: Spacing.three, padding: Spacing.three, flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   memberText: { flex: 1, gap: Spacing.half },
 });
+
+// A subgroup's space has its own key; a top-level group's is always "main".
+function isSubgroupSpace(space: string): boolean {
+  return !space.endsWith('/social.bspoke.group/main');
+}

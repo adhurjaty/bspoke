@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,6 +7,7 @@ import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { joinGroup } from '@/lib/api';
+import { openGroup } from '@/lib/nav';
 import { offerPush } from '@/lib/push';
 import { apiErrorMessage } from '@/lib/errors';
 import { setPendingInvite } from '@/lib/invite';
@@ -32,7 +32,7 @@ export function JoinInvite({ code }: { code: string }) {
     try {
       const group = await joinGroup(state.session, code);
       setPendingInvite(null);
-      router.push({ pathname: '/groups/[space]', params: { space: group.space } });
+      openGroup(group);
       offerPush(state.session).catch(() => {});
     } catch (e) {
       setError(apiErrorMessage(e, 'join the group'));

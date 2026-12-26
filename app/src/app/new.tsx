@@ -8,6 +8,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { createGroup, newClientKey } from '@/lib/api';
+import { openGroup } from '@/lib/nav';
 import { offerPush } from '@/lib/push';
 import { apiErrorMessage } from '@/lib/errors';
 import { useSession } from '@/lib/session';
@@ -30,12 +31,13 @@ export default function NewGroupScreen() {
     setBusy(true);
     setError(null);
     try {
-      await createGroup(state.session, {
+      const g = await createGroup(state.session, {
         name: name.trim(),
         description: description.trim() || undefined,
         clientKey,
       });
       router.back();
+      openGroup(g);
       // Now the reason for notifications is obvious: ask (once).
       offerPush(state.session).catch(() => {});
     } catch (e) {

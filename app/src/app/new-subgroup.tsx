@@ -14,6 +14,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { openGroup } from '@/lib/nav';
 import { createSubgroup, getMembers, newClientKey, type Member } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/errors';
 import { useSession } from '@/lib/session';
@@ -57,7 +58,7 @@ export default function NewSubgroupScreen() {
     try {
       const g = await createSubgroup(session, { parent, name: name.trim(), members: [...chosen], secret, clientKey });
       router.dismiss();
-      router.push({ pathname: '/groups/[space]', params: { space: g.space } });
+      openGroup(g);
     } catch (e) {
       setError(apiErrorMessage(e, 'create the subgroup'));
       setBusy(false);
