@@ -1,13 +1,13 @@
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
-import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { createMMKV } from 'react-native-mmkv';
 
 import { registerPush, unregisterPush } from '@/lib/api';
 import type { AppSession } from '@/lib/app-session';
+import { isOpenerMounted, openTarget, setPendingTarget } from '@/lib/open-target';
 
 // A push that arrives while the app is open still shows as a banner; the
 // backend skips people with the app in the foreground (M4-D3), so this is
@@ -156,24 +156,26 @@ export function usePushRegistration(session: AppSession | null) {
   }, [session]);
 }
 
+// The last tap handled. Module-wide: the last response outlives the hook,
+// which remounts on signing out and in, and would replay it.
+let handledTap: string | null = null;
+
 /**
- * Tapping a message push opens its chat, including from a cold start; a
- * report push (moderators only) opens the group's reports.
+ * Tapping a push opens its chat inside its group, including from a cold
+ * start; a report push (moderators only) opens the group's settings at
+ * Reports. On a cold start the opener does it (see lib/open-target.ts).
  */
-export function useNotificationTaps() {
+export function useNotificationTaps(session: AppSession | null) {
   const last = Notifications.useLastNotificationResponse();
-  const handled = useRef<string | null>(null);
   useEffect(() => {
-    if (!last || last.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+    if (!session || !last || last.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
     const id = last.notification.request.identifier;
-    if (handled.current === id) return;
-    handled.current = id;
+    if (handledTap === id) return;
+    handledTap = id;
     const data = last.notification.request.content.data as { space?: string; topic?: string; kind?: string };
     if (typeof data?.space !== 'string') return;
-    if (data.kind === 'report') {
-      router.push({ pathname: '/groups/reports', params: { space: data.space } });
-      return;
-    }
-    router.push({ pathname: '/groups/chat', params: { space: data.space, topic: data.topic ?? 'general', from: 'home' } });
-  }, [last]);
+    const target = { space: data.space, topic: data.topic, kind: data.kind };
+    if (isOpenerMounted()) setPendingTarget(target);
+    else openTarget(session, target).catch(() => {}); // stay where they are
+  }, [last, session]);
 }

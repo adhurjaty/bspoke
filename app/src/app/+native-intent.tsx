@@ -6,12 +6,12 @@ import { inviteCodeFromLink, setPendingInvite } from '@/lib/invite';
 //   Router also receives it and has no route for it ("Unmatched Route"); the
 //   OAuth client handles the redirect itself, so the router should ignore it.
 // - Invite links: the code is saved for the join flow (which runs after
-//   sign-in if needed; see app/_layout.tsx), and the app opens on Groups.
+//   sign-in if needed; see app/_layout.tsx), and the app opens as usual.
 export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }): string | null {
   const code = inviteCodeFromLink(path);
   if (code) {
     setPendingInvite(code);
-    return '/groups';
+    return '/';
   }
   try {
     if (new URL(path, 'social.bspoke://').pathname.replace(/^\/+/, '') === 'oauth/callback') {

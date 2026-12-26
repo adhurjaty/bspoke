@@ -23,6 +23,7 @@ import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
 import { blockAccount, findGroup, getGroups, takedown, type MessageView } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/errors';
+import { openGroup } from '@/lib/nav';
 import { useSession } from '@/lib/session';
 import { useChat, type Outgoing } from '@/lib/use-chat';
 
@@ -60,6 +61,7 @@ export default function ChatScreen() {
   // Home or a push, the topic's display name and the group's name.
   const [names, setNames] = useState({ topic: params.topicName, group: params.name });
   const [owner, setOwner] = useState<string | null>(null);
+  const [parentSpace, setParentSpace] = useState<string | undefined>(undefined);
   useEffect(() => {
     if (!session) return;
     getGroups(session)
@@ -68,6 +70,7 @@ export default function ChatScreen() {
         const t = g?.topics?.find((x) => x.slug === topic);
         setNames((n) => ({ topic: n.topic ?? t?.name, group: n.group ?? g?.name }));
         setOwner(g?.owner ?? null);
+        setParentSpace(g?.parent);
       })
       .catch(() => {}); // the slug, no group name and no owner actions will do
   }, [session, space, topic]);
@@ -162,7 +165,7 @@ export default function ChatScreen() {
       {
         label: 'Report',
         onPress: () =>
-          router.push({ pathname: '/groups/report', params: { space, message: m.uri, author: who, text: m.text.slice(0, 280) } }),
+          router.push({ pathname: '/report', params: { space, message: m.uri, author: who, text: m.text.slice(0, 280) } }),
       },
       {
         label: `Block ${who}`,
@@ -288,7 +291,7 @@ export default function ChatScreen() {
             from === 'home'
               ? () => (
                   <Pressable
-                    onPress={() => router.push({ pathname: '/groups/[space]', params: { space } })}
+                    onPress={() => openGroup(parentSpace ? { space, parent: parentSpace } : { space })}
                     accessibilityRole="button"
                     hitSlop={Spacing.two}>
                     <ThemedText type="small" themeColor="textSecondary" maxFontSizeMultiplier={HeaderMaxFontScale}>

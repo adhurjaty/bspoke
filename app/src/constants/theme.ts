@@ -12,6 +12,14 @@ export const Colors = {
     backgroundElement: '#F0F0F3',
     backgroundSelected: '#E0E1E6',
     textSecondary: '#60646C',
+    // Indigo, for the current group in the drawer and New group (AA on
+    // background and on accentSoft).
+    accent: '#4747C2',
+    accentSoft: '#EEEEFB',
+    accentBorder: '#9B9BEA',
+    // Leave group: red text and outline.
+    danger: '#CE2C31',
+    dangerBorder: '#E5484D',
   },
   dark: {
     text: '#ffffff',
@@ -19,6 +27,11 @@ export const Colors = {
     backgroundElement: '#212225',
     backgroundSelected: '#2E3135',
     textSecondary: '#B0B4BA',
+    accent: '#9B9EF0',
+    accentSoft: '#25264F',
+    accentBorder: '#5958B1',
+    danger: '#FF6369',
+    dangerBorder: '#E5484D',
   },
 } as const;
 
@@ -59,7 +72,6 @@ export const Spacing = {
   six: 64,
 } as const;
 
-export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;
 
 // The header bar doesn't grow with the text size, so its buttons' text stops

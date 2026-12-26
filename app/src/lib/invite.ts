@@ -1,4 +1,6 @@
+import * as Linking from 'expo-linking';
 import { useSyncExternalStore } from 'react';
+import { Platform } from 'react-native';
 import { createMMKV } from 'react-native-mmkv';
 
 // The invite code being redeemed. Kept on the device, not in screen state,
@@ -21,6 +23,20 @@ export function setPendingInvite(code: string | null): void {
   if (code) store.set(KEY, code);
   else store.remove(KEY);
   listeners.forEach((fn) => fn());
+}
+
+/**
+ * Android: when the system has killed the app and a link restarts it in its
+ * old task, the activity is rebuilt from the task's first intent, so the
+ * router's launch URL is that stale one and the link itself is lost before
+ * JavaScript listens. expo-linking records it anyway; an invite found there
+ * becomes the pending invite, as +native-intent does for other launches.
+ */
+export function captureLaunchInvite(): void {
+  if (Platform.OS !== 'android') return;
+  const url = Linking.getLinkingURL();
+  const code = url ? inviteCodeFromLink(url) : null;
+  if (code && code !== getPendingInvite()) setPendingInvite(code);
 }
 
 export function getPendingInvite(): string | null {

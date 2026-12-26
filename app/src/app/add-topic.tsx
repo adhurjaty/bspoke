@@ -28,7 +28,7 @@ export default function AddTopicScreen() {
     try {
       const topic = await createTopic(state.session, space, name.trim());
       router.dismiss();
-      router.push({ pathname: '/groups/chat', params: { space, topic: topic.slug, topicName: topic.name, name: groupName } });
+      router.push({ pathname: '/chat', params: { space, topic: topic.slug, topicName: topic.name, name: groupName } });
     } catch (e) {
       setError(apiErrorMessage(e, 'add the topic'));
       setBusy(false);
