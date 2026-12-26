@@ -22,7 +22,7 @@ Last reviewed 2026-12-10.
 | [UptimeRobot](#uptimerobot) | Alerts when the site or the API is down | Free plan | No alerts |
 | [Container registries](#container-registries) | PDS and sync-service images | Free, public | Can't redeploy those two |
 | Google Play Console | Android store releases | $25 once | Account only; no app yet (M4 T7) |
-| [Apple Developer Program](#apple-developer-program) | iOS builds, TestFlight, push, Sign in with Apple | $99/year | No iOS builds or pushes |
+| [Apple Developer Program](#apple-developer-program) | iOS builds, the App Store, TestFlight, push, Sign in with Apple | $99/year | No iOS builds, updates or pushes |
 
 ## Hetzner Cloud
 
@@ -161,6 +161,11 @@ Last reviewed 2026-12-10.
      `eas submit` needs an interactive prompt to take the key.
 - **TestFlight:** internal group "Team (Expo)" gets every build. External
   testing (the friends) needs a beta review for the first build.
+- **App Store:** 1.0.0 live since 2026-12-26 at
+  https://apps.apple.com/app/id6845842525 (listed). The invite page and home
+  page link to it. Each new version needs its own build number and App
+  Review; release is manual. The review account is `appreviewer` (password in
+  `test-accounts.env`), in the "Book club" demo group.
 
 ## PLC directory
 
