@@ -2,7 +2,8 @@ import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, View } from 'react-native';
 
-import { DrawerButton, Square } from '@/components/header-buttons';
+import { Avatar } from '@/components/avatar';
+import { DrawerButton } from '@/components/header-buttons';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -171,12 +172,12 @@ export function GroupScreen({ space }: { space: string }) {
       ...(topLevel && {
         headerLeft: () => (
           <DrawerButton label={name}>
-            <Square name={name} />
+            <Avatar id={space} name={name} size="header" kind="group" />
           </DrawerButton>
         ),
       }),
     });
-  }, [navigation, name, topLevel]);
+  }, [navigation, name, topLevel, space]);
 
   if (!group && !error) {
     return (

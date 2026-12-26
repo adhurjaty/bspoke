@@ -3,7 +3,7 @@ import { DrawerContentScrollView, type DrawerContentComponentProps } from 'expo-
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 
-import { Square } from '@/components/header-buttons';
+import { Avatar } from '@/components/avatar';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -71,7 +71,7 @@ export function GroupDrawer({ state, navigation }: DrawerContentComponentProps) 
           accessibilityRole="button"
           accessibilityState={{ selected: g.space === currentSpace }}
           style={[...row(g.space === currentSpace), styles.group]}>
-          <Square name={g.name} />
+          <Avatar id={g.space} name={g.name} size="header" kind="group" />
           <ThemedText type="smallBold" numberOfLines={1} style={styles.name}>
             {g.name}
           </ThemedText>

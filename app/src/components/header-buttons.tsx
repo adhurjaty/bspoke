@@ -1,7 +1,8 @@
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 
+import { Avatar } from '@/components/avatar';
 import { ThemedText } from '@/components/themed-text';
 import { HeaderMaxFontScale, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -23,22 +24,11 @@ export function DrawerButton({ label, children }: { label: string; children: Rea
   );
 }
 
-/** A placeholder square with the first letter (T3 brings real avatars). */
-export function Square({ name }: { name: string }) {
-  const theme = useTheme();
-  return (
-    <View style={[styles.square, { backgroundColor: theme.backgroundSelected }]}>
-      <ThemedText type="smallBold" maxFontSizeMultiplier={HeaderMaxFontScale}>
-        {[...name.trim()][0]?.toUpperCase() ?? '?'}
-      </ThemedText>
-    </View>
-  );
-}
-
-/** Your name at top right: opens your settings. */
+/** Your name and avatar at top right: open your settings. */
 export function YouButton() {
   const { state } = useSession();
   const session = state.status === 'signedIn' ? state.session : null;
+  const theme = useTheme();
   const [handle, setHandle] = useState<string | null>(null);
   useEffect(() => {
     if (!session) return;
@@ -57,17 +47,28 @@ export function YouButton() {
       accessibilityRole="button"
       accessibilityLabel="Your settings"
       hitSlop={Spacing.two}
-      style={styles.right}>
-      <ThemedText type="small" numberOfLines={1} maxFontSizeMultiplier={HeaderMaxFontScale} style={styles.handle}>
-        {handle ? `@${handle.split('.')[0]}` : 'You'}
+      style={[styles.right, { backgroundColor: theme.backgroundElement }]}>
+      <ThemedText type="smallBold" numberOfLines={1} maxFontSizeMultiplier={HeaderMaxFontScale} style={styles.handle}>
+        {handle ? handle.split('.')[0] : 'You'}
       </ThemedText>
+      {session && <Avatar id={session.did} name={handle ?? '?'} size="person" kind="person" />}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   left: { paddingHorizontal: Spacing.three },
-  right: { paddingHorizontal: Spacing.three, maxWidth: 140 },
-  square: { width: 32, height: 32, borderRadius: Spacing.two, alignItems: 'center', justifyContent: 'center' },
+  // The pill from the mockups: name, then avatar, on a grey capsule.
+  right: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    marginHorizontal: Spacing.three,
+    paddingVertical: Spacing.one,
+    paddingLeft: Spacing.two + Spacing.half,
+    paddingRight: Spacing.one,
+    borderRadius: 999,
+    maxWidth: 160,
+  },
   handle: { flexShrink: 1 },
 });
