@@ -26,8 +26,10 @@
     <p class="muted">on bspoke, group chat for friends.</p>
     <a class="button" id="open">Open in bspoke</a>
     <div id="install">
+      <a class="button secondary" id="ios" hidden>Get bspoke on the App Store</a>
       <a class="button secondary" id="android" hidden>Get bspoke for Android (test build)</a>
-      <p id="noinstall">Don't have bspoke yet? It isn't in the app stores yet: ask the person who invited you for a test build, then come back to this link.</p>
+      <p id="installed" class="muted" hidden>Once it's installed, come back to this link and tap Open in bspoke.</p>
+      <p id="noinstall">Don't have bspoke yet? On iPhone, get it from the <a href="https://apps.apple.com/app/id6845842525">App Store</a>; on Android, ask the person who invited you. Then open this link on your phone.</p>
     </div>
   </section>
 
@@ -43,8 +45,9 @@
 </main>
 <small>bspoke · <a href="/">bspoke.social</a></small>
 <script>
-  // The current internal test build (EAS preview APK, build 400f68f8); empty hides the button.
-  const ANDROID_TEST_BUILD = 'https://expo.dev/artifacts/eas/oE2oLmu0BC6ulwgl62VX6YVc3Bh0twTm4VpFHwi4bUY.apk';
+  const APP_STORE = 'https://apps.apple.com/app/id6845842525';
+  // The current Android test build (EAS preview APK, build 8cdbc750); empty hides the button.
+  const ANDROID_TEST_BUILD = 'https://expo.dev/artifacts/eas/5k06CDU3hHAS_E-GsUMHF56SWS6ql8A7xUhnUkl2tUk.apk';
   const API = 'https://api.bspoke.social';
 
   const show = (id) => {
@@ -61,10 +64,14 @@
       document.getElementById('name').textContent = name;
       document.title = `Join ${name} on bspoke`;
       document.getElementById('open').href = `social.bspoke://invite/${encodeURIComponent(code)}`;
-      if (ANDROID_TEST_BUILD && /android/i.test(navigator.userAgent)) {
-        const a = document.getElementById('android');
-        a.href = ANDROID_TEST_BUILD;
+      // iPadOS reports itself as a Mac; a touch screen gives it away.
+      const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+      const store = ios ? ['ios', APP_STORE] : /android/i.test(navigator.userAgent) && ANDROID_TEST_BUILD ? ['android', ANDROID_TEST_BUILD] : null;
+      if (store) {
+        const a = document.getElementById(store[0]);
+        a.href = store[1];
         a.hidden = false;
+        document.getElementById('installed').hidden = false;
         document.getElementById('noinstall').hidden = true;
       }
       show('invite');
