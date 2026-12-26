@@ -31,7 +31,8 @@ Backend API (XRPC on `did:web:api.bspoke.social#bspoke_api`, service auth):
 | `social.bspoke.group.getInvitePreview` | query; **public** (no service auth), rate-limited per IP; the group's name for an invite code |
 | `social.bspoke.group.createTopic` | procedure; members; pins a topic (group account writes `group.topic`) |
 | `social.bspoke.group.createSubgroup` | procedure; members of a top-level group; retry-safe with `clientKey`; members limited to the parent's |
-| `social.bspoke.group.defs` | shared `groupView` (with `topics`, `subgroups`), `topicView`, `inviteLink`, `memberView` |
+| `social.bspoke.group.updateGroup` | procedure; owner only; rewrites the name and description (profile record, and a listed subgroup's entry in its parent) |
+| `social.bspoke.group.defs` | shared `groupView` (with `topics`, `subgroups`, `memberCount`), `topicView`, `inviteLink`, `memberView` |
 | `social.bspoke.chat.getMessages` | query; members only; newest first, by topic or all, cursor paging |
 | `social.bspoke.chat.defs` | shared `messageView`, `authorView` |
 | `social.bspoke.feed.getHome` | query; your groups' and subgroups' messages, newest first, cursor paging (skeleton + hydration, like an atproto feed) |
