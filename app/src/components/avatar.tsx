@@ -2,7 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { AVATAR_TEXT, avatarColor, initials } from '@/lib/avatar';
 
-const SIZES = { list: 28, person: 32, header: 40, profile: 72 } as const;
+const SIZES = { list: 28, person: 32, header: 40, large: 48, profile: 72 } as const;
 export type AvatarSize = keyof typeof SIZES;
 
 type Props = {

@@ -1,10 +1,13 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, Share, StyleSheet, TextInput, View } from 'react-native';
 
+import { Avatar } from '@/components/avatar';
+import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
   findGroup,
@@ -15,18 +18,23 @@ import {
   leaveGroup,
   removeMember,
   resetInviteLink,
+  updateGroup,
   type Group,
   type InviteLink,
   type Member,
 } from '@/lib/api';
+import { AVATAR_COLORS } from '@/lib/avatar';
 import { apiErrorMessage } from '@/lib/errors';
 import { useSession } from '@/lib/session';
 
+// The reports badge: the avatars' orange, which passes AA with white text.
+const BADGE = AVATAR_COLORS[2];
+
 /**
- * A group's or subgroup's settings, from the button at the bottom of its
- * screen: for the owner, the invite link (top-level groups), reports and
- * removing members; for everyone, the members and Leave. (T6 restyles it
- * and adds renaming.)
+ * A group's or subgroup's settings, as in the mockups. The owner edits the
+ * name and description, shares or resets the invite link (top-level
+ * groups), opens Reports and removes members. Everyone else sees the group
+ * and its members, and can leave.
  */
 export default function GroupSettings() {
   const { space } = useLocalSearchParams<{ space: string }>();
@@ -40,6 +48,9 @@ export default function GroupSettings() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  // The name and description as edited; null until the owner changes them.
+  const [draft, setDraft] = useState<{ name: string; description: string } | null>(null);
+  const [saved, setSaved] = useState(false);
   const isOwner = !!session && group?.owner === session.did;
   const isSubgroup = !!group?.parent;
   const kind = isSubgroup ? 'subgroup' : 'group';
@@ -89,6 +100,27 @@ export default function GroupSettings() {
       setBusy(false);
     }
   };
+
+  const name = draft?.name ?? group?.name ?? '';
+  const description = draft?.description ?? group?.description ?? '';
+  const changed =
+    !!draft && !!group && (draft.name.trim() !== group.name || draft.description.trim() !== (group.description ?? ''));
+  const canSave = changed && name.trim().length > 0 && !busy;
+  const edit = (field: 'name' | 'description', value: string) => {
+    setSaved(false);
+    setDraft({ name, description, [field]: value });
+  };
+  const save = () =>
+    act('save the changes', async () => {
+      const g = await updateGroup(session!, {
+        space,
+        name: name.trim(),
+        description: description.trim() || undefined,
+      });
+      setGroup((old) => (old ? { ...old, name: g.name, description: g.description } : old));
+      setDraft(null);
+      setSaved(true);
+    });
 
   const share = () => {
     if (!link || !group) return;
@@ -146,56 +178,147 @@ export default function GroupSettings() {
       ],
     );
 
+  const header = (
+    <Stack.Screen
+      options={{
+        title: 'Settings',
+        // Back says where it goes, as in the mockups.
+        headerBackButtonDisplayMode: 'default',
+        headerBackTitle: group?.name,
+      }}
+    />
+  );
+
   if (!group && !error) {
     return (
       <ThemedView style={styles.container}>
+        {header}
         <ActivityIndicator style={styles.container} />
       </ThemedView>
     );
   }
 
+  const card = [styles.card, { backgroundColor: theme.backgroundElement }];
+  const input = [styles.input, { color: theme.text, backgroundColor: theme.background }];
+
   return (
     <ThemedView style={styles.container}>
-      <Stack.Screen options={{ title: isSubgroup ? 'Subgroup settings' : 'Group settings' }} />
-      <ScrollView
+      {header}
+      <KeyboardScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
         {error && <ThemedText type="small">{error}</ThemedText>}
-        {group && <ThemedText type="subtitle">{group.name}</ThemedText>}
-        {group?.description ? <ThemedText themeColor="textSecondary">{group.description}</ThemedText> : null}
-        {isSubgroup && (
-          <ThemedText type="small" themeColor="textSecondary">
-            {group?.secret ? 'Secret subgroup: only its members know it exists.' : 'Subgroup'}
-          </ThemedText>
+
+        {group && isOwner && (
+          <View style={styles.section}>
+            <Label>{isSubgroup ? 'Subgroup' : 'Group'}</Label>
+            <View style={card}>
+              <View style={styles.nameRow}>
+                <Avatar id={space} name={name || group.name} size="large" kind="group" />
+                <View style={styles.grow}>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Name
+                  </ThemedText>
+                  <TextInput
+                    value={name}
+                    onChangeText={(v) => edit('name', v)}
+                    maxLength={64}
+                    editable={!busy}
+                    accessibilityLabel="Group name"
+                    style={input}
+                  />
+                </View>
+              </View>
+              <View>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Description
+                </ThemedText>
+                <TextInput
+                  value={description}
+                  onChangeText={(v) => edit('description', v)}
+                  placeholder="What it’s for (optional)"
+                  placeholderTextColor={theme.textSecondary}
+                  maxLength={300}
+                  multiline
+                  editable={!busy}
+                  accessibilityLabel="Description"
+                  style={input}
+                />
+              </View>
+              {(changed || saved) && (
+                <Pressable
+                  onPress={save}
+                  disabled={!canSave}
+                  accessibilityRole="button"
+                  style={[styles.button, { backgroundColor: theme.text, opacity: canSave ? 1 : 0.4 }]}>
+                  {busy && changed ? (
+                    <ActivityIndicator color={theme.background} />
+                  ) : (
+                    <ThemedText type="smallBold" style={{ color: theme.background }}>
+                      {changed ? 'Save' : 'Saved'}
+                    </ThemedText>
+                  )}
+                </Pressable>
+              )}
+            </View>
+          </View>
+        )}
+
+        {group && !isOwner && (
+          <View style={[card, styles.nameRow]}>
+            <Avatar id={space} name={group.name} size="large" kind="group" />
+            <View style={styles.grow}>
+              <ThemedText type="smallBold" style={styles.title}>
+                {group.name}
+              </ThemedText>
+              {group.description ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {group.description}
+                </ThemedText>
+              ) : null}
+              {isSubgroup && (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {group.secret ? 'Secret subgroup: only its members know it exists.' : 'Subgroup'}
+                </ThemedText>
+              )}
+            </View>
+          </View>
         )}
 
         {isOwner && !isSubgroup && (
-          <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
-            <ThemedText type="smallBold">Invite link</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary" selectable>
-              {link ? link.url : 'Loading…'}
-            </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              Anyone with this link can join the group.
-            </ThemedText>
-            <View style={styles.row}>
-              <Pressable
-                onPress={share}
-                disabled={!link || busy}
-                accessibilityRole="button"
-                style={[styles.button, { backgroundColor: theme.text, opacity: !link || busy ? 0.4 : 1 }]}>
-                <ThemedText type="smallBold" style={{ color: theme.background }}>
-                  Share link
-                </ThemedText>
-              </Pressable>
-              <Pressable
-                onPress={reset}
-                disabled={!link || busy}
-                accessibilityRole="button"
-                style={[styles.button, styles.secondary, { borderColor: theme.text, opacity: !link || busy ? 0.4 : 1 }]}>
-                <ThemedText type="smallBold">Reset link</ThemedText>
-              </Pressable>
+          <View style={styles.section}>
+            <Label>Invite link</Label>
+            <View style={card}>
+              <ThemedText type="small" themeColor="textSecondary" selectable>
+                {link ? link.url : 'Loading…'}
+              </ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                Anyone with this link can join the group.
+              </ThemedText>
+              <View style={styles.row}>
+                <Pressable
+                  onPress={share}
+                  disabled={!link || busy}
+                  accessibilityRole="button"
+                  style={[styles.button, styles.grow, { backgroundColor: theme.text, opacity: !link || busy ? 0.4 : 1 }]}>
+                  <ThemedText type="smallBold" style={{ color: theme.background }}>
+                    Share link
+                  </ThemedText>
+                </Pressable>
+                <Pressable
+                  onPress={reset}
+                  disabled={!link || busy}
+                  accessibilityRole="button"
+                  style={[
+                    styles.button,
+                    styles.grow,
+                    styles.outline,
+                    { borderColor: theme.backgroundSelected, backgroundColor: theme.background, opacity: !link || busy ? 0.4 : 1 },
+                  ]}>
+                  <ThemedText type="smallBold">Reset link</ThemedText>
+                </Pressable>
+              </View>
             </View>
           </View>
         )}
@@ -204,52 +327,89 @@ export default function GroupSettings() {
           <Pressable
             onPress={() => router.push({ pathname: '/reports', params: { space } })}
             accessibilityRole="button"
-            accessibilityLabel={`Reports${reportCount ? `, ${reportCount} open` : ''}`}
-            style={[styles.member, { backgroundColor: theme.backgroundElement }]}>
-            <View style={styles.memberText}>
-              <ThemedText type="small">Reports</ThemedText>
-            </View>
-            <ThemedText type={reportCount ? 'smallBold' : 'small'} themeColor={reportCount ? undefined : 'textSecondary'}>
-              {reportCount === null ? '' : reportCount === 0 ? 'None' : `${reportCount} open`}
-            </ThemedText>
+            accessibilityLabel={`Reports${reportCount ? `, ${reportCount} open` : ', none open'}`}
+            style={[card, styles.reports]}>
+            <ThemedText style={styles.grow}>Reports</ThemedText>
+            {reportCount ? (
+              <View style={[styles.badge, { backgroundColor: BADGE }]}>
+                <ThemedText type="smallBold" style={styles.badgeText}>
+                  {reportCount} open
+                </ThemedText>
+              </View>
+            ) : (
+              <ThemedText type="small" themeColor="textSecondary">
+                {reportCount === 0 ? 'None' : ''}
+              </ThemedText>
+            )}
+            <SymbolView
+              name={{ ios: 'chevron.right', android: 'chevron_right' }}
+              size={16}
+              tintColor={theme.textSecondary}
+            />
           </Pressable>
         )}
 
-        {members && <ThemedText type="smallBold">Members ({members.length})</ThemedText>}
-        {members?.map((m) => (
-          <View key={m.did} style={[styles.member, { backgroundColor: theme.backgroundElement }]}>
-            <View style={styles.memberText}>
-              <ThemedText type="small" numberOfLines={1}>
-                {label(m)}
-                {m.did === session?.did ? ' (you)' : ''}
-              </ThemedText>
-              {m.isOwner && (
-                <ThemedText type="small" themeColor="textSecondary">
-                  Owner
-                </ThemedText>
-              )}
+        {members && (
+          <View style={styles.section}>
+            <Label>{`Members (${members.length})`}</Label>
+            <View style={[card, styles.list]}>
+              {members.map((m, i) => (
+                <View
+                  key={m.did}
+                  style={[styles.member, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.backgroundSelected }]}>
+                  <Avatar id={m.did} name={m.handle ?? m.did} size="person" kind="person" />
+                  <View style={styles.grow}>
+                    <ThemedText type="small" numberOfLines={1}>
+                      {label(m)}
+                      {m.did === session?.did ? ' (you)' : ''}
+                    </ThemedText>
+                    {m.isOwner && (
+                      <ThemedText type="small" themeColor="textSecondary">
+                        Owner
+                      </ThemedText>
+                    )}
+                  </View>
+                  {isOwner && !m.isOwner && (
+                    <Pressable
+                      onPress={() => remove(m)}
+                      disabled={busy}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${label(m)}`}
+                      hitSlop={Spacing.two}
+                      style={styles.remove}>
+                      <ThemedText type="small" style={{ color: theme.accent }}>
+                        Remove
+                      </ThemedText>
+                    </Pressable>
+                  )}
+                </View>
+              ))}
             </View>
-            {isOwner && !m.isOwner && (
-              <Pressable onPress={() => remove(m)} disabled={busy} accessibilityRole="button" hitSlop={Spacing.two}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  Remove
-                </ThemedText>
-              </Pressable>
-            )}
           </View>
-        ))}
+        )}
 
         {group && members && !isOwner && (
           <Pressable
             onPress={leave}
             disabled={busy}
             accessibilityRole="button"
-            style={[styles.button, styles.secondary, styles.leave, { borderColor: theme.text, opacity: busy ? 0.4 : 1 }]}>
-            <ThemedText type="smallBold">Leave {kind}</ThemedText>
+            style={[styles.button, styles.leave, { borderColor: theme.dangerBorder, opacity: busy ? 0.4 : 1 }]}>
+            <ThemedText type="smallBold" style={{ color: theme.danger }}>
+              Leave {kind}
+            </ThemedText>
           </Pressable>
         )}
-      </ScrollView>
+      </KeyboardScrollView>
     </ThemedView>
+  );
+}
+
+/** A section's small grey heading. */
+function Label({ children }: { children: string }) {
+  return (
+    <ThemedText type="small" themeColor="textSecondary" accessibilityRole="header" style={styles.label}>
+      {children.toUpperCase()}
+    </ThemedText>
   );
 }
 
@@ -259,12 +419,28 @@ function label(m: Member): string {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: Spacing.three, gap: Spacing.three },
-  card: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.two },
-  row: { flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.one },
-  button: { flex: 1, borderRadius: Spacing.three, paddingVertical: Spacing.three, alignItems: 'center' },
-  secondary: { borderWidth: 1 },
-  leave: { flex: 0, marginTop: Spacing.three },
-  member: { borderRadius: Spacing.three, padding: Spacing.three, flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  memberText: { flex: 1, gap: Spacing.half },
+  content: {
+    padding: Spacing.three,
+    gap: Spacing.three + Spacing.half,
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
+  },
+  section: { gap: Spacing.two },
+  label: { fontWeight: '600', letterSpacing: 0.5 },
+  card: { borderRadius: 14, paddingVertical: Spacing.three - Spacing.half, paddingHorizontal: Spacing.three, gap: Spacing.two + Spacing.half },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  title: { fontSize: 17 },
+  grow: { flex: 1 },
+  input: { borderRadius: Spacing.two, paddingVertical: Spacing.two, paddingHorizontal: Spacing.two + Spacing.half, fontSize: 16, marginTop: Spacing.half },
+  row: { flexDirection: 'row', gap: Spacing.two + Spacing.half },
+  button: { minHeight: 44, borderRadius: Spacing.two + Spacing.half, alignItems: 'center', justifyContent: 'center', paddingHorizontal: Spacing.three },
+  outline: { borderWidth: 1 },
+  reports: { flexDirection: 'row', alignItems: 'center', minHeight: 48 },
+  badge: { borderRadius: 999, paddingVertical: Spacing.half, paddingHorizontal: Spacing.two + Spacing.half },
+  badgeText: { color: '#FFFFFF' },
+  list: { gap: 0, paddingVertical: Spacing.one },
+  member: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, minHeight: 52 },
+  remove: { minHeight: 44, justifyContent: 'center' },
+  leave: { borderWidth: 1, minHeight: 48, borderRadius: Spacing.three - Spacing.one, marginTop: Spacing.three },
 });

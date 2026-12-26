@@ -17,6 +17,9 @@ export const Colors = {
     accent: '#4747C2',
     accentSoft: '#EEEEFB',
     accentBorder: '#9B9BEA',
+    // Leave group: red text and outline.
+    danger: '#CE2C31',
+    dangerBorder: '#E5484D',
   },
   dark: {
     text: '#ffffff',
@@ -27,6 +30,8 @@ export const Colors = {
     accent: '#9B9EF0',
     accentSoft: '#25264F',
     accentBorder: '#5958B1',
+    danger: '#FF6369',
+    dangerBorder: '#E5484D',
   },
 } as const;
 

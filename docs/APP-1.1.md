@@ -23,7 +23,7 @@ As in the mockups:
 - **The main screen is a group:** the one you last looked at (remembered per device), else your only group, else your first. Topics and Subgroups are sibling sections, each with a "+" for any member; a subgroup opens its own group screen. A Group settings button sits at the bottom for everyone.
 - **Header, fixed:** the group's square (initials on a colour) at top left opens the drawer; the name and member count in the middle; your name and avatar at top right open your settings.
 - **Drawer:** Home ("Latest from all your groups"), then your top-level groups with the current one highlighted, then New group at the bottom. Tapping outside closes it.
-- **Group settings:** owners edit the name and description, share or reset the invite link, open Reports (with an open count) and remove members. Members share the invite link, see the members and leave.
+- **Group settings:** owners edit the name and description, share or reset the invite link, open Reports (with an open count) and remove members. Members see the members and leave. Only the owner has the invite link for now (2026-12-26): letting members invite waits for rules that let admins choose who can invite.
 - **Your settings:** today's Account panel as a page of its own.
 - **Home:** today's feed in the same header, with a house in place of the group square.
 - **No groups yet:** groups are invite-only, so instead of "Create a group" (refused to people outside every group) the screen explains invites and takes a pasted invite link.
@@ -62,6 +62,7 @@ As in the mockups:
   - 2026-12-26: the drawer matches the mockup on the iPhone simulator (light and dark) and the Android emulator: bspoke title, Home with a house (SF Symbol / Material icon), GROUPS with the open group on indigo, New group in indigo at the bottom. Switching groups updates the screen and the stored group (cold start reopens it, as in T2). Creating a group from New group ("T5 throwaway", s1b, left in production) landed in it, and the drawer then listed it first and selected. The member counts show once the API is deployed.
 - [ ] **T6: Group settings.** Owner and member versions of the page, moving the invite link, reports and members off today's group screen; editing the name and description (T1); Leave group for members.
   - Done when: an owner renames a group and other members see the new name; a member leaves and lands in another group or the empty screen; reports and remove behave as today.
+  - 2026-12-26, in part: owner and member pages match the mockups on the iPhone simulator and the Android emulator (avatars in the members list, the same colours on both). s1a joined T5 throwaway with its invite link on Android, then left from the member page and landed in Book club. Reports and Remove are the same code as before, restyled. Still to do: renaming against a deployed API (production's predates T1), Members don't get the invite link (decided 2026-12-26, see Design).
 - [ ] **T7: Your settings and Home.** The Account panel becomes a page from the header pill; Home moves into the drawer with the same header.
   - Done when: every Account action works from the new page; Home's items open their chats.
 - [ ] **T8: No groups yet.** The empty screen with the invite explanation and a pasted-link field that runs today's join flow.
@@ -87,3 +88,5 @@ As in the mockups:
 - 2026-12-26: T3 done: avatars in the header, the drawer and your pill (name and avatar on a grey capsule, as in the mockups).
 - 2026-12-26: T4 built: the group screen as in the mockups, plus a `/group-settings` page holding the old sections. The sheets got an opaque header: in the root stack, their forms had slid under it.
 - 2026-12-26: T5 built: the drawer as in the mockups; the theme gains indigo accent colours (AA in light and dark); Home's header gets the same house tile.
+- 2026-12-26: T6 built: the settings page in owner and member versions, with an editable name and description for the owner (Save appears once something changes) and Leave in red for members. The theme gains danger colours (AA in light and dark).
+- 2026-12-26: Invite links stay owner-only in 1.1, so the member page has no Share link. Letting members invite waits for authorization rules that admins configure (who may invite).

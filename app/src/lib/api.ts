@@ -96,6 +96,14 @@ export function leaveGroup(session: AppSession, space: string): Promise<void> {
   return call(session, 'POST', 'social.bspoke.group.leaveGroup', { space });
 }
 
+/** Renames a group or subgroup (owner only); leaving out description clears it. */
+export function updateGroup(
+  session: AppSession,
+  input: { space: string; name: string; description?: string },
+): Promise<Group> {
+  return call(session, 'POST', 'social.bspoke.group.updateGroup', input);
+}
+
 export function removeMember(session: AppSession, space: string, member: string): Promise<void> {
   return call(session, 'POST', 'social.bspoke.group.removeMember', { space, member });
 }
