@@ -14,7 +14,7 @@ import { useSession } from '@/lib/session';
 
 /**
  * Where the app opens: the group last looked at, else the first one. With
- * none (new, or the last one left), says how to join (T8 finishes it).
+ * none (new, or the last one left), the no-groups screen in the drawer.
  */
 export default function Opener() {
   const { state } = useSession();
@@ -38,11 +38,12 @@ export default function Opener() {
   if (session && groups) {
     const g = pickGroup(groups, lastGroup(session.did));
     if (g) return <Redirect href={{ pathname: '/g/[space]', params: { space: g.space } }} />;
+    return <Redirect href="/welcome" />;
   }
 
   return (
     <ThemedView style={styles.container}>
-      <Stack.Screen options={{ title: groups ? 'bspoke' : '', headerRight: () => <YouButton /> }} />
+      <Stack.Screen options={{ title: '', headerRight: () => <YouButton /> }} />
       {error ? (
         <>
           <ThemedText>{error}</ThemedText>
@@ -56,15 +57,8 @@ export default function Opener() {
             <ThemedText type="smallBold">Try again</ThemedText>
           </Pressable>
         </>
-      ) : !groups ? (
-        <ActivityIndicator />
       ) : (
-        <>
-          <ThemedText type="subtitle">No groups yet</ThemedText>
-          <ThemedText themeColor="textSecondary" style={styles.center}>
-            bspoke groups are invite-only. Ask someone in a group for its invite link, then open it on this phone.
-          </ThemedText>
-        </>
+        <ActivityIndicator />
       )}
     </ThemedView>
   );
@@ -72,6 +66,5 @@ export default function Opener() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.three, padding: Spacing.four },
-  center: { textAlign: 'center' },
   retry: { padding: Spacing.two },
 });
