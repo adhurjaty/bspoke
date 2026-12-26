@@ -1,0 +1,79 @@
+# App 1.1: Group-first navigation
+
+Status tracker for app release 1.1.0, outside the project plans: the app opens on a group, like Slack's mobile app, instead of the Home and Groups tabs. It also ships what's been waiting since 1.0.0: the terms screen and report pushes that open Reports (M5 T11). Same rules as the other trackers: check a box only when its "done when" check has actually passed, and note the date and evidence under it.
+
+Mockups: [bspoke redesign mockups](https://claude.ai/artifact/HXHi6vqWBeeRhvDdEsDHkA) (seven phone screens; taps work in Play).
+
+**Exit criteria:** 1.1.0 is in the App Store (and in Play's closed testing track once M5 T7 is done), and on both platforms a person can open the app into their last group, switch groups and reach Home from the drawer, open your settings and group settings, and follow a message push, a report push and an invite link to the right screen.
+
+- [ ] 1.1 exit criteria met
+
+## What already exists
+
+- **Navigation:** `app/src/app/_layout.tsx` gates on sign-in, handle and terms, then shows `AppTabs` (`components/app-tabs.tsx`): Home (`app/index.tsx`, the feed with the Account panel at the top) and Groups (`app/groups/`: `index.tsx` the list, `[space].tsx` a group's topics, subgroups, invite link, reports and members, then `chat`, `add-topic`, `new-subgroup`, `new`, `report`, `reports`).
+- **Account panel:** `components/account.tsx` (handle, DID, notifications, blocked people, change handle, sign out, terms, privacy, delete account), shown inline on Home.
+- **Pushes:** `lib/push.ts` opens a message push's chat and a report push's Reports (`kind: "report"`, added 2026-12-24 but not yet in a store build).
+- **API:** `groupView` has `name`, `description`, `owner`, `topics`, `subgroups`, `viewerIsMember` and no member count; members come from `getMembers`. There's no way to rename a group or change its description: the name lives in the group's `social.bspoke.group.profile` record, written once at creation. Any member can add a topic or a subgroup; only the owner resets the invite link, reads reports and removes members (moderators too, since 2026-12-24).
+- **Native modules:** `react-native-gesture-handler` and `react-native-reanimated` are installed; a drawer navigator isn't.
+
+## Design
+
+As in the mockups:
+
+- **The main screen is a group:** the one you last looked at (remembered per device), else your only group, else your first. Topics and Subgroups are sibling sections, each with a "+" for any member; a subgroup opens its own group screen. A Group settings button sits at the bottom for everyone.
+- **Header, fixed:** the group's square (initials on a colour) at top left opens the drawer; the name and member count in the middle; your name and avatar at top right open your settings.
+- **Drawer:** Home ("Latest from all your groups"), then your top-level groups with the current one highlighted, then New group at the bottom. Tapping outside closes it.
+- **Group settings:** owners edit the name and description, share or reset the invite link, open Reports (with an open count) and remove members. Members share the invite link, see the members and leave.
+- **Your settings:** today's Account panel as a page of its own.
+- **Home:** today's feed in the same header, with a house in place of the group square.
+- **No groups yet:** groups are invite-only, so instead of "Create a group" (refused to people outside every group) the screen explains invites and takes a pasted invite link.
+- **Avatars:** initials on a colour picked from the group's or person's ID, so it's stable everywhere. Pictures can come later.
+
+## Decisions
+
+- [x] **1.1-D1: Renaming a group.** The owner's settings page shows the name and description as editable.
+  - Options: (a) ship it: a new `social.bspoke.group.updateGroup` method (owner only) that rewrites the profile record through the group's account and the `groups` row; a lexicon change, so publishing needs approval; (b) show them read-only in 1.1 and add editing later.
+  - Recommendation: (a). It's small, the backend already writes the profile record at creation, and owners will want to fix a typo.
+  - 2026-12-26, approved as recommended.
+- [x] **1.1-D2: The member count in the header.**
+  - Options: (a) add `memberCount` to `groupView` (a lexicon change, filled from `group_members`); (b) fetch `getMembers` for the header; (c) show the description instead of a count.
+  - Recommendation: (a), published with D1's method in one batch.
+  - 2026-12-26, approved as recommended.
+- [x] **1.1-D3: How the drawer is built.**
+  - Options: (a) Expo Router's drawer layout (`expo-router/drawer`, which needs `@react-navigation/drawer`), swiping from the left edge as well as tapping the square; (b) our own modal panel over a stack, tap only.
+  - Recommendation: (a). It's the standard piece, gestures and accessibility come with it, and 1.1 needs a new build anyway.
+  - 2026-12-26, approved as recommended.
+
+## Tasks
+
+- [ ] **T1: API for the header and renaming.** As D1 and D2 decide: `memberCount` in `groupView`, and `updateGroup` (owner only; name 1–64 characters, description up to 300, the same checks as creation), with tests. Publish the lexicon changes after approval.
+  - Done when: `go test` covers the count, a rename by the owner, a refusal for a member, and bad input; the lexicons are published.
+- [ ] **T2: Navigation shell.** Replace the tabs with the drawer (D3) around a stack: the group screen at `/g/[space]`, plus Home, your settings, group settings, chat and the existing sheets. The last group is stored per device and per account; the app opens there.
+  - Done when: a cold start opens the last group; with it gone (left or removed) the app falls back to another group or the empty screen; back from a chat returns to its group.
+- [ ] **T3: Avatars.** A shared component for group squares and people's circles: up to two initials, a colour picked from the ID out of a fixed set, sizes for header, list and drawer, with text that passes contrast.
+  - Done when: the same group or person gets the same colour on every screen and both platforms; a test covers the initials (one word, two words, emoji, a handle).
+- [ ] **T4: Group screen.** Header (square, name, count, your pill), Topics with last-message times, Subgroups (each with its own square and count), "+" on both, the Group settings button; pull to refresh.
+  - Done when: matches the mockup on iOS and Android, at the largest text size too; adding a topic or subgroup shows it without a restart.
+- [ ] **T5: Drawer.** Home, your groups with the current one highlighted, New group (today's create flow).
+  - Done when: switching groups from the drawer updates the main screen and the stored last group; creating a group from it lands in the new group.
+- [ ] **T6: Group settings.** Owner and member versions of the page, moving the invite link, reports and members off today's group screen; editing the name and description (T1); Leave group for members.
+  - Done when: an owner renames a group and other members see the new name; a member leaves and lands in another group or the empty screen; reports and remove behave as today.
+- [ ] **T7: Your settings and Home.** The Account panel becomes a page from the header pill; Home moves into the drawer with the same header.
+  - Done when: every Account action works from the new page; Home's items open their chats.
+- [ ] **T8: No groups yet.** The empty screen with the invite explanation and a pasted-link field that runs today's join flow.
+  - Done when: a new account pastes a link and lands in the group; a bad or expired link shows today's error.
+- [ ] **T9: Pushes and links.** Message pushes open the chat inside its group; report pushes open the group's settings at Reports; invite links join as today and land in the group.
+  - Done when: each is followed from a cold start and from the background on both platforms.
+- [ ] **T10: Release 1.1.0.** Version 1.1.0, new builds for both platforms, screenshots of the new screens, review notes on moderation (terms after sign-in; every report reaches the developer, who acts within 24 hours), submit for App Review, release; Play after M5 T7.
+  - Done when: 1.1.0 is live in the App Store and installed over 1.0.0 on a phone without signing in again.
+
+## Risks and unknowns
+
+- **Expo Router drawer with the existing sheets:** the report, add-topic and new-subgroup sheets are stack modals today; inside a drawer they may need moving to a stack nested in it. Check early in T2.
+- **Deep links:** invite links and pushes today assume the Groups stack. The new routes must keep `social.bspoke://invite/…` and the App Links working.
+- **Large text:** the header holds a square, a name and a pill on one line; at the largest size the name has to truncate and the pill may shrink to the avatar alone.
+
+## Log
+
+- 2026-12-26: Plan written from the mockups. Subgroups as a section beside Topics, a settings page for members too, initials for icons, New group in the drawer, no unread tracking.
+- 2026-12-26: D1 to D3 approved as recommended: `updateGroup` and `memberCount` (one lexicon batch, still needing approval to publish), and Expo Router's drawer.
