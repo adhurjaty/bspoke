@@ -46,7 +46,7 @@ As in the mockups:
 
 ## Tasks
 
-- [ ] **T1: API for the header and renaming.** As D1 and D2 decide: `memberCount` in `groupView`, and `updateGroup` (owner only; name 1–64 characters, description up to 300, the same checks as creation), with tests. Publish the lexicon changes after approval.
+- [x] **T1: API for the header and renaming.** As D1 and D2 decide: `memberCount` in `groupView`, and `updateGroup` (owner only; name 1–64 characters, description up to 300, the same checks as creation), with tests. Publish the lexicon changes after approval.
   - Done when: `go test` covers the count, a rename by the owner, a refusal for a member, and bad input; the lexicons are published.
 - [ ] **T2: Navigation shell.** Replace the tabs with the drawer (D3) around a stack: the group screen at `/g/[space]`, plus Home, your settings, group settings, chat and the existing sheets. The last group is stored per device and per account; the app opens there.
   - Done when: a cold start opens the last group; with it gone (left or removed) the app falls back to another group or the empty screen; back from a chat returns to its group.
@@ -77,3 +77,4 @@ As in the mockups:
 
 - 2026-12-26: Plan written from the mockups. Subgroups as a section beside Topics, a settings page for members too, initials for icons, New group in the drawer, no unread tracking.
 - 2026-12-26: D1 to D3 approved as recommended: `updateGroup` and `memberCount` (one lexicon batch, still needing approval to publish), and Expo Router's drawer.
+- 2026-12-26: T1 done: `memberCount` in `groupView` and `updateGroup` (owner only; rewrites the profile record, and a listed subgroup's entry in its parent), with tests; both lexicons published. The OAuth client metadata gains the `updateGroup` scope, so atproto sign-ins sign in again on 1.1; the website deploy that serves it is still to do.

@@ -96,7 +96,7 @@ func (s *Service) CreateSubgroup(ctx context.Context, caller syntax.DID, in Subg
 	v := view(g)
 	member := true
 	v.ViewerIsMember, v.Parent = &member, parent.space
-	return v, nil
+	return v, s.countMembers(ctx, g.id, v)
 }
 
 // provisionSubgroup runs every creation step; each is safe to repeat, so a

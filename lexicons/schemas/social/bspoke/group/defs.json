@@ -37,6 +37,11 @@
           "type": "string",
           "format": "datetime"
         },
+        "memberCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many current members the group has."
+        },
         "topics": {
           "type": "array",
           "items": {

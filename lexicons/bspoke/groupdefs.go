@@ -10,7 +10,9 @@ package bspoke
 type GroupDefs_GroupView struct {
 	CreatedAt   string  `json:"createdAt" cborgen:"createdAt"`
 	Description *string `json:"description,omitempty" cborgen:"description,omitempty"`
-	Name        string  `json:"name" cborgen:"name"`
+	// memberCount: How many current members the group has.
+	MemberCount *int64 `json:"memberCount,omitempty" cborgen:"memberCount,omitempty"`
+	Name        string `json:"name" cborgen:"name"`
 	// owner: The member who created the group.
 	Owner string `json:"owner" cborgen:"owner"`
 	// parent: The parent group's space, for a subgroup.

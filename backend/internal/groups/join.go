@@ -45,7 +45,8 @@ func (s *Service) Join(ctx context.Context, caller syntax.DID, code string) (*bs
 		return nil, err
 	}
 	if member {
-		return view(&g), nil
+		v := view(&g)
+		return v, s.countMembers(ctx, g.id, v)
 	}
 
 	sess, err := s.accountSession(ctx, &g)
@@ -75,5 +76,6 @@ func (s *Service) Join(ctx context.Context, caller syntax.DID, code string) (*bs
 		return nil, err
 	}
 	s.spaceChanged(*g.space)
-	return view(&g), nil
+	v := view(&g)
+	return v, s.countMembers(ctx, g.id, v)
 }

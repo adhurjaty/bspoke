@@ -47,6 +47,7 @@ var types = []any{
 	bspoke.GroupRole{},
 	bspoke.GroupSubgroup{},
 	bspoke.GroupTopic{},
+	bspoke.GroupUpdateGroup_Input{},
 	bspoke.ModerationBlockAccount_Input{},
 	bspoke.ModerationCreateReport_Input{},
 	bspoke.ModerationDefs_BlockView{},

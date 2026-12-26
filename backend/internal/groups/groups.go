@@ -148,7 +148,8 @@ func (s *Service) Create(ctx context.Context, owner syntax.DID, in CreateInput) 
 			return nil, fmt.Errorf("creating group %s: %w", g.id, err)
 		}
 	}
-	return view(g), nil
+	v := view(g)
+	return v, s.countMembers(ctx, g.id, v)
 }
 
 // mayCreate applies M2-D2: a caller may create a group if they already
@@ -177,7 +178,8 @@ func (s *Service) mayCreate(ctx context.Context, caller syntax.DID, clientKey st
 func (s *Service) List(ctx context.Context, did syntax.DID) ([]*bspoke.GroupDefs_GroupView, error) {
 	rows, err := s.DB.Query(ctx, `
 		SELECT `+prefixed("g")+`,
-		       EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.did = $1 AND m.left_at IS NULL)
+		       EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.did = $1 AND m.left_at IS NULL),
+		       (SELECT count(*) FROM group_members m WHERE m.group_id = g.id AND m.left_at IS NULL)
 		FROM groups g
 		WHERE g.status = 'ready' AND (
 		      (g.parent_id IS NULL AND EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = g.id AND m.did = $1 AND m.left_at IS NULL))
@@ -197,10 +199,12 @@ func (s *Service) List(ctx context.Context, did syntax.DID) ([]*bspoke.GroupDefs
 	spaces := map[string]string{} // groups did is in: id -> space, for topics
 	for rows.Next() {
 		it := &item{}
-		if err := rows.Scan(&it.g.id, &it.g.owner, &it.g.name, &it.g.description, &it.g.authority, &it.g.space, &it.g.status, &it.g.createdAt, &it.g.parent, &it.g.secret, &it.member); err != nil {
+		var count int64
+		if err := rows.Scan(&it.g.id, &it.g.owner, &it.g.name, &it.g.description, &it.g.authority, &it.g.space, &it.g.status, &it.g.createdAt, &it.g.parent, &it.g.secret, &it.member, &count); err != nil {
 			return nil, err
 		}
 		it.view = view(&it.g)
+		it.view.MemberCount = &count
 		items = append(items, it)
 		byID[it.g.id] = it
 		if it.member {
@@ -352,15 +356,24 @@ func (s *Service) password(id string) string {
 }
 
 func validate(in CreateInput) error {
-	switch {
-	case in.Name == "":
-		return fmt.Errorf("%w: name is required", ErrInvalid)
-	case len(in.Name) > 640 || uniseg.GraphemeClusterCount(in.Name) > 64:
-		return fmt.Errorf("%w: name is longer than 64 characters", ErrInvalid)
-	case len(in.Description) > 3000 || uniseg.GraphemeClusterCount(in.Description) > 300:
-		return fmt.Errorf("%w: description is longer than 300 characters", ErrInvalid)
-	case len(in.ClientKey) < 8 || len(in.ClientKey) > 64 || !utf8.ValidString(in.ClientKey):
+	if err := validateProfile(in.Name, in.Description); err != nil {
+		return err
+	}
+	if len(in.ClientKey) < 8 || len(in.ClientKey) > 64 || !utf8.ValidString(in.ClientKey) {
 		return fmt.Errorf("%w: clientKey must be 8 to 64 characters", ErrInvalid)
+	}
+	return nil
+}
+
+// validateProfile checks a group's name and description (already trimmed).
+func validateProfile(name, description string) error {
+	switch {
+	case name == "":
+		return fmt.Errorf("%w: name is required", ErrInvalid)
+	case len(name) > 640 || uniseg.GraphemeClusterCount(name) > 64:
+		return fmt.Errorf("%w: name is longer than 64 characters", ErrInvalid)
+	case len(description) > 3000 || uniseg.GraphemeClusterCount(description) > 300:
+		return fmt.Errorf("%w: description is longer than 300 characters", ErrInvalid)
 	}
 	return nil
 }

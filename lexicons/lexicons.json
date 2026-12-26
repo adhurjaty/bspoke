@@ -38,6 +38,7 @@
     "social.bspoke.group.role",
     "social.bspoke.group.subgroup",
     "social.bspoke.group.topic",
+    "social.bspoke.group.updateGroup",
     "social.bspoke.moderation.blockAccount",
     "social.bspoke.moderation.createReport",
     "social.bspoke.moderation.defs",
@@ -116,7 +117,7 @@
     },
     "social.bspoke.group.defs": {
       "uri": "file://./schemas/social/bspoke/group/defs.json",
-      "cid": "bafyreih6swe7f7s77qp7eojzxcmhdiaevaayw2nwlyx3kmtwwdswj3kole"
+      "cid": "bafyreif4o2nsnhy4jhwyeqsz55p5pmvhtogb2sq62lt4nlz354qsi7yhbi"
     },
     "social.bspoke.group.getGroups": {
       "uri": "file://./schemas/social/bspoke/group/getGroups.json",
@@ -169,6 +170,10 @@
     "social.bspoke.group.topic": {
       "uri": "file://./schemas/social/bspoke/group/topic.json",
       "cid": "bafyreiaahbmwhqfq7r3a5ifrxeyy3pckc2d4ojh4rbh2plp4qhw2lvr6ii"
+    },
+    "social.bspoke.group.updateGroup": {
+      "uri": "file://./schemas/social/bspoke/group/updateGroup.json",
+      "cid": "bafyreieroybhwkuflm6s652wt27y425rkiqvmwbaankk77sizx73xfkaz4"
     },
     "social.bspoke.moderation.blockAccount": {
       "uri": "file://./schemas/social/bspoke/moderation/blockAccount.json",
