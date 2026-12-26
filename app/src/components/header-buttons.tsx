@@ -35,16 +35,31 @@ export function HomeTile() {
   );
 }
 
-/** The group's name, with its member count under it once the API sends one. */
-export function GroupTitle({ name, count }: { name: string; count?: number }) {
+/**
+ * The header's title: a group's name with its member count under it (once
+ * the API sends one), or another screen's name with a line about it. The
+ * bar doesn't grow, so at large text sizes the second line goes.
+ */
+export function GroupTitle({ name, count, subtitle }: { name: string; count?: number; subtitle?: string }) {
+  const { fontScale } = useWindowDimensions();
+  const under =
+    fontScale >= 1.3 ? undefined : count !== undefined ? (count === 1 ? '1 member' : `${count} members`) : subtitle;
   return (
     <View style={styles.title} accessible accessibilityRole="header">
-      <ThemedText type="smallBold" numberOfLines={1} maxFontSizeMultiplier={HeaderMaxFontScale} style={styles.name}>
+      <ThemedText
+        type="smallBold"
+        numberOfLines={1}
+        maxFontSizeMultiplier={HeaderMaxFontScale}
+        style={[styles.name, under !== undefined && styles.nameTight]}>
         {name}
       </ThemedText>
-      {count !== undefined && (
-        <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} maxFontSizeMultiplier={HeaderMaxFontScale}>
-          {count === 1 ? '1 member' : `${count} members`}
+      {under !== undefined && (
+        <ThemedText
+          type="small"
+          themeColor="textSecondary"
+          numberOfLines={1}
+          style={styles.under}>
+          {under}
         </ThemedText>
       )}
     </View>
@@ -107,4 +122,7 @@ const styles = StyleSheet.create({
   title: { flexShrink: 1 },
   tile: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   name: { fontSize: 17 },
+  // Tight lines, so both fit in the bar.
+  nameTight: { lineHeight: 20 },
+  under: { fontSize: 13, lineHeight: 16 },
 });

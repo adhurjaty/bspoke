@@ -82,10 +82,12 @@ function AppStack() {
     // whose route has no title of its own.
     <Stack screenOptions={{ headerBackButtonDisplayMode: 'minimal' }}>
       <Stack.Screen name="index" options={{ title: '' }} />
-      <Stack.Screen name="(drawer)" options={{ headerShown: false }} />
+      {/* The title is only the back button's screen reader label: "(drawer)" otherwise. */}
+      <Stack.Screen name="(drawer)" options={{ headerShown: false, title: 'Back' }} />
       <Stack.Screen name="subgroup/[space]" options={{ title: '' }} />
       <Stack.Screen name="chat" options={{ title: '' }} />
-      <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+      <Stack.Screen name="settings" options={{ title: 'You' }} />
+      <Stack.Screen name="blocked" options={{ title: 'Blocked people' }} />
       <Stack.Screen name="group-settings" options={{ title: 'Group settings' }} />
       <Stack.Screen name="reports" options={{ title: 'Reports' }} />
       <Stack.Screen name="new" options={modal('New group')} />

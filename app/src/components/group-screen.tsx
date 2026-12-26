@@ -14,6 +14,7 @@ import { apiErrorMessage } from '@/lib/errors';
 import { setLastGroup } from '@/lib/last-group';
 import { openGroup } from '@/lib/nav';
 import { useSession } from '@/lib/session';
+import { ago } from '@/lib/time';
 
 /**
  * A group or subgroup, as in the mockups: its topics, its subgroups (for a
@@ -219,14 +220,6 @@ function SectionHeader({ title, add, onAdd }: { title: string; add: string; onAd
 function members(n: number | undefined): string | null {
   if (n === undefined) return null; // an API that doesn't count yet
   return n === 1 ? '1 member' : `${n} members`;
-}
-
-// "5m", "3h", "2d": how long since a topic's last message.
-function ago(iso: string): string {
-  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
-  if (mins < 60) return `${mins}m`;
-  if (mins < 24 * 60) return `${Math.round(mins / 60)}h`;
-  return `${Math.round(mins / (24 * 60))}d`;
 }
 
 // A subgroup's space has its own key; a top-level group's is always "main".

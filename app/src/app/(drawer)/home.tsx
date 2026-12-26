@@ -2,18 +2,21 @@ import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
-import { DrawerButton, HomeTile } from '@/components/header-buttons';
+import { Avatar } from '@/components/avatar';
+import { DrawerButton, GroupTitle, HomeTile } from '@/components/header-buttons';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { findGroup, getGroups, type FeedItem, type Group } from '@/lib/api';
 import { useSession } from '@/lib/session';
+import { feedTime } from '@/lib/time';
 import { useHome } from '@/lib/use-home';
 
 /**
  * Home: every message from your groups and subgroups, newest first. Tap one
- * to open its chat. In the drawer, with a house where a group has its square.
+ * to open its chat. In the drawer, with a house where a group has its square,
+ * as in the mockups.
  */
 export default function HomeScreen() {
   const { state } = useSession();
@@ -23,6 +26,7 @@ export default function HomeScreen() {
   const navigation = useNavigation();
   useEffect(() => {
     navigation.setOptions({
+      headerTitle: () => <GroupTitle name="Home" subtitle="Latest from all your groups" />,
       headerLeft: () => (
         <DrawerButton label="Home">
           <HomeTile />
@@ -71,13 +75,22 @@ export default function HomeScreen() {
         accessibilityRole="button"
         accessibilityLabel={`${who} in ${where}, #${topic}: ${m.text}`}
         style={[styles.item, { backgroundColor: theme.backgroundElement }]}>
-        <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-          {where} · #{topic}
-        </ThemedText>
+        <View style={styles.where}>
+          {/* The top-level group's square: a subgroup shows its group's. */}
+          <Avatar
+            id={item.group.parent?.space ?? item.group.space}
+            name={item.group.parent?.name ?? item.group.name}
+            size="tiny"
+            kind="group"
+          />
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={styles.grow}>
+            {where} · #{topic}
+          </ThemedText>
+        </View>
         <ThemedText type="smallBold" numberOfLines={1}>
           {who}
           <ThemedText type="small" themeColor="textSecondary">
-            {' '}· {time(m.sentAt)}
+            {' '}· {feedTime(m.sentAt)}
             {m.editedAt ? ' · edited' : ''}
           </ThemedText>
         </ThemedText>
@@ -114,19 +127,13 @@ export default function HomeScreen() {
   );
 }
 
-function time(iso: string): string {
-  const d = new Date(iso);
-  const sameDay = d.toDateString() === new Date().toDateString();
-  return sameDay
-    ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-    : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
-}
-
 const styles = StyleSheet.create({
   container: { flex: 1, flexDirection: 'row', justifyContent: 'center' },
   safeArea: { flex: 1, maxWidth: MaxContentWidth },
   listHeader: { gap: Spacing.two },
-  list: { padding: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.five },
-  item: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.half },
+  list: { padding: Spacing.three, gap: Spacing.two + Spacing.half, paddingBottom: Spacing.five },
+  item: { borderRadius: 14, paddingVertical: Spacing.two + Spacing.one, paddingHorizontal: Spacing.three - Spacing.half, gap: Spacing.one },
+  where: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  grow: { flex: 1 },
   empty: { textAlign: 'center', padding: Spacing.four },
 });
