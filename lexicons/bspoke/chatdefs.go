@@ -13,6 +13,17 @@ type ChatDefs_AuthorView struct {
 	IsMember bool `json:"isMember" cborgen:"isMember"`
 }
 
+// ChatDefs_ImageView is a "imageView" in the social.bspoke.chat.defs schema.
+//
+// An image embedded in a message, as the backend indexed it. The bytes come from social.bspoke.chat.getImage with the message's URI and this CID.
+type ChatDefs_ImageView struct {
+	Alt         *string                  `json:"alt,omitempty" cborgen:"alt,omitempty"`
+	AspectRatio *ChatMessage_AspectRatio `json:"aspectRatio,omitempty" cborgen:"aspectRatio,omitempty"`
+	// cid: The image blob's CID.
+	Cid      string `json:"cid" cborgen:"cid"`
+	MimeType string `json:"mimeType" cborgen:"mimeType"`
+}
+
 // ChatDefs_MessageView is a "messageView" in the social.bspoke.chat.defs schema.
 //
 // A chat message as the bspoke backend indexed it from the author's repo.
@@ -23,6 +34,8 @@ type ChatDefs_MessageView struct {
 	CreatedAt string `json:"createdAt" cborgen:"createdAt"`
 	// editedAt: When the message was last edited, if it was.
 	EditedAt *string `json:"editedAt,omitempty" cborgen:"editedAt,omitempty"`
+	// images: The message's images, in the record's order. Absent when there are none. Load each with social.bspoke.chat.getImage.
+	Images []*ChatDefs_ImageView `json:"images,omitempty" cborgen:"images,omitempty"`
 	// reactions: Emoji reactions, one entry per emoji, in order of first use. Absent when there are none.
 	Reactions []*ChatDefs_ReactionView `json:"reactions,omitempty" cborgen:"reactions,omitempty"`
 	// sentAt: When the author's PDS accepted it (from the record key). Messages are ordered by this.

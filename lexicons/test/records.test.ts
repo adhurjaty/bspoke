@@ -64,6 +64,25 @@ test('message view with reactions', () => {
   assert.equal(bad({ reactors: [{ did: member }] }), false)
 })
 
+test('message view with images', () => {
+  const image = { cid: 'bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy', mimeType: 'image/gif', alt: 'a party', aspectRatio: { width: 220, height: 124 } }
+  const view = { uri: messageUri, author: { did: member, isMember: true }, text: '', topic: 'general', createdAt: now, sentAt: now, images: [image] }
+  assert.ok(chat.defs.messageView.$matches(view), JSON.stringify(chat.defs.messageView.$safeValidate(view)))
+  assert.ok(chat.defs.messageView.$matches({ ...view, images: [{ cid: image.cid, mimeType: 'image/jpeg' }] }))
+  const bad = (i: object) => chat.defs.messageView.$matches({ ...view, images: [{ ...image, ...i }] })
+  assert.equal(bad({ cid: 'not-a-cid' }), false)
+  assert.equal(bad({ mimeType: undefined }), false)
+  assert.equal(bad({ aspectRatio: { width: 0, height: 124 } }), false)
+  assert.equal(chat.defs.messageView.$matches({ ...view, images: Array(11).fill(image) }), false)
+})
+
+test('getImage parameters', () => {
+  const params = chat.getImage.$params
+  assert.ok(params.$matches({ message: messageUri, cid }))
+  assert.equal(params.$matches({ message: messageUri }), false)
+  assert.equal(params.$matches({ message: messageUri, cid: 'not-a-cid' }), false)
+})
+
 test('reaction', () => {
   assert.ok(chat.reaction.$matches(chat.reaction.$parse({ $type: chat.reaction.$type, subject: { uri: messageUri, cid }, emoji: '🎉', createdAt: now })))
   assert.equal(chat.reaction.$matches({ $type: chat.reaction.$type, subject: { uri: messageUri, cid }, emoji: '🎉🎉', createdAt: now }), false)

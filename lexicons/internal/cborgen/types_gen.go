@@ -12,6 +12,7 @@ var types = []any{
 	bspoke.AuthSignInWithGoogle_Input{},
 	bspoke.AuthSignInWithGoogle_Output{},
 	bspoke.ChatDefs_AuthorView{},
+	bspoke.ChatDefs_ImageView{},
 	bspoke.ChatDefs_MessageView{},
 	bspoke.ChatDefs_ReactionView{},
 	bspoke.ChatDefs_ReactorView{},

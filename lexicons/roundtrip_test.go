@@ -101,6 +101,28 @@ func TestMessageFields(t *testing.T) {
 	}
 }
 
+// A message view with images, as getMessages and live updates send it.
+func TestMessageViewImages(t *testing.T) {
+	var v bspoke.ChatDefs_MessageView
+	js := `{"uri":"` + messageURI + `","author":{"did":"did:plc:chnico7jc2ks2x5roas632ka","isMember":true},"text":"","topic":"general",
+		"createdAt":"` + now + `","sentAt":"` + now + `",
+		"images":[{"cid":"` + blobCID + `","mimeType":"image/gif","alt":"a party","aspectRatio":{"width":220,"height":124}},{"cid":"` + blobCID + `","mimeType":"image/jpeg"}]}`
+	if err := json.Unmarshal([]byte(js), &v); err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Images) != 2 || v.Images[0].Cid != blobCID || v.Images[0].AspectRatio.Width != 220 || *v.Images[0].Alt != "a party" ||
+		v.Images[1].MimeType != "image/jpeg" || v.Images[1].AspectRatio != nil {
+		t.Fatalf("unexpected decode: %+v", v)
+	}
+	out, err := json.Marshal(&v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), `"reactions"`) {
+		t.Fatalf("empty reactions should be left out: %s", out)
+	}
+}
+
 // TestSchemasValidate loads every schema (ours plus the external ones in .lex/)
 // into indigo's lexicon catalog, which checks the schema language strictly,
 // then validates each test record against it, plus some that must fail.

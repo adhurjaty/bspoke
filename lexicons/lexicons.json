@@ -14,6 +14,7 @@
     "social.bspoke.auth.signInWithApple",
     "social.bspoke.auth.signInWithGoogle",
     "social.bspoke.chat.defs",
+    "social.bspoke.chat.getImage",
     "social.bspoke.chat.getMessages",
     "social.bspoke.chat.message",
     "social.bspoke.chat.reaction",
@@ -73,7 +74,11 @@
     },
     "social.bspoke.chat.defs": {
       "uri": "file://./schemas/social/bspoke/chat/defs.json",
-      "cid": "bafyreif3vuclhtaf3vcwpu2ahuo7cgumy53xd2inkwdxa5s3jy2wtvzzdi"
+      "cid": "bafyreihyj6qjorqqfvow7gwjmdj5aol76ficf5jlasmmd2yao5322g3dhm"
+    },
+    "social.bspoke.chat.getImage": {
+      "uri": "file://./schemas/social/bspoke/chat/getImage.json",
+      "cid": "bafyreicyzw47spsrg3f7hqdlre3wtlmfoj63f2e6xgzpbfzye2a6spb7ye"
     },
     "social.bspoke.chat.getMessages": {
       "uri": "file://./schemas/social/bspoke/chat/getMessages.json",

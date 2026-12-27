@@ -51,6 +51,40 @@
             "type": "ref",
             "ref": "#reactionView"
           }
+        },
+        "images": {
+          "type": "array",
+          "maxLength": 10,
+          "description": "The message's images, in the record's order. Absent when there are none. Load each with social.bspoke.chat.getImage.",
+          "items": {
+            "type": "ref",
+            "ref": "#imageView"
+          }
+        }
+      }
+    },
+    "imageView": {
+      "type": "object",
+      "description": "An image embedded in a message, as the backend indexed it. The bytes come from social.bspoke.chat.getImage with the message's URI and this CID.",
+      "required": ["cid", "mimeType"],
+      "properties": {
+        "cid": {
+          "type": "string",
+          "format": "cid",
+          "description": "The image blob's CID."
+        },
+        "mimeType": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "alt": {
+          "type": "string",
+          "maxLength": 10000,
+          "maxGraphemes": 1000
+        },
+        "aspectRatio": {
+          "type": "ref",
+          "ref": "social.bspoke.chat.message#aspectRatio"
         }
       }
     },
