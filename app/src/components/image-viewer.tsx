@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { setStatusBarStyle } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, FlatList, Linking, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -36,8 +37,22 @@ export function ImageViewer({
   index: number | null;
   onClose: () => void;
 }) {
+  const open = index !== null;
+  // Light status bar text on the black viewer. On iOS a modal keeps the
+  // style from before it presented until JS changes it afterwards, so it's
+  // set once the modal shows (onShow) and put back when it closes.
+  useEffect(() => {
+    if (open) return () => setStatusBarStyle('auto', false);
+  }, [open]);
+
   return (
-    <Modal visible={index !== null} animationType="fade" onRequestClose={onClose} supportedOrientations={['portrait', 'landscape']} statusBarTranslucent>
+    <Modal
+      visible={open}
+      onShow={() => setStatusBarStyle('light', false)}
+      animationType="fade"
+      onRequestClose={onClose}
+      supportedOrientations={['portrait', 'landscape']}
+      statusBarTranslucent>
       <GestureHandlerRootView style={styles.root}>
         {/* Mounted only while open, so each opening starts at its image, unzoomed. */}
         {index !== null && images[index] && <Viewer images={images} initial={index} onClose={onClose} />}
