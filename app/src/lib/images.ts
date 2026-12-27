@@ -1,0 +1,82 @@
+import { Image } from 'expo-image';
+import { File } from 'expo-file-system';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+
+import { ApiError, timed } from '@/lib/api';
+import type { AppSession } from '@/lib/app-session';
+import {
+  fitWithin,
+  MAX_IMAGE_BYTES,
+  megabytes,
+  PHOTO_QUALITY,
+  PHOTO_QUALITY_SMALLER,
+  sniff,
+} from '@/lib/image-format';
+
+/** An image ready to send: a local file within the limits, and its size in pixels. */
+export type Attachment = {
+  uri: string;
+  mimeType: string;
+  size: number;
+  width: number;
+  height: number;
+};
+
+/** A blob as uploadBlob returns it (JSON: the CID is {$link}). */
+export type BlobJson = { $type: 'blob'; ref: { $link: string }; mimeType: string; size: number };
+
+/** Why an image can't be sent, worded for the person sending it. */
+export class ImageError extends Error {}
+
+// Uploads can be large on a slow connection.
+const UPLOAD_TIMEOUT_MS = 60_000;
+
+/**
+ * Makes a picked or pasted image sendable (M6-D3): a GIF or animated WebP
+ * as it is, if it's within 2 MB; anything else as a JPEG at most 2048 px on
+ * the long side, which also drops its location and other metadata.
+ */
+export async function prepare(uri: string): Promise<Attachment> {
+  const file = new File(uri);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const kind = sniff(bytes.subarray(0, 32));
+  if (!kind) throw new ImageError('That isn’t a photo or GIF bspoke can send.');
+  if (kind.animated) {
+    if (bytes.length > MAX_IMAGE_BYTES) {
+      throw new ImageError(`That GIF is too big to send (${megabytes(bytes.length)}; the limit is ${megabytes(MAX_IMAGE_BYTES)}).`);
+    }
+    const ref = await Image.loadAsync(uri);
+    return { uri, mimeType: kind.mimeType, size: bytes.length, width: ref.width, height: ref.height };
+  }
+  const original = await ImageManipulator.manipulate(uri).renderAsync();
+  const target = fitWithin(original.width, original.height);
+  const image = target ? await ImageManipulator.manipulate(original).resize(target).renderAsync() : original;
+  for (const compress of [PHOTO_QUALITY, PHOTO_QUALITY_SMALLER]) {
+    const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress });
+    const size = new File(saved.uri).size ?? 0;
+    if (size > 0 && size <= MAX_IMAGE_BYTES) {
+      return { uri: saved.uri, mimeType: 'image/jpeg', size, width: saved.width, height: saved.height };
+    }
+  }
+  throw new ImageError('That photo is too big to send.');
+}
+
+/**
+ * Uploads an image to the sender's PDS. It's stored by its content, so
+ * uploading the same file again gives the same blob; the PDS keeps it only
+ * once a message uses it.
+ */
+export async function uploadBlob(session: AppSession, image: Attachment): Promise<BlobJson> {
+  const body = new Uint8Array(await new File(image.uri).arrayBuffer());
+  return timed(async (signal) => {
+    const res = await session.fetchHandler('/xrpc/com.atproto.repo.uploadBlob', {
+      method: 'POST',
+      headers: { 'content-type': image.mimeType },
+      body,
+      signal,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(res.status, data.error ?? 'UnknownError', data.message ?? `HTTP ${res.status}`);
+    return data.blob as BlobJson;
+  }, UPLOAD_TIMEOUT_MS);
+}

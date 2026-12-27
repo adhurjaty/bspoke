@@ -1,4 +1,8 @@
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
+import { TextInputWrapper, type PasteEventPayload } from 'expo-paste-input';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -23,6 +27,8 @@ import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
 import { blockAccount, findGroup, getGroups, takedown, type MessageView } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/errors';
+import { MAX_IMAGES } from '@/lib/image-format';
+import { ImageError, prepare, type Attachment } from '@/lib/images';
 import { openGroup } from '@/lib/nav';
 import { useSession } from '@/lib/session';
 import { useChat, type Outgoing } from '@/lib/use-chat';
@@ -36,6 +42,16 @@ const BARS = { top: Platform.OS === 'ios', bottom: Platform.OS === 'ios' };
 const AWAIT_CONFIRM_MS = 5_000;
 
 type Row = { kind: 'message'; m: MessageView } | { kind: 'outgoing'; o: Outgoing };
+
+/** An image in the composer: shown at once, sendable once prepared. */
+type Draft = { id: string; preview: string; image?: Attachment };
+
+/** How a message reads in a sheet title or a report: its text, or what it holds. */
+function summary(m: { text: string; images?: unknown[] }): string {
+  if (m.text) return m.text;
+  const n = m.images?.length ?? 0;
+  return n === 0 ? '' : n === 1 ? 'Photo' : `${n} photos`;
+}
 
 const STATUS: Record<Outgoing['state'], string> = {
   sending: 'Sending…',
@@ -83,6 +99,9 @@ export default function ChatScreen() {
   const theme = useTheme();
   const chat = useChat(session, space, topic);
   const [draft, setDraft] = useState('');
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const preparing = drafts.some((d) => !d.image);
+  const canSend = (draft.trim() !== '' || drafts.length > 0) && !preparing;
   const [composeError, setComposeError] = useState<string | null>(null);
   // The message being edited: the composer saves into it instead of sending.
   const [editing, setEditing] = useState<MessageView | null>(null);
@@ -106,9 +125,52 @@ export default function ChatScreen() {
       if (!err) stopEditing();
       return;
     }
-    const err = chat.send(draft);
+    const err = chat.send(draft, drafts.flatMap((d) => (d.image ? [d.image] : [])));
     setComposeError(err);
-    if (!err) setDraft('');
+    if (!err) {
+      setDraft('');
+      setDrafts([]);
+    }
+  };
+
+  // Adds picked or pasted images to the composer (up to MAX_IMAGES), shown
+  // at once and prepared (resized, checked) in the background.
+  const addImages = (uris: string[]) => {
+    const room = MAX_IMAGES - drafts.length;
+    if (uris.length > room) setComposeError(`You can send up to ${MAX_IMAGES} photos at once.`);
+    else setComposeError(null);
+    const added = uris.slice(0, Math.max(room, 0)).map((uri, i): Draft => ({ id: `${Date.now()}-${i}-${uri}`, preview: uri }));
+    if (added.length === 0) return;
+    setDrafts((ds) => [...ds, ...added]);
+    for (const d of added) {
+      prepare(d.preview).then(
+        (image) => setDrafts((ds) => ds.map((x) => (x.id === d.id ? { ...x, image } : x))),
+        (e) => {
+          setDrafts((ds) => ds.filter((x) => x.id !== d.id));
+          setComposeError(e instanceof ImageError ? e.message : 'Couldn’t add that photo.');
+        },
+      );
+    }
+  };
+
+  const pickImages = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      selectionLimit: MAX_IMAGES - drafts.length,
+      orderedSelection: true,
+      // The original file, so a GIF stays a GIF (iOS would otherwise convert it).
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
+      quality: 1,
+      exif: false,
+    });
+    if (!result.canceled) addImages(result.assets.map((a) => a.uri));
+  };
+
+  // Images pasted (iOS) or inserted by the keyboard (Android); text pastes
+  // go into the box as usual.
+  const onPaste = (p: PasteEventPayload) => {
+    if (p.type === 'images' && !editing) addImages(p.uris);
   };
 
   const stopEditing = () => {
@@ -155,7 +217,7 @@ export default function ChatScreen() {
           ]),
       },
     ];
-    setSheet({ m, title: `You: ${m.text.slice(0, 80)}`, actions: list });
+    setSheet({ m, title: `You: ${summary(m).slice(0, 80)}`, actions: list });
   };
 
   // The actions sheet for someone else's message.
@@ -165,7 +227,7 @@ export default function ChatScreen() {
       {
         label: 'Report',
         onPress: () =>
-          router.push({ pathname: '/report', params: { space, message: m.uri, author: who, text: m.text.slice(0, 280) } }),
+          router.push({ pathname: '/report', params: { space, message: m.uri, author: who, text: summary(m).slice(0, 280) } }),
       },
       {
         label: `Block ${who}`,
@@ -210,7 +272,7 @@ export default function ChatScreen() {
           ]),
       });
     }
-    setSheet({ m, title: `${who}: ${m.text.slice(0, 80)}`, actions: list });
+    setSheet({ m, title: `${who}: ${summary(m).slice(0, 80)}`, actions: list });
   };
 
   // A long-press on a message you've just sent, before the backend has
@@ -253,7 +315,9 @@ export default function ChatScreen() {
             {m.author.isMember ? '' : ' (removed)'} · {time(m.sentAt)}
             {m.editedAt ? ' · edited' : ''}
           </ThemedText>
-          <ThemedText>{m.text}</ThemedText>
+          {/* Until T6 shows the images themselves. */}
+          {m.images?.length ? <ThemedText themeColor="textSecondary">{m.images.length === 1 ? 'Photo' : `${m.images.length} photos`}</ThemedText> : null}
+          {m.text ? <ThemedText>{m.text}</ThemedText> : null}
         </Pressable>
         <ReactionChips m={m} me={session?.did} onToggle={(e) => react(m, e)} />
         </View>
@@ -271,7 +335,14 @@ export default function ChatScreen() {
         disabled={o.state !== 'failed' && o.state !== 'queued'}
         accessibilityRole={o.state === 'failed' || o.state === 'queued' ? 'button' : undefined}
         style={[styles.row, styles.mine, styles.bubble, { backgroundColor: theme.backgroundSelected, opacity: o.state === 'sending' ? 0.6 : 1 }]}>
-        <ThemedText>{o.text}</ThemedText>
+        {o.images.length > 0 && (
+          <View style={styles.thumbs}>
+            {o.images.map((image) => (
+              <Image key={image.uri} source={{ uri: image.uri }} style={styles.thumb} contentFit="cover" accessibilityIgnoresInvertColors />
+            ))}
+          </View>
+        )}
+        {o.text ? <ThemedText>{o.text}</ThemedText> : null}
         <ThemedText type="small" themeColor="textSecondary" testID={`status-${o.state}`}>
           {STATUS[o.state]}
           {o.state === 'failed' && o.error ? `\n${o.error}` : ''}
@@ -353,23 +424,57 @@ export default function ChatScreen() {
               </Pressable>
             </View>
           )}
-          <View style={[styles.composer, { borderTopColor: theme.backgroundSelected }]}>
-            <TextInput
-              ref={input}
-              value={draft}
-              onChangeText={setDraft}
-              placeholder={editing ? 'Edit message' : `Message #${label}`}
-              placeholderTextColor={theme.textSecondary}
-              multiline
-              style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
-              accessibilityLabel="Message"
-            />
+          {drafts.length > 0 && !editing && (
+            <View style={[styles.drafts, { borderTopColor: theme.backgroundSelected }]}>
+              {drafts.map((d, i) => (
+                <View key={d.id} style={styles.draft}>
+                  <Image source={{ uri: d.preview }} style={styles.draftImage} contentFit="cover" accessibilityLabel={`Photo ${i + 1}`} />
+                  {!d.image && <ActivityIndicator style={StyleSheet.absoluteFill} />}
+                  <Pressable
+                    onPress={() => setDrafts((ds) => ds.filter((x) => x.id !== d.id))}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove photo ${i + 1}`}
+                    hitSlop={Spacing.one}
+                    style={[styles.removeDraft, { backgroundColor: theme.text }]}>
+                    <SymbolView name={{ ios: 'xmark', android: 'close' }} size={12} tintColor={theme.background} />
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          )}
+          <View style={[styles.composer, { borderTopColor: drafts.length > 0 && !editing ? 'transparent' : theme.backgroundSelected }]}>
+            {!editing && (
+              <Pressable
+                onPress={pickImages}
+                disabled={!session || drafts.length >= MAX_IMAGES}
+                accessibilityRole="button"
+                accessibilityLabel="Add photos"
+                hitSlop={Spacing.one}
+                style={[styles.attach, { opacity: drafts.length >= MAX_IMAGES ? 0.4 : 1 }]}>
+                <SymbolView name={{ ios: 'photo.on.rectangle', android: 'photo_library' }} size={24} tintColor={theme.textSecondary} />
+              </Pressable>
+            )}
+            <TextInputWrapper onPaste={onPaste} style={styles.container}>
+              <TextInput
+                ref={input}
+                value={draft}
+                onChangeText={setDraft}
+                placeholder={editing ? 'Edit message' : `Message #${label}`}
+                placeholderTextColor={theme.textSecondary}
+                multiline
+                style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
+                accessibilityLabel="Message"
+              />
+            </TextInputWrapper>
             <Pressable
               onPress={submit}
-              disabled={!draft.trim() || !session || saving}
+              disabled={(editing ? !draft.trim() && !editing.images?.length : !canSend) || !session || saving}
               accessibilityRole="button"
               accessibilityLabel={editing ? 'Save' : 'Send'}
-              style={[styles.send, { backgroundColor: theme.text, opacity: draft.trim() && !saving ? 1 : 0.4 }]}>
+              style={[
+                styles.send,
+                { backgroundColor: theme.text, opacity: (editing ? draft.trim() || editing.images?.length : canSend) && !saving ? 1 : 0.4 },
+              ]}>
               <ThemedText type="smallBold" style={{ color: theme.background }}>
                 {editing ? 'Save' : 'Send'}
               </ThemedText>
@@ -424,6 +529,13 @@ const styles = StyleSheet.create({
   error: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.one },
   editing: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingTop: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth },
   composer: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two, padding: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth },
+  thumbs: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one, maxWidth: 220 },
+  thumb: { width: 104, height: 104, borderRadius: Spacing.two },
+  drafts: { flexDirection: 'row', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingTop: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth },
+  draft: { width: 64, height: 64 },
+  draftImage: { width: 64, height: 64, borderRadius: Spacing.two },
+  removeDraft: { position: 'absolute', top: -6, right: -6, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  attach: { paddingBottom: Spacing.two, paddingHorizontal: Spacing.half },
   input: { flex: 1, borderRadius: Spacing.three, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, maxHeight: 140, fontSize: 16 },
   send: { borderRadius: Spacing.three, paddingVertical: Spacing.two + 2, paddingHorizontal: Spacing.three },
 });

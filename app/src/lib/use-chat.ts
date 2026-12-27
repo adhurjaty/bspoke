@@ -3,8 +3,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ApiError, getMessages, type MessageView } from '@/lib/api';
 import type { AppSession } from '@/lib/app-session';
-import { deleteMessage, deleteReaction, editMessage, messageUri, newMessage, newReaction, sendMessage, sendReaction } from '@/lib/chat';
+import { deleteMessage, deleteReaction, editMessage, messageUri, newMessage, newReaction, sendMessage, sendReaction, withNewText } from '@/lib/chat';
 import { apiErrorMessage } from '@/lib/errors';
+import { MAX_IMAGES } from '@/lib/image-format';
+import { uploadBlob, type Attachment, type BlobJson } from '@/lib/images';
 import { live } from '@/lib/live';
 import { planToggle, reactionKey, settle, withWanted, type ReactOp, type Wanted } from '@/lib/reactions';
 import { nextTid } from '@/lib/tid';
@@ -39,11 +41,15 @@ const MAX_TRIES = 5;
  *
  * Its record key is chosen up front, so its URI is known before it's sent:
  * however many times it's retried, it's one message, and it's taken off this
- * list as soon as the backend has it.
+ * list as soon as the backend has it. Its images are uploaded as part of
+ * sending it (each try that doesn't have them all yet).
  */
 export type Outgoing = {
   id: string;
   text: string;
+  images: Attachment[];
+  /** The uploaded images, once all of them are (kept for retries). */
+  blobs?: BlobJson[];
   createdAt: string;
   state: 'sending' | 'queued' | 'sent' | 'delayed' | 'failed';
   rkey: string;
@@ -74,7 +80,8 @@ export type Chat = {
   refreshing: boolean;
   refresh: () => Promise<void>;
   loadOlder: () => Promise<void>;
-  send: (text: string) => string | null;
+  /** Sends text and up to MAX_IMAGES prepared images; returns an error to show instead, or null. */
+  send: (text: string, images?: Attachment[]) => string | null;
   retry: (id: string) => void;
   /** Edits one of your messages; resolves to an error to show, or null. */
   edit: (m: MessageView, text: string) => Promise<string | null>;
@@ -265,17 +272,20 @@ export function useChat(session: AppSession | null, space: string, topic: string
   const edit = async (m: MessageView, text: string): Promise<string | null> => {
     if (!session) return 'Sign in again to edit.';
     const trimmed = text.trim();
-    if (!trimmed) return 'A message can’t be empty. Delete it instead.';
+    // A photo message may lose its text; its photos stay.
+    if (!trimmed && !m.images?.length) return 'A message can’t be empty. Delete it instead.';
     if (trimmed === m.text) return null;
-    let record;
     try {
-      record = newMessage(trimmed, m.topic, new Date(m.createdAt)); // keeps its place in the chat
+      newMessage(trimmed, m.topic); // too long?
     } catch {
       return 'That message is too long.';
     }
     const before = changes.get(m.uri) ?? null;
     setChange(m.uri, { kind: 'edit', text: trimmed, base: base(m) });
     try {
+      // The stored record with only its text changed: it keeps its images
+      // and its place in the chat (createdAt).
+      const record = await withNewText(session, space, m.uri, trimmed);
       await editMessage(session, space, m.uri, record);
       return null;
     } catch (e) {
@@ -323,8 +333,16 @@ export function useChat(session: AppSession | null, space: string, topic: string
       const tries = o.tries + 1;
       update(o.id, { state: 'sending', tries, error: undefined });
       try {
+        // Uploads are by content, so a retry that uploads again gets the same blobs.
+        let blobs = o.blobs;
+        if (o.images.length > 0 && blobs?.length !== o.images.length) {
+          blobs = [];
+          for (const image of o.images) blobs.push(await uploadBlob(session, image));
+          update(o.id, { blobs });
+        }
+        const images = o.images.map((image, i) => ({ blob: blobs![i], width: image.width, height: image.height }));
         // A retry sends the same record key and createdAt as the first try.
-        await sendMessage(session, space, newMessage(o.text, topic, new Date(o.createdAt)), o.rkey);
+        await sendMessage(session, space, newMessage(o.text, topic, new Date(o.createdAt), images), o.rkey);
         update(o.id, { state: 'sent', sentAt: Date.now() });
         reachable();
         return true;
@@ -333,6 +351,12 @@ export function useChat(session: AppSession | null, space: string, topic: string
           // An earlier try got there (its answer was lost): it's sent.
           update(o.id, { state: 'sent', sentAt: Date.now() });
           reachable();
+          return true;
+        }
+        if (e instanceof ApiError && e.status === 400 && o.blobs && /blob/i.test(`${e.error} ${e.message}`) && tries < MAX_TRIES) {
+          // The PDS no longer has an upload (it drops ones no message used
+          // for a while): upload again on the next try.
+          update(o.id, { state: 'queued', blobs: undefined });
           return true;
         }
         const network = !(e instanceof ApiError);
@@ -408,10 +432,11 @@ export function useChat(session: AppSession | null, space: string, topic: string
     flushRef.current = flush;
   }, [flush]);
 
-  /** Sends text; returns an error to show instead if it can't be sent at all. */
-  const send = (text: string): string | null => {
+  /** Sends text and images; returns an error to show instead if it can't be sent at all. */
+  const send = (text: string, images: Attachment[] = []): string | null => {
     const trimmed = text.trim();
-    if (!trimmed) return null;
+    if (!trimmed && images.length === 0) return null;
+    if (images.length > MAX_IMAGES) return `You can send up to ${MAX_IMAGES} photos at once.`;
     try {
       newMessage(trimmed, topic); // validates (length) before it shows as sending
     } catch {
@@ -422,6 +447,7 @@ export function useChat(session: AppSession | null, space: string, topic: string
     const o: Outgoing = {
       id: rkey,
       text: trimmed,
+      images,
       createdAt: new Date().toISOString(),
       // Known offline: wait for the connection rather than fail a request.
       state: offline ? 'queued' : 'sending',
