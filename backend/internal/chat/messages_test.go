@@ -146,3 +146,32 @@ func TestAccessAndValidation(t *testing.T) {
 		}
 	}
 }
+
+// A message's images come back in getMessages and the live view, without
+// the stored sizes.
+func TestImages(t *testing.T) {
+	ctx := context.Background()
+	s, want := fixture(t)
+	const gif = "bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy"
+	if _, err := s.DB.Exec(ctx, `UPDATE messages SET images = $2 WHERE uri = $1`, want[0],
+		`[{"cid":"`+gif+`","mimeType":"image/gif","alt":"a party","aspectRatio":{"width":220,"height":124},"size":516111},
+		  {"cid":"`+gif+`","mimeType":"image/jpeg","size":10}]`); err != nil {
+		t.Fatal(err)
+	}
+	msgs, _, err := s.Messages(ctx, alice, Query{Space: space})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := msgs[0]
+	if m.Uri != want[0] || len(m.Images) != 2 || m.Images[0].Cid != gif || m.Images[0].MimeType != "image/gif" ||
+		*m.Images[0].Alt != "a party" || m.Images[0].AspectRatio.Width != 220 || m.Images[1].Alt != nil || m.Images[1].AspectRatio != nil {
+		t.Fatalf("first message = %+v", m)
+	}
+	if len(msgs[1].Images) != 0 {
+		t.Fatalf("a message without images has %+v", msgs[1].Images)
+	}
+	v, err := s.View(ctx, want[0])
+	if err != nil || v == nil || len(v.Images) != 2 {
+		t.Fatalf("View = %+v, %v", v, err)
+	}
+}

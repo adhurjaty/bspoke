@@ -89,7 +89,7 @@ func (s *Service) Delete(ctx context.Context, did, appleCode string) (*Result, e
 			// Dropping the membership rows too means a late or replayed copy
 			// of one is ignored ("not a member then").
 			rows, err := tx.Query(ctx, `
-				UPDATE messages SET text = '', deleted_at = now()
+				UPDATE messages SET text = '', images = NULL, deleted_at = now()
 				WHERE author_did = $1 AND deleted_at IS NULL RETURNING space, uri`, did)
 			if err != nil {
 				return err
