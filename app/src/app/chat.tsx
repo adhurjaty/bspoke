@@ -20,17 +20,16 @@ import { SafeAreaView } from 'react-native-screens/experimental';
 
 import { ActionSheet, type SheetAction } from '@/components/action-sheet';
 import { ImageViewer } from '@/components/image-viewer';
-import { MessageImages, type ShownImage } from '@/components/message-images';
+import { MessageImages, shownImages, type ShownImage } from '@/components/message-images';
 import { EmojiPicker, QuickReactions, ReactionChips } from '@/components/reactions';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { HeaderMaxFontScale, Spacing } from '@/constants/theme';
 import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
-import { blockAccount, findGroup, getGroups, imageUrl, takedown, type MessageView } from '@/lib/api';
+import { blockAccount, findGroup, getGroups, takedown, type MessageView } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/errors';
-import { MAX_IMAGES } from '@/lib/image-format';
-import { ratioOf } from '@/lib/image-layout';
+import { imagesSummary, MAX_IMAGES } from '@/lib/image-format';
 import { ImageError, prepare, type Attachment } from '@/lib/images';
 import { openGroup } from '@/lib/nav';
 import { useSession } from '@/lib/session';
@@ -51,10 +50,8 @@ type Row = { kind: 'message'; m: MessageView } | { kind: 'outgoing'; o: Outgoing
 type Draft = { id: string; preview: string; image?: Attachment };
 
 /** How a message reads in a sheet title or a report: its text, or what it holds. */
-function summary(m: { text: string; images?: unknown[] }): string {
-  if (m.text) return m.text;
-  const n = m.images?.length ?? 0;
-  return n === 0 ? '' : n === 1 ? 'Photo' : `${n} photos`;
+function summary(m: { text: string; images?: { mimeType: string }[] }): string {
+  return m.text || imagesSummary(m.images);
 }
 
 const STATUS: Record<Outgoing['state'], string> = {
@@ -108,15 +105,7 @@ export default function ChatScreen() {
   const imageAuth = useImageAuth(session);
   // The images open full screen, and which one.
   const [viewing, setViewing] = useState<{ images: ShownImage[]; index: number } | null>(null);
-  // A message's images, loaded through getImage and cached by CID.
-  const shown = (m: MessageView): ShownImage[] =>
-    (m.images ?? []).map((i) => ({
-      key: i.cid,
-      mimeType: i.mimeType,
-      alt: i.alt,
-      ratio: ratioOf(i.aspectRatio),
-      source: imageAuth ? { uri: imageUrl(m.uri, i.cid), headers: imageAuth, cacheKey: i.cid } : undefined,
-    }));
+  const shown = (m: MessageView) => shownImages(m, imageAuth);
   const preparing = drafts.some((d) => !d.image);
   const canSend = (draft.trim() !== '' || drafts.length > 0) && !preparing;
   const [composeError, setComposeError] = useState<string | null>(null);

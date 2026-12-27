@@ -219,11 +219,12 @@ func (s *Service) push(ctx context.Context, c indexer.Change) error {
 	var author, space, topic, text, groupID, groupName string
 	var parentName *string
 	var sent time.Time
+	var images []byte
 	err := s.DB.QueryRow(ctx, `
-		SELECT m.author_did, m.space, m.topic, m.text, m.sent_at, g.id, g.name, p.name
+		SELECT m.author_did, m.space, m.topic, m.text, m.images, m.sent_at, g.id, g.name, p.name
 		FROM messages m JOIN groups g ON g.space_uri = m.space LEFT JOIN groups p ON p.id = g.parent_id
 		WHERE m.uri = $1 AND m.deleted_at IS NULL AND m.taken_down_at IS NULL`, c.URI).
-		Scan(&author, &space, &topic, &text, &sent, &groupID, &groupName, &parentName)
+		Scan(&author, &space, &topic, &text, &images, &sent, &groupID, &groupName, &parentName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil // deleted or taken down already
 	}
@@ -265,6 +266,9 @@ func (s *Service) push(ctx context.Context, c indexer.Change) error {
 		if h := s.Handles.Handle(ctx, syntax.DID(author)); h != "" {
 			sender = strings.TrimSuffix(h, ".bspoke.social")
 		}
+	}
+	if strings.TrimSpace(text) == "" {
+		text = ImagesLabel(images)
 	}
 	body := sender + ": " + truncate(text, bodyRunes)
 	var msgs []Message
@@ -410,6 +414,34 @@ func (s *Service) now() time.Time {
 		return s.Now()
 	}
 	return time.Now()
+}
+
+// ImagesLabel says what a message with no text holds, from its stored
+// images (messages.images): "Photo", "2 photos", "GIF" or "2 GIFs". The app
+// says the same on Home (imagesSummary).
+func ImagesLabel(stored []byte) string {
+	var images []struct {
+		MimeType string `json:"mimeType"`
+	}
+	if len(stored) == 0 || json.Unmarshal(stored, &images) != nil || len(images) == 0 {
+		return ""
+	}
+	gifs := 0
+	for _, i := range images {
+		if i.MimeType == "image/gif" {
+			gifs++
+		}
+	}
+	switch {
+	case gifs == len(images) && gifs == 1:
+		return "GIF"
+	case gifs == len(images):
+		return fmt.Sprintf("%d GIFs", gifs)
+	case len(images) == 1:
+		return "Photo"
+	default:
+		return fmt.Sprintf("%d photos", len(images))
+	}
 }
 
 func truncate(s string, n int) string {

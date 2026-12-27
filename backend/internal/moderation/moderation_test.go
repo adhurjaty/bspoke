@@ -3,6 +3,7 @@ package moderation
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -179,7 +180,7 @@ func TestModerator(t *testing.T) {
 	if err := s.CreateReport(ctx, erin, Report{Space: space, Message: daveMsg, Reason: "spam"}); err != nil {
 		t.Fatal(err)
 	}
-	if len(notices) != 1 || notices[0] != (Notice{Space: space, Group: "G", Reason: "spam", Text: "text"}) {
+	if len(notices) != 1 || !reflect.DeepEqual(notices[0], Notice{Space: space, Group: "G", Reason: "spam", Text: "text"}) {
 		t.Fatalf("notices = %+v", notices)
 	}
 	if _, err := s.Reports(ctx, carol, space); !errors.Is(err, ErrGroupNotFound) {

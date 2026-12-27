@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { jsonToLex, lexToJson } from '@atproto/lex';
 import { social } from '@bspoke/lexicons';
 
-import { fitWithin, megabytes, sniff } from '../src/lib/image-format.ts';
+import { fitWithin, imagesSummary, megabytes, sniff } from '../src/lib/image-format.ts';
 
 const bytes = (...parts: (string | number[])[]) =>
   new Uint8Array(parts.flatMap((p) => (typeof p === 'string' ? [...p].map((c) => c.charCodeAt(0)) : p)));
@@ -65,4 +65,15 @@ test('image embeds serialize with $link', () => {
   const json = JSON.parse(JSON.stringify(lexToJson(record)));
   assert.deepEqual(json.embeds[0].image, { $type: 'blob', ref: { $link: cid }, mimeType: 'image/gif', size: 43 });
   assert.match(JSON.stringify(record), /"\/":/); // why write can't skip lexToJson
+});
+
+test('imagesSummary says what a message holds, like the push body', () => {
+  const jpeg = { mimeType: 'image/jpeg' };
+  const gif = { mimeType: 'image/gif' };
+  assert.equal(imagesSummary(undefined), '');
+  assert.equal(imagesSummary([]), '');
+  assert.equal(imagesSummary([jpeg]), 'Photo');
+  assert.equal(imagesSummary([gif]), 'GIF');
+  assert.equal(imagesSummary([gif, gif]), '2 GIFs');
+  assert.equal(imagesSummary([jpeg, gif]), '2 photos');
 });

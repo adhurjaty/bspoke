@@ -49,3 +49,16 @@ export function fitWithin(width: number, height: number, max = MAX_PHOTO_EDGE): 
 export function megabytes(bytes: number): string {
   return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
+
+/**
+ * What a message with no text holds, for Home, sheet titles and reports:
+ * "Photo", "2 photos", "GIF" or "2 GIFs" ("" with no images). The backend's
+ * push body says the same (push.imagesLabel).
+ */
+export function imagesSummary(images: { mimeType: string }[] | undefined): string {
+  const n = images?.length ?? 0;
+  if (n === 0) return '';
+  const gifs = images!.filter((i) => i.mimeType === 'image/gif').length;
+  if (gifs === n) return n === 1 ? 'GIF' : `${n} GIFs`;
+  return n === 1 ? 'Photo' : `${n} photos`;
+}

@@ -6,7 +6,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Spacing } from '@/constants/theme';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { useTheme } from '@/hooks/use-theme';
-import { IMAGES_GAP, IMAGES_WIDTH, layoutImages } from '@/lib/image-layout';
+import { imageUrl, type MessageView } from '@/lib/api';
+import { IMAGES_GAP, IMAGES_WIDTH, layoutImages, ratioOf } from '@/lib/image-layout';
 
 /** An image to show in a bubble: where it loads from and what it is. */
 export type ShownImage = {
@@ -18,6 +19,20 @@ export type ShownImage = {
   ratio?: number;
   alt?: string;
 };
+
+/**
+ * A message's images, loaded through getImage with auth (useImageAuth's
+ * header; placeholders until there is one) and cached by CID.
+ */
+export function shownImages(m: MessageView, auth: Record<string, string> | null): ShownImage[] {
+  return (m.images ?? []).map((i) => ({
+    key: i.cid,
+    mimeType: i.mimeType,
+    alt: i.alt,
+    ratio: ratioOf(i.aspectRatio),
+    source: auth ? { uri: imageUrl(m.uri, i.cid), headers: auth, cacheKey: i.cid } : undefined,
+  }));
+}
 
 /** A spoken name for an image: its alt text, or what it is. */
 export function imageLabel(image: Pick<ShownImage, 'alt' | 'mimeType'>): string {

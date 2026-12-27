@@ -148,6 +148,39 @@ func TestPushGoesToTheRightDevices(t *testing.T) {
 	}
 }
 
+func TestPushNamesImagesWhenThereIsNoText(t *testing.T) {
+	ctx := context.Background()
+	s, expo := fixture(t)
+	uri := addMessage(t, s, "m1", "general", "", now.Add(-time.Second))
+	images := `[{"cid":"bafkreia","mimeType":"image/jpeg","size":1},{"cid":"bafkreib","mimeType":"image/gif","size":1}]`
+	if _, err := s.DB.Exec(ctx, `UPDATE messages SET images = $2 WHERE uri = $1`, uri, images); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.push(ctx, indexer.Change{Op: "create", Space: space, URI: uri, Author: alice.String()}); err != nil {
+		t.Fatal(err)
+	}
+	if len(expo.sent) != 1 || expo.sent[0].Body != "alice: 2 photos" {
+		t.Fatalf("sent %+v; want one push reading \"alice: 2 photos\"", expo.sent)
+	}
+}
+
+func TestImagesLabel(t *testing.T) {
+	for stored, want := range map[string]string{
+		``:                            "",
+		`[]`:                          "",
+		`null`:                        "",
+		`[{"mimeType":"image/jpeg"}]`: "Photo",
+		`[{"mimeType":"image/gif"}]`:  "GIF",
+		`[{"mimeType":"image/gif"},{"mimeType":"image/gif"}]`:   "2 GIFs",
+		`[{"mimeType":"image/png"},{"mimeType":"image/gif"}]`:   "2 photos",
+		`[{"mimeType":"image/jpeg"},{"mimeType":"image/webp"}]`: "2 photos",
+	} {
+		if got := ImagesLabel([]byte(stored)); got != want {
+			t.Errorf("ImagesLabel(%s) = %q, want %q", stored, got, want)
+		}
+	}
+}
+
 func TestAlertGoesToTheGivenAccounts(t *testing.T) {
 	s, expo := fixture(t)
 	data := map[string]string{"kind": "report", "space": space}

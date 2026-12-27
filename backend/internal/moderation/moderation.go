@@ -73,6 +73,9 @@ type Service struct {
 // Notice describes a new report for the moderators.
 type Notice struct {
 	Space, Group, Reason, Text string
+	// Images is the message's stored images (messages.images), so a notice
+	// for a photo with no text can say what it holds.
+	Images []byte
 }
 
 func (s *Service) moderator(caller syntax.DID) bool {
@@ -162,8 +165,8 @@ func (s *Service) CreateReport(ctx context.Context, caller syntax.DID, r Report)
 		return err
 	}
 	n := Notice{Space: r.Space, Reason: r.Reason}
-	if err := s.DB.QueryRow(ctx, `SELECT g.name, m.text FROM groups g, messages m WHERE g.id = $1 AND m.uri = $2`,
-		groupID, r.Message).Scan(&n.Group, &n.Text); err != nil {
+	if err := s.DB.QueryRow(ctx, `SELECT g.name, m.text, m.images FROM groups g, messages m WHERE g.id = $1 AND m.uri = $2`,
+		groupID, r.Message).Scan(&n.Group, &n.Text, &n.Images); err != nil {
 		return err
 	}
 	s.Reported(ctx, n)

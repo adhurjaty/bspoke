@@ -9,6 +9,7 @@ import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { findGroup, getGroups, type FeedItem, type Group } from '@/lib/api';
+import { imagesSummary } from '@/lib/image-format';
 import { useSession } from '@/lib/session';
 import { feedTime } from '@/lib/time';
 import { useHome } from '@/lib/use-home';
@@ -73,7 +74,7 @@ export default function HomeScreen() {
       <Pressable
         onPress={() => open(item)}
         accessibilityRole="button"
-        accessibilityLabel={`${who} in ${where}, #${topic}: ${m.text}`}
+        accessibilityLabel={`${who} in ${where}, #${topic}: ${m.text || imagesSummary(m.images)}`}
         style={[styles.item, { backgroundColor: theme.backgroundElement }]}>
         <View style={styles.where}>
           {/* The top-level group's square: a subgroup shows its group's. */}
@@ -94,7 +95,12 @@ export default function HomeScreen() {
             {m.editedAt ? ' · edited' : ''}
           </ThemedText>
         </ThemedText>
-        <ThemedText numberOfLines={4}>{m.text}</ThemedText>
+        {m.text ? (
+          <ThemedText numberOfLines={4}>{m.text}</ThemedText>
+        ) : (
+          // A message with only images says what it holds (M8 T7).
+          <ThemedText themeColor="textSecondary">{imagesSummary(m.images)}</ThemedText>
+        )}
       </Pressable>
     );
   };

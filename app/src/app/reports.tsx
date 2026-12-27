@@ -2,6 +2,8 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
+import { ImageViewer } from '@/components/image-viewer';
+import { MessageImages, shownImages, type ShownImage } from '@/components/message-images';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -9,6 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { dismissReports, getReports, removeMember, takedown, type ReportView } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/errors';
 import { useSession } from '@/lib/session';
+import { useImageAuth } from '@/lib/use-image-auth';
 
 const REASON: Record<string, string> = { spam: 'Spam', harassment: 'Harassment', other: 'Something else' };
 
@@ -25,6 +28,9 @@ export default function ReportsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  // The reported message's images (getImage lets the owner and moderators see them).
+  const imageAuth = useImageAuth(session);
+  const [viewing, setViewing] = useState<{ images: ShownImage[]; index: number } | null>(null);
 
   const load = useCallback(async () => {
     if (!session) return;
@@ -100,7 +106,13 @@ export default function ReportsScreen() {
                 {person(m.author)}
                 {m.author.isMember ? '' : ' (removed)'} · #{m.topic}
               </ThemedText>
-              <ThemedText>{m.text}</ThemedText>
+              {m.images?.length ? (
+                <MessageImages
+                  images={shownImages(m, imageAuth)}
+                  onOpen={(index) => setViewing({ images: shownImages(m, imageAuth), index })}
+                />
+              ) : null}
+              {m.text ? <ThemedText>{m.text}</ThemedText> : null}
               {rs.map((r) => (
                 <ThemedText key={r.id} type="small" themeColor="textSecondary">
                   {REASON[r.reason] ?? r.reason}, reported by {person(r.reporter)}
@@ -118,6 +130,7 @@ export default function ReportsScreen() {
           );
         })}
       </ScrollView>
+      <ImageViewer images={viewing?.images ?? []} index={viewing?.index ?? null} onClose={() => setViewing(null)} />
     </ThemedView>
   );
 }

@@ -156,7 +156,11 @@ func run(ctx context.Context) error {
 		if reason == "" {
 			reason = "Something else"
 		}
-		pushSvc.Alert(moderators, "New report in "+n.Group, reason+": "+n.Text, map[string]string{"kind": "report", "space": n.Space})
+		text := n.Text
+		if strings.TrimSpace(text) == "" {
+			text = push.ImagesLabel(n.Images)
+		}
+		pushSvc.Alert(moderators, "New report in "+n.Group, reason+": "+text, map[string]string{"kind": "report", "space": n.Space})
 	}
 	ix := startIndexer(ctx, pool, groupSvc, pdsClient, dir, func(ctx context.Context, changes []indexer.Change) {
 		hub.Publish(ctx, changes)
