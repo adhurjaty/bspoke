@@ -19,19 +19,23 @@ import {
 import { SafeAreaView } from 'react-native-screens/experimental';
 
 import { ActionSheet, type SheetAction } from '@/components/action-sheet';
+import { ImageViewer } from '@/components/image-viewer';
+import { MessageImages, type ShownImage } from '@/components/message-images';
 import { EmojiPicker, QuickReactions, ReactionChips } from '@/components/reactions';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { HeaderMaxFontScale, Spacing } from '@/constants/theme';
 import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
-import { blockAccount, findGroup, getGroups, takedown, type MessageView } from '@/lib/api';
+import { blockAccount, findGroup, getGroups, imageUrl, takedown, type MessageView } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/errors';
 import { MAX_IMAGES } from '@/lib/image-format';
+import { ratioOf } from '@/lib/image-layout';
 import { ImageError, prepare, type Attachment } from '@/lib/images';
 import { openGroup } from '@/lib/nav';
 import { useSession } from '@/lib/session';
 import { useChat, type Outgoing } from '@/lib/use-chat';
+import { useImageAuth } from '@/lib/use-image-auth';
 
 // iOS draws the header and tab bar over the screen, and its automatic insets
 // land on the wrong edges of an inverted list (it's flipped), so the chat
@@ -100,6 +104,19 @@ export default function ChatScreen() {
   const chat = useChat(session, space, topic);
   const [draft, setDraft] = useState('');
   const [drafts, setDrafts] = useState<Draft[]>([]);
+  // getImage's Authorization header; images wait for it.
+  const imageAuth = useImageAuth(session);
+  // The images open full screen, and which one.
+  const [viewing, setViewing] = useState<{ images: ShownImage[]; index: number } | null>(null);
+  // A message's images, loaded through getImage and cached by CID.
+  const shown = (m: MessageView): ShownImage[] =>
+    (m.images ?? []).map((i) => ({
+      key: i.cid,
+      mimeType: i.mimeType,
+      alt: i.alt,
+      ratio: ratioOf(i.aspectRatio),
+      source: imageAuth ? { uri: imageUrl(m.uri, i.cid), headers: imageAuth, cacheKey: i.cid } : undefined,
+    }));
   const preparing = drafts.some((d) => !d.image);
   const canSend = (draft.trim() !== '' || drafts.length > 0) && !preparing;
   const [composeError, setComposeError] = useState<string | null>(null);
@@ -308,15 +325,27 @@ export default function ChatScreen() {
         <View style={[styles.row, mine && styles.mine]}>
         <Pressable
           onLongPress={() => (mine ? actions(m) : others(m))}
-          accessibilityHint={mine ? 'Long-press to react, edit or delete' : 'Long-press to react, report or block'}
+          accessibilityHint={
+            (m.images?.length ? 'Double-tap to open full screen. ' : '') +
+            (mine ? 'Long-press to react, edit or delete' : 'Long-press to react, report or block')
+          }
+          // Screen readers read the bubble as one element, so activating it
+          // opens its images (a tap on an image does that otherwise).
+          accessibilityActions={m.images?.length ? [{ name: 'activate' }] : undefined}
+          onAccessibilityAction={(e) => e.nativeEvent.actionName === 'activate' && m.images?.length && setViewing({ images: shown(m), index: 0 })}
           style={[styles.bubble, { backgroundColor: mine ? theme.backgroundSelected : theme.backgroundElement }]}>
           <ThemedText type="small" themeColor="textSecondary">
             {who}
             {m.author.isMember ? '' : ' (removed)'} · {time(m.sentAt)}
             {m.editedAt ? ' · edited' : ''}
           </ThemedText>
-          {/* Until T6 shows the images themselves. */}
-          {m.images?.length ? <ThemedText themeColor="textSecondary">{m.images.length === 1 ? 'Photo' : `${m.images.length} photos`}</ThemedText> : null}
+          {m.images?.length ? (
+            <MessageImages
+              images={shown(m)}
+              onOpen={(index) => setViewing({ images: shown(m), index })}
+              onLongPress={() => (mine ? actions(m) : others(m))}
+            />
+          ) : null}
           {m.text ? <ThemedText>{m.text}</ThemedText> : null}
         </Pressable>
         <ReactionChips m={m} me={session?.did} onToggle={(e) => react(m, e)} />
@@ -336,11 +365,14 @@ export default function ChatScreen() {
         accessibilityRole={o.state === 'failed' || o.state === 'queued' ? 'button' : undefined}
         style={[styles.row, styles.mine, styles.bubble, { backgroundColor: theme.backgroundSelected, opacity: o.state === 'sending' ? 0.6 : 1 }]}>
         {o.images.length > 0 && (
-          <View style={styles.thumbs}>
-            {o.images.map((image) => (
-              <Image key={image.uri} source={{ uri: image.uri }} style={styles.thumb} contentFit="cover" accessibilityIgnoresInvertColors />
-            ))}
-          </View>
+          <MessageImages
+            images={o.images.map((image) => ({
+              key: image.uri,
+              source: { uri: image.uri },
+              mimeType: image.mimeType,
+              ratio: image.width && image.height ? image.width / image.height : undefined,
+            }))}
+          />
         )}
         {o.text ? <ThemedText>{o.text}</ThemedText> : null}
         <ThemedText type="small" themeColor="textSecondary" testID={`status-${o.state}`}>
@@ -482,6 +514,7 @@ export default function ChatScreen() {
           </View>
         </View>
       </SafeAreaView>
+      <ImageViewer images={viewing?.images ?? []} index={viewing?.index ?? null} onClose={() => setViewing(null)} />
       <ActionSheet
         title={sheet?.title}
         header={
@@ -529,8 +562,6 @@ const styles = StyleSheet.create({
   error: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.one },
   editing: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingTop: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth },
   composer: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two, padding: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth },
-  thumbs: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one, maxWidth: 220 },
-  thumb: { width: 104, height: 104, borderRadius: Spacing.two },
   drafts: { flexDirection: 'row', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingTop: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth },
   draft: { width: 64, height: 64 },
   draftImage: { width: 64, height: 64, borderRadius: Spacing.two },

@@ -1,6 +1,7 @@
 import { social } from '@bspoke/lexicons';
 
 import type { AppSession } from '@/lib/app-session';
+import { tokenExpiry } from '@/lib/jwt';
 
 // The bspoke backend. Calls carry a service-auth token from the user's PDS,
 // scoped to one method (the OAuth scope lists which ones; see
@@ -240,6 +241,42 @@ export async function serviceAuth(session: AppSession, lxm: string): Promise<str
     const { token } = await parse<{ token: string }>(res);
     return token;
   });
+}
+
+// Service-auth tokens kept for reuse, by account and method (M8-D3: image
+// loads would otherwise ask the PDS for a token per image).
+const tokens = new Map<string, { token: string; expires: number }>();
+// A kept token is used until this long before it expires.
+const TOKEN_MARGIN_MS = 60_000;
+const fetching = new Map<string, Promise<{ token: string; expires: number }>>();
+
+/**
+ * A service-auth token for lxm, reused until shortly before it expires. For
+ * requests the app makes often (image loads); others ask each time.
+ */
+export async function cachedServiceAuth(session: AppSession, lxm: string): Promise<{ token: string; expires: number }> {
+  const key = `${session.did}|${lxm}`;
+  const kept = tokens.get(key);
+  if (kept && kept.expires - Date.now() > TOKEN_MARGIN_MS) return kept;
+  // A screen of images asks at once: one request for all of them.
+  let pending = fetching.get(key);
+  if (!pending) {
+    pending = serviceAuth(session, lxm)
+      .then((token) => {
+        // No exp claim: kept for a minute past the margin, then asked again.
+        const fresh = { token, expires: tokenExpiry(token) ?? Date.now() + TOKEN_MARGIN_MS * 2 };
+        tokens.set(key, fresh);
+        return fresh;
+      })
+      .finally(() => fetching.delete(key));
+    fetching.set(key, pending);
+  }
+  return pending;
+}
+
+/** Where an image in a message loads from (social.bspoke.chat.getImage, with service auth). */
+export function imageUrl(message: string, cid: string): string {
+  return `${API_URL}/xrpc/social.bspoke.chat.getImage?${new URLSearchParams({ message, cid })}`;
 }
 
 async function parse<T>(res: Response): Promise<T> {

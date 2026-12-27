@@ -1,6 +1,8 @@
+import { File, Paths } from 'expo-file-system';
 import { Image } from 'expo-image';
-import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import * as MediaLibrary from 'expo-media-library';
+import * as Sharing from 'expo-sharing';
 
 import { ApiError, timed } from '@/lib/api';
 import type { AppSession } from '@/lib/app-session';
@@ -79,4 +81,50 @@ export async function uploadBlob(session: AppSession, image: Attachment): Promis
     if (!res.ok) throw new ApiError(res.status, data.error ?? 'UnknownError', data.message ?? `HTTP ${res.status}`);
     return data.blob as BlobJson;
   }, UPLOAD_TIMEOUT_MS);
+}
+
+const EXTENSIONS: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/heic': 'heic',
+  'image/heif': 'heif',
+  'image/avif': 'avif',
+};
+
+/**
+ * A file of an image expo-image has already loaded (by its cacheKey, the
+ * CID), named with its type's extension so Photos and share targets
+ * recognise it; null if it isn't cached yet.
+ */
+async function cachedFile(cacheKey: string, mimeType: string): Promise<File | null> {
+  const path = await Image.getCachePathAsync(cacheKey);
+  if (!path) return null;
+  const source = new File(path.startsWith('file://') ? path : `file://${path}`);
+  if (!source.exists) return null;
+  const copy = new File(Paths.cache, `bspoke-${cacheKey.slice(-8)}.${EXTENSIONS[mimeType] ?? 'jpg'}`);
+  await source.copy(copy, { overwrite: true });
+  return copy;
+}
+
+/**
+ * Saves a loaded image to the phone's photos, asking for permission (to
+ * add photos only) the first time. Resolves to what happened.
+ */
+export async function saveToPhotos(cacheKey: string, mimeType: string): Promise<'saved' | 'denied' | 'notLoaded'> {
+  const file = await cachedFile(cacheKey, mimeType);
+  if (!file) return 'notLoaded';
+  const permission = await MediaLibrary.requestPermissionsAsync(true, ['photo']);
+  if (!permission.granted) return 'denied';
+  await MediaLibrary.Asset.create(file.uri);
+  return 'saved';
+}
+
+/** Opens the share sheet for a loaded image; false if it isn't loaded yet. */
+export async function shareImage(cacheKey: string, mimeType: string): Promise<boolean> {
+  const file = await cachedFile(cacheKey, mimeType);
+  if (!file) return false;
+  await Sharing.shareAsync(file.uri, { mimeType });
+  return true;
 }
