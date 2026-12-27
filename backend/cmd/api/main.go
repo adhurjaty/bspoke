@@ -59,6 +59,7 @@ import (
 	"github.com/adhurjaty/bspoke/backend/internal/db"
 	"github.com/adhurjaty/bspoke/backend/internal/didweb"
 	"github.com/adhurjaty/bspoke/backend/internal/groups"
+	"github.com/adhurjaty/bspoke/backend/internal/images"
 	"github.com/adhurjaty/bspoke/backend/internal/indexer"
 	"github.com/adhurjaty/bspoke/backend/internal/live"
 	"github.com/adhurjaty/bspoke/backend/internal/moderation"
@@ -161,6 +162,12 @@ func run(ctx context.Context) error {
 		hub.Publish(ctx, changes)
 		pushSvc.Notify(ctx, changes)
 	})
+	// Images in messages (M8 T3) are read with the indexer's space credentials.
+	imageSvc := &images.Service{DB: pool, Moderators: moderators}
+	if ix != nil {
+		imageSvc.Blobs = ix
+	}
+	imageSvc.Register(api.HandleXRPC)
 	// /health (M5 T3): the outside check alerts when it fails.
 	if os.Getenv("SYNC_URL") != "" {
 		api.AddCheck("indexer", func(context.Context) (any, string) {

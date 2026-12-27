@@ -104,7 +104,14 @@ type Indexer struct {
 	mu       sync.Mutex
 	sessions map[string]cachedSession // by space
 	failures map[string]failure       // by space: recent delegation failures
-	now      func() time.Time         // time.Now; tests override it
+	// spaceCreds caches a space credential per space (blobs.go), shared by
+	// image reads and the reconciler.
+	spaceCreds map[string]cachedSpace
+	spaces     *spaces.Client // reads spaces on their PDS (nil without a Directory)
+	// exchange gets a new space credential (exchangeCredential; tests
+	// override it).
+	exchange func(ctx context.Context, space string) (*spaces.Space, time.Time, error)
+	now      func() time.Time // time.Now; tests override it
 	notify   chan string
 
 	truth  truthSource // the reconciler's view of the PDS (nil: off)
@@ -128,14 +135,17 @@ type cachedSession struct {
 
 // New validates cfg and returns an Indexer.
 func New(cfg Config) (*Indexer, error) {
-	ix := &Indexer{cfg: cfg, sessions: map[string]cachedSession{}, failures: map[string]failure{}, now: time.Now, notify: make(chan string, 64)}
+	ix := &Indexer{cfg: cfg, sessions: map[string]cachedSession{}, failures: map[string]failure{}, spaceCreds: map[string]cachedSpace{},
+		now: time.Now, notify: make(chan string, 64)}
+	ix.exchange = ix.exchangeCredential
 	app, err := appclient.New(appclient.Config{SyncURL: cfg.SyncURL, BrokerSecret: cfg.BrokerSecret, Backend: broker{ix}})
 	if err != nil {
 		return nil, err
 	}
 	ix.app = app
 	if cfg.Directory != nil {
-		ix.truth = pdsTruth{ix: ix, client: spaces.NewClient(spaces.ClientOptions{Directory: cfg.Directory, HTTPClient: cfg.HTTPClient})}
+		ix.spaces = spaces.NewClient(spaces.ClientOptions{Directory: cfg.Directory, HTTPClient: cfg.HTTPClient})
+		ix.truth = pdsTruth{ix: ix}
 	}
 	return ix, nil
 }

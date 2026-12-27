@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/atclient"
-	"github.com/bluesky-social/indigo/atproto/atcrypto"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/bluesky-social/jetstream-spaces/jetstream"
 	"github.com/bluesky-social/jetstream-spaces/spaces"
@@ -336,31 +335,19 @@ func (ix *Indexer) repairWriter(ctx context.Context, space, author string, ops [
 	return n, settled, nil
 }
 
-// pdsTruth reads spaces on their PDS with a space credential, exchanged for
-// the group account's delegation (as the sync service does).
+// pdsTruth reads spaces on their PDS with the space's cached credential
+// (blobs.go), exchanged for the group account's delegation as the sync
+// service does.
 type pdsTruth struct {
-	ix     *Indexer
-	client *spaces.Client
+	ix *Indexer
 }
 
 func (p pdsTruth) open(ctx context.Context, space string) (truthSpace, error) {
-	ref, err := syntax.ParseSpaceRef(space)
+	s, err := p.ix.space(ctx, space, false)
 	if err != nil {
 		return nil, err
 	}
-	deleg, err := p.ix.delegation(ctx, space)
-	if err != nil {
-		return nil, fmt.Errorf("delegation: %w", err)
-	}
-	key, err := atcrypto.GeneratePrivateKeyP256()
-	if err != nil {
-		return nil, err
-	}
-	cred, err := p.client.ExchangeCredential(ctx, ref, deleg, key, spaces.CredentialExchangeOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("credential: %w", err)
-	}
-	return pdsSpace{p.client.Space(ref, cred)}, nil
+	return pdsSpace{s}, nil
 }
 
 type pdsSpace struct{ s *spaces.Space }
