@@ -141,6 +141,12 @@
           "format": "handle",
           "description": "Absent when the handle doesn't verify."
         },
+        "displayName": {
+          "type": "string",
+          "maxLength": 640,
+          "maxGraphemes": 64,
+          "description": "The account's alias in bspoke (social.bspoke.chat.putProfile), shown instead of its handle. Absent when none is set."
+        },
         "isMember": {
           "type": "boolean",
           "description": "False when the author has left or was removed: their messages stay, shown as \"(removed)\"."

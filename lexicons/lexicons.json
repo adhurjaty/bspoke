@@ -16,7 +16,9 @@
     "social.bspoke.chat.defs",
     "social.bspoke.chat.getImage",
     "social.bspoke.chat.getMessages",
+    "social.bspoke.chat.getProfile",
     "social.bspoke.chat.message",
+    "social.bspoke.chat.putProfile",
     "social.bspoke.chat.reaction",
     "social.bspoke.feed.defs",
     "social.bspoke.feed.getHome",
@@ -26,7 +28,9 @@
     "social.bspoke.group.createSubgroup",
     "social.bspoke.group.createTopic",
     "social.bspoke.group.defs",
+    "social.bspoke.group.deleteIcon",
     "social.bspoke.group.getGroups",
+    "social.bspoke.group.getIcon",
     "social.bspoke.group.getInviteLink",
     "social.bspoke.group.getInvitePreview",
     "social.bspoke.group.getMembers",
@@ -34,6 +38,7 @@
     "social.bspoke.group.leaveGroup",
     "social.bspoke.group.member",
     "social.bspoke.group.profile",
+    "social.bspoke.group.putIcon",
     "social.bspoke.group.removeMember",
     "social.bspoke.group.resetInviteLink",
     "social.bspoke.group.role",
@@ -74,7 +79,7 @@
     },
     "social.bspoke.chat.defs": {
       "uri": "file://./schemas/social/bspoke/chat/defs.json",
-      "cid": "bafyreihyj6qjorqqfvow7gwjmdj5aol76ficf5jlasmmd2yao5322g3dhm"
+      "cid": "bafyreiennhbshboxc2rf2zsz4lpqtxfnaaynlrcqpgzkc4y2ryufxuvg4u"
     },
     "social.bspoke.chat.getImage": {
       "uri": "file://./schemas/social/bspoke/chat/getImage.json",
@@ -84,9 +89,17 @@
       "uri": "file://./schemas/social/bspoke/chat/getMessages.json",
       "cid": "bafyreihlppeg4n3oem2sog64lk2xkupczqmt52elo5ppakgq3pa7wwjmji"
     },
+    "social.bspoke.chat.getProfile": {
+      "uri": "file://./schemas/social/bspoke/chat/getProfile.json",
+      "cid": "bafyreifruo5n7anory642fnnoywcm5t3wiykfgab3ajdutpgt2ztbn7rp4"
+    },
     "social.bspoke.chat.message": {
       "uri": "file://./schemas/social/bspoke/chat/message.json",
       "cid": "bafyreiammcjriml7iw52apqpn3tuga3k22jizs3l4ob527xc2yewcu62ty"
+    },
+    "social.bspoke.chat.putProfile": {
+      "uri": "file://./schemas/social/bspoke/chat/putProfile.json",
+      "cid": "bafyreicuda3ps7ingixebiql6e432nwvqsisvl2pm3niwut6ld4bnpw2ie"
     },
     "social.bspoke.chat.reaction": {
       "uri": "file://./schemas/social/bspoke/chat/reaction.json",
@@ -122,11 +135,19 @@
     },
     "social.bspoke.group.defs": {
       "uri": "file://./schemas/social/bspoke/group/defs.json",
-      "cid": "bafyreif4o2nsnhy4jhwyeqsz55p5pmvhtogb2sq62lt4nlz354qsi7yhbi"
+      "cid": "bafyreift4vpyeps37q4cb35nri452c3ewkbn3l3xtvmiotqmj6zjapb43m"
+    },
+    "social.bspoke.group.deleteIcon": {
+      "uri": "file://./schemas/social/bspoke/group/deleteIcon.json",
+      "cid": "bafyreihgw2dqja5m7iuco6nypdcesk2ry4eqkvanzioez7wkfauvy37p7e"
     },
     "social.bspoke.group.getGroups": {
       "uri": "file://./schemas/social/bspoke/group/getGroups.json",
       "cid": "bafyreihruwjvhkpcuz5k6mmubbtrztkcusc7jt3f6dwqwgtsiuqot42gre"
+    },
+    "social.bspoke.group.getIcon": {
+      "uri": "file://./schemas/social/bspoke/group/getIcon.json",
+      "cid": "bafyreigxig32bwtwywovfxlqxspmodstb3slhcvsp4ffz3lnfyoc4nposq"
     },
     "social.bspoke.group.getInviteLink": {
       "uri": "file://./schemas/social/bspoke/group/getInviteLink.json",
@@ -155,6 +176,10 @@
     "social.bspoke.group.profile": {
       "uri": "file://./schemas/social/bspoke/group/profile.json",
       "cid": "bafyreidd22cekxclay5qhv6b2at7pl26u6bsu6julwahbzmgek6oj3rc4q"
+    },
+    "social.bspoke.group.putIcon": {
+      "uri": "file://./schemas/social/bspoke/group/putIcon.json",
+      "cid": "bafyreih5fukunrd6zatcri6gg5lnkjltr2klxmvajxya46bbrcromiizyy"
     },
     "social.bspoke.group.removeMember": {
       "uri": "file://./schemas/social/bspoke/group/removeMember.json",

@@ -10,6 +10,8 @@ package bspoke
 type GroupDefs_GroupView struct {
 	CreatedAt   string  `json:"createdAt" cborgen:"createdAt"`
 	Description *string `json:"description,omitempty" cborgen:"description,omitempty"`
+	// icon: The CID of the group's icon (in its profile record), loaded from social.bspoke.group.getIcon. Absent when the group has none: apps show its initials.
+	Icon *string `json:"icon,omitempty" cborgen:"icon,omitempty"`
 	// memberCount: How many current members the group has.
 	MemberCount *int64 `json:"memberCount,omitempty" cborgen:"memberCount,omitempty"`
 	Name        string `json:"name" cborgen:"name"`
@@ -42,6 +44,8 @@ type GroupDefs_InviteLink struct {
 // A current member of a group.
 type GroupDefs_MemberView struct {
 	Did string `json:"did" cborgen:"did"`
+	// displayName: The account's alias in bspoke (social.bspoke.chat.putProfile), shown instead of its handle. Absent when none is set.
+	DisplayName *string `json:"displayName,omitempty" cborgen:"displayName,omitempty"`
 	// handle: Absent if the member's handle doesn't currently verify.
 	Handle  *string `json:"handle,omitempty" cborgen:"handle,omitempty"`
 	IsOwner *bool   `json:"isOwner,omitempty" cborgen:"isOwner,omitempty"`

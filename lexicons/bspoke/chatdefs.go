@@ -7,6 +7,8 @@ package bspoke
 // ChatDefs_AuthorView is a "authorView" in the social.bspoke.chat.defs schema.
 type ChatDefs_AuthorView struct {
 	Did string `json:"did" cborgen:"did"`
+	// displayName: The account's alias in bspoke (social.bspoke.chat.putProfile), shown instead of its handle. Absent when none is set.
+	DisplayName *string `json:"displayName,omitempty" cborgen:"displayName,omitempty"`
 	// handle: Absent when the handle doesn't verify.
 	Handle *string `json:"handle,omitempty" cborgen:"handle,omitempty"`
 	// isMember: False when the author has left or was removed: their messages stay, shown as "(removed)".

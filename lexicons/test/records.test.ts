@@ -83,6 +83,29 @@ test('getImage parameters', () => {
   assert.equal(params.$matches({ message: messageUri, cid: 'not-a-cid' }), false)
 })
 
+test('aliases in author and member views, and the profile methods', () => {
+  const author = { did: member, handle: 's1a.bspoke.social', displayName: 'Anil 🌱', isMember: true }
+  assert.ok(chat.defs.authorView.$matches(author), JSON.stringify(chat.defs.authorView.$safeValidate(author)))
+  assert.ok(chat.defs.authorView.$matches({ did: member, isMember: true }))
+  assert.equal(chat.defs.authorView.$matches({ ...author, displayName: 'x'.repeat(65) }), false)
+  assert.ok(group.defs.memberView.$matches({ did: member, handle: 's1a.bspoke.social', displayName: 'Anil', joinedAt: now }))
+  assert.ok(chat.putProfile.$input.schema.$matches({ displayName: 'Anil' }))
+  assert.ok(chat.putProfile.$input.schema.$matches({}))
+  assert.equal(chat.putProfile.$input.schema.$matches({ displayName: '👍'.repeat(65) }), false)
+  assert.ok(chat.getProfile.$output.schema.$matches({ displayName: 'Anil' }))
+})
+
+test('group icons', () => {
+  const view = { space, name: 'Book club', icon: cid, owner: member, createdAt: now }
+  assert.ok(group.defs.groupView.$matches(view), JSON.stringify(group.defs.groupView.$safeValidate(view)))
+  assert.equal(group.defs.groupView.$matches({ ...view, icon: 'not-a-cid' }), false)
+  assert.ok(group.getIcon.$params.$matches({ space, cid }))
+  assert.equal(group.getIcon.$params.$matches({ space }), false)
+  assert.ok(group.putIcon.$params.$matches({ space }))
+  assert.equal(group.putIcon.$params.$matches({ space: 'not a space' }), false)
+  assert.ok(group.deleteIcon.$input.schema.$matches({ space }))
+})
+
 test('reaction', () => {
   assert.ok(chat.reaction.$matches(chat.reaction.$parse({ $type: chat.reaction.$type, subject: { uri: messageUri, cid }, emoji: '🎉', createdAt: now })))
   assert.equal(chat.reaction.$matches({ $type: chat.reaction.$type, subject: { uri: messageUri, cid }, emoji: '🎉🎉', createdAt: now }), false)

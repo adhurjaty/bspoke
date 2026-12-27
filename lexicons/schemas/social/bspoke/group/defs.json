@@ -28,6 +28,11 @@
           "maxLength": 3000,
           "maxGraphemes": 300
         },
+        "icon": {
+          "type": "string",
+          "format": "cid",
+          "description": "The CID of the group's icon (in its profile record), loaded from social.bspoke.group.getIcon. Absent when the group has none: apps show its initials."
+        },
         "owner": {
           "type": "string",
           "format": "did",
@@ -107,6 +112,12 @@
           "type": "string",
           "format": "handle",
           "description": "Absent if the member's handle doesn't currently verify."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 640,
+          "maxGraphemes": 64,
+          "description": "The account's alias in bspoke (social.bspoke.chat.putProfile), shown instead of its handle. Absent when none is set."
         },
         "joinedAt": {
           "type": "string",

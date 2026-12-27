@@ -1,0 +1,23 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.chat.getProfile",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "The caller's own bspoke profile: their alias, if they set one.",
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "displayName": {
+              "type": "string",
+              "maxLength": 640,
+              "maxGraphemes": 64
+            }
+          }
+        }
+      }
+    }
+  }
+}

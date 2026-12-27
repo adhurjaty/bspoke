@@ -1,0 +1,46 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.group.putIcon",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "Set a group's or subgroup's icon (owner only). The backend uploads the image as the group's account and rewrites the group's profile record with it. PNG, JPEG or WebP, up to 1 MB; apps send a square image of at most 512 px.",
+      "parameters": {
+        "type": "params",
+        "required": ["space"],
+        "properties": {
+          "space": {
+            "type": "string",
+            "format": "space-ref",
+            "description": "The group's space."
+          }
+        }
+      },
+      "input": {
+        "encoding": "*/*",
+        "description": "The image bytes, with its MIME type as Content-Type."
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "ref",
+          "ref": "social.bspoke.group.defs#groupView"
+        }
+      },
+      "errors": [
+        {
+          "name": "GroupNotFound",
+          "description": "No such group, or the caller isn't a member."
+        },
+        {
+          "name": "NotGroupOwner",
+          "description": "Only the group's owner can change it."
+        },
+        {
+          "name": "InvalidImage",
+          "description": "Not a PNG, JPEG or WebP image, or over 1 MB."
+        }
+      ]
+    }
+  }
+}
