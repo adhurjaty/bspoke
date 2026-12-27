@@ -10,6 +10,7 @@ import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { findGroup, getGroups, type FeedItem, type Group } from '@/lib/api';
 import { imagesSummary } from '@/lib/image-format';
+import { personName } from '@/lib/names';
 import { useSession } from '@/lib/session';
 import { feedTime } from '@/lib/time';
 import { useHome } from '@/lib/use-home';
@@ -67,7 +68,7 @@ export default function HomeScreen() {
   const renderItem = ({ item }: { item: FeedItem }) => {
     const m = item.message;
     const mine = m.author.did === session?.did;
-    const who = mine ? 'You' : m.author.handle ? `@${m.author.handle}` : m.author.did;
+    const who = mine ? 'You' : personName(m.author);
     const where = item.group.parent ? `${item.group.parent.name} › ${item.group.name}` : item.group.name;
     const topic = topicName(item.group.space, m.topic);
     return (
@@ -83,6 +84,7 @@ export default function HomeScreen() {
             name={item.group.parent?.name ?? item.group.name}
             size="tiny"
             kind="group"
+            icon={findGroup(groups, item.group.parent?.space ?? item.group.space)?.icon}
           />
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={styles.grow}>
             {where} · #{topic}

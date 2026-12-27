@@ -105,6 +105,36 @@ export function updateGroup(
   return call(session, 'POST', 'social.bspoke.group.updateGroup', input);
 }
 
+/** Your own alias (M8-D5), if you set one. */
+export function getProfile(session: AppSession): Promise<{ displayName?: string }> {
+  return call(session, 'GET', 'social.bspoke.chat.getProfile');
+}
+
+/** Sets your alias, shown instead of your handle in your groups; "" clears it. */
+export function putProfile(session: AppSession, displayName: string): Promise<{ displayName?: string }> {
+  return call(session, 'POST', 'social.bspoke.chat.putProfile', { displayName });
+}
+
+/** Makes an image (a square JPEG, see prepareIcon) a group's icon (owner only). */
+export async function putIcon(session: AppSession, space: string, image: { bytes: Uint8Array<ArrayBuffer>; mimeType: string }): Promise<Group> {
+  const lxm = 'social.bspoke.group.putIcon';
+  const token = await serviceAuth(session, lxm);
+  return timed(async (signal) => {
+    const res = await fetch(`${API_URL}/xrpc/${lxm}?${new URLSearchParams({ space })}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': image.mimeType },
+      body: image.bytes,
+      signal,
+    });
+    return parse<Group>(res);
+  }, 60_000);
+}
+
+/** Removes a group's icon (owner only); its initials show again. */
+export function deleteIcon(session: AppSession, space: string): Promise<Group> {
+  return call(session, 'POST', 'social.bspoke.group.deleteIcon', { space });
+}
+
 export function removeMember(session: AppSession, space: string, member: string): Promise<void> {
   return call(session, 'POST', 'social.bspoke.group.removeMember', { space, member });
 }
@@ -272,6 +302,11 @@ export async function cachedServiceAuth(session: AppSession, lxm: string): Promi
     fetching.set(key, pending);
   }
   return pending;
+}
+
+/** Where a group's icon loads from (social.bspoke.group.getIcon, with service auth). */
+export function iconUrl(space: string, cid: string): string {
+  return `${API_URL}/xrpc/social.bspoke.group.getIcon?${new URLSearchParams({ space, cid })}`;
 }
 
 /** Where an image in a message loads from (social.bspoke.chat.getImage, with service auth). */

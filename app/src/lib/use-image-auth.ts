@@ -9,18 +9,19 @@ const GET_IMAGE = 'social.bspoke.chat.getImage';
 const RENEW_BEFORE_MS = 55_000;
 
 /**
- * The Authorization header for image loads (getImage), or null until there's
+ * The Authorization header for image loads (getImage, or lxm such as
+ * getIcon), or null until there's
  * a token. It's renewed before it expires; images already loaded stay
  * cached by CID, so a new token doesn't reload them.
  */
-export function useImageAuth(session: AppSession | null): Record<string, string> | null {
+export function useImageAuth(session: AppSession | null, lxm: string = GET_IMAGE): Record<string, string> | null {
   const [token, setToken] = useState<string | null>(null);
   useEffect(() => {
     if (!session) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const get = () =>
-      cachedServiceAuth(session, GET_IMAGE).then(
+      cachedServiceAuth(session, lxm).then(
         ({ token: t, expires }) => {
           if (!live) return;
           setToken(t);
@@ -35,6 +36,6 @@ export function useImageAuth(session: AppSession | null): Record<string, string>
       live = false;
       clearTimeout(timer);
     };
-  }, [session]);
+  }, [session, lxm]);
   return useMemo(() => (token ? { authorization: `Bearer ${token}` } : null), [token]);
 }

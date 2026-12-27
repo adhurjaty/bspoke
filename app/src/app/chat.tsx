@@ -31,6 +31,7 @@ import { blockAccount, findGroup, getGroups, takedown, type MessageView } from '
 import { apiErrorMessage } from '@/lib/errors';
 import { imagesSummary, MAX_IMAGES } from '@/lib/image-format';
 import { ImageError, prepare, type Attachment } from '@/lib/images';
+import { personName, personNameWithHandle } from '@/lib/names';
 import { openGroup } from '@/lib/nav';
 import { useSession } from '@/lib/session';
 import { useChat, type Outgoing } from '@/lib/use-chat';
@@ -228,12 +229,14 @@ export default function ChatScreen() {
 
   // The actions sheet for someone else's message.
   const others = (m: MessageView) => {
-    const who = m.author.handle ? `@${m.author.handle}` : 'this person';
+    const who = m.author.displayName || m.author.handle ? personName(m.author) : 'this person';
+    // The handle beside an alias, so a copied name can be told apart.
+    const full = m.author.displayName || m.author.handle ? personNameWithHandle(m.author) : 'this person';
     const list: SheetAction[] = [
       {
         label: 'Report',
         onPress: () =>
-          router.push({ pathname: '/report', params: { space, message: m.uri, author: who, text: summary(m).slice(0, 280) } }),
+          router.push({ pathname: '/report', params: { space, message: m.uri, author: full, text: summary(m).slice(0, 280) } }),
       },
       {
         label: `Block ${who}`,
@@ -278,7 +281,7 @@ export default function ChatScreen() {
           ]),
       });
     }
-    setSheet({ m, title: `${who}: ${summary(m).slice(0, 80)}`, actions: list });
+    setSheet({ m, title: `${full}: ${summary(m).slice(0, 80)}`, actions: list });
   };
 
   // A long-press on a message you've just sent, before the backend has
@@ -309,7 +312,7 @@ export default function ChatScreen() {
     if (item.kind === 'message') {
       const { m } = item;
       const mine = m.author.did === session?.did;
-      const who = mine ? 'You' : m.author.handle ? `@${m.author.handle}` : m.author.did;
+      const who = mine ? 'You' : personName(m.author);
       return (
         <View style={[styles.row, mine && styles.mine]}>
         <Pressable

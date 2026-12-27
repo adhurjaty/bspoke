@@ -7,7 +7,9 @@ import * as Sharing from 'expo-sharing';
 import { ApiError, timed } from '@/lib/api';
 import type { AppSession } from '@/lib/app-session';
 import {
+  centredSquare,
   fitWithin,
+  ICON_SIDE,
   MAX_IMAGE_BYTES,
   megabytes,
   PHOTO_QUALITY,
@@ -61,6 +63,21 @@ export async function prepare(uri: string): Promise<Attachment> {
     }
   }
   throw new ImageError('That photo is too big to send.');
+}
+
+/**
+ * Makes a picked image a group icon (M8-D6): its centred square, 512 px, as
+ * a JPEG (well under the 1 MB limit, and without location data).
+ */
+export async function prepareIcon(uri: string): Promise<{ bytes: Uint8Array<ArrayBuffer>; mimeType: string }> {
+  const original = await ImageManipulator.manipulate(uri).renderAsync();
+  const square = centredSquare(original.width, original.height);
+  const image = await ImageManipulator.manipulate(uri)
+    .crop(square)
+    .resize({ width: ICON_SIDE, height: ICON_SIDE })
+    .renderAsync();
+  const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: PHOTO_QUALITY });
+  return { bytes: new Uint8Array(await new File(saved.uri).arrayBuffer()), mimeType: 'image/jpeg' };
 }
 
 /**

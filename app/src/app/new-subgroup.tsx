@@ -14,6 +14,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { personNameWithHandle } from '@/lib/names';
 import { openGroup } from '@/lib/nav';
 import { createSubgroup, getMembers, newClientKey, type Member } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/errors';
@@ -108,7 +109,7 @@ export default function NewSubgroupScreen() {
               accessibilityState={{ checked: on }}
               style={[styles.row, styles.card, { backgroundColor: theme.backgroundElement }]}>
               <ThemedText type="small" numberOfLines={1} style={styles.rowText}>
-                {m.handle ? `@${m.handle}` : m.did}
+                {personNameWithHandle(m)}
               </ThemedText>
               <ThemedText type="smallBold">{on ? '✓' : ''}</ThemedText>
             </Pressable>

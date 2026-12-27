@@ -75,18 +75,19 @@ export function GroupScreen({ space }: { space: string }) {
   const name = group?.name ?? '';
   const count = group?.memberCount;
   const topLevel = !!group && !group.parent;
+  const icon = group?.icon;
   useEffect(() => {
     navigation.setOptions({
       headerTitle: () => <GroupTitle name={name} count={count} />,
       ...(topLevel && {
         headerLeft: () => (
           <DrawerButton label={name}>
-            <Avatar id={space} name={name} size="header" kind="group" />
+            <Avatar id={space} name={name} size="header" kind="group" icon={icon} />
           </DrawerButton>
         ),
       }),
     });
-  }, [navigation, name, count, topLevel, space]);
+  }, [navigation, name, count, topLevel, space, icon]);
 
   if (!group && !error) {
     return (
@@ -163,7 +164,7 @@ export function GroupScreen({ space }: { space: string }) {
                   accessibilityRole="button"
                   accessibilityLabel={detail ? `${sg.name}, ${detail}` : sg.name}
                   style={row}>
-                  <Avatar id={sg.space} name={sg.name} size="list" kind="group" />
+                  <Avatar id={sg.space} name={sg.name} size="list" kind="group" icon={sg.icon} />
                   <ThemedText numberOfLines={1} style={styles.grow}>
                     {sg.name}
                   </ThemedText>

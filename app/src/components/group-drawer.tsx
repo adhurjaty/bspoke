@@ -99,7 +99,7 @@ export function GroupDrawer({ state, navigation }: DrawerContentComponentProps) 
               accessibilityLabel={count ? `${g.name}, ${count}` : g.name}
               accessibilityState={{ selected }}
               style={item(selected)}>
-              <Avatar id={g.space} name={g.name} size="header" kind="group" />
+              <Avatar id={g.space} name={g.name} size="header" kind="group" icon={g.icon} />
               <View style={styles.grow}>
                 <ThemedText numberOfLines={1} style={[styles.name, !selected && styles.regular]}>
                   {g.name}

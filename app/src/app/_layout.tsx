@@ -94,6 +94,7 @@ function AppStack() {
       <Stack.Screen name="reports" options={{ title: 'Reports' }} />
       <Stack.Screen name="new" options={modal('New group')} />
       <Stack.Screen name="add-topic" options={modal('Add topic')} />
+      <Stack.Screen name="display-name" options={modal('Display name')} />
       <Stack.Screen name="new-subgroup" options={modal('New subgroup')} />
       <Stack.Screen name="report" options={modal('Report message')} />
     </Stack>

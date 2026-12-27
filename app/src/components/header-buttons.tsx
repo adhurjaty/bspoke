@@ -8,6 +8,8 @@ import { ThemedText } from '@/components/themed-text';
 import { HeaderMaxFontScale, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { getHandle } from '@/lib/handle';
+import { useMyAlias } from '@/lib/my-profile';
+import { shortName } from '@/lib/names';
 import { useSession } from '@/lib/session';
 
 /** Opens the group drawer; it shows the group's square (or Home's house). */
@@ -76,6 +78,7 @@ export function YouButton() {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
   const [handle, setHandle] = useState<string | null>(null);
+  const alias = useMyAlias(session);
   useEffect(() => {
     if (!session) return;
     let current = true;
@@ -96,10 +99,10 @@ export function YouButton() {
       style={[styles.right, { backgroundColor: theme.backgroundElement }]}>
       {fontScale < 1.3 && (
         <ThemedText type="smallBold" numberOfLines={1} maxFontSizeMultiplier={HeaderMaxFontScale} style={styles.handle}>
-          {handle ? handle.split('.')[0] : 'You'}
+          {shortName(alias, handle)}
         </ThemedText>
       )}
-      {session && <Avatar id={session.did} name={handle ?? '?'} size="person" kind="person" />}
+      {session && <Avatar id={session.did} name={alias || handle || '?'} size="person" kind="person" />}
     </Pressable>
   );
 }

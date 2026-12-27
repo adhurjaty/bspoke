@@ -1,3 +1,4 @@
+import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useState } from 'react';
@@ -10,12 +11,14 @@ import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
+  deleteIcon,
   findGroup,
   getGroups,
   getInviteLink,
   getMembers,
   getReports,
   leaveGroup,
+  putIcon,
   removeMember,
   resetInviteLink,
   updateGroup,
@@ -25,6 +28,8 @@ import {
 } from '@/lib/api';
 import { AVATAR_COLORS } from '@/lib/avatar';
 import { apiErrorMessage } from '@/lib/errors';
+import { prepareIcon } from '@/lib/images';
+import { personName } from '@/lib/names';
 import { useSession } from '@/lib/session';
 
 // The reports badge: the avatars' orange, which passes AA with white text.
@@ -122,6 +127,35 @@ export default function GroupSettings() {
       setSaved(true);
     });
 
+  // The icon (M8-D6): picked, cropped square, sent at 512 px.
+  const changeIcon = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 1,
+      exif: false,
+    });
+    if (result.canceled) return;
+    act('change the icon', async () => {
+      const g = await putIcon(session!, space, await prepareIcon(result.assets[0].uri));
+      setGroup((old) => (old ? { ...old, icon: g.icon } : old));
+    });
+  };
+  const removeIcon = () =>
+    Alert.alert('Remove the icon?', 'The group’s initials show instead.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () =>
+          act('remove the icon', async () => {
+            await deleteIcon(session!, space);
+            setGroup((old) => (old ? { ...old, icon: undefined } : old));
+          }),
+      },
+    ]);
+
   const share = () => {
     if (!link || !group) return;
     Share.share({ message: `Join ${group.name} on bspoke: ${link.url}` });
@@ -215,7 +249,13 @@ export default function GroupSettings() {
             <Label>{isSubgroup ? 'Subgroup' : 'Group'}</Label>
             <View style={card}>
               <View style={styles.nameRow}>
-                <Avatar id={space} name={name || group.name} size="large" kind="group" />
+                <Pressable
+                  onPress={changeIcon}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  accessibilityLabel={group.icon ? 'Change icon' : 'Add an icon'}>
+                  <Avatar id={space} name={name || group.name} size="large" kind="group" icon={group.icon} />
+                </Pressable>
                 <View style={styles.grow}>
                   <ThemedText type="small" themeColor="textSecondary">
                     Name
@@ -229,6 +269,20 @@ export default function GroupSettings() {
                     style={input}
                   />
                 </View>
+              </View>
+              <View style={styles.iconLinks}>
+                <Pressable onPress={changeIcon} disabled={busy} accessibilityRole="button" hitSlop={Spacing.one}>
+                  <ThemedText type="small" style={{ color: theme.accent }}>
+                    {group.icon ? 'Change icon' : 'Add an icon'}
+                  </ThemedText>
+                </Pressable>
+                {group.icon && (
+                  <Pressable onPress={removeIcon} disabled={busy} accessibilityRole="button" hitSlop={Spacing.one}>
+                    <ThemedText type="small" style={{ color: theme.accent }}>
+                      Remove icon
+                    </ThemedText>
+                  </Pressable>
+                )}
               </View>
               <View>
                 <ThemedText type="small" themeColor="textSecondary">
@@ -267,7 +321,7 @@ export default function GroupSettings() {
 
         {group && !isOwner && (
           <View style={[card, styles.nameRow]}>
-            <Avatar id={space} name={group.name} size="large" kind="group" />
+            <Avatar id={space} name={group.name} size="large" kind="group" icon={group.icon} />
             <View style={styles.grow}>
               <ThemedText type="smallBold" style={styles.title}>
                 {group.name}
@@ -357,15 +411,16 @@ export default function GroupSettings() {
                 <View
                   key={m.did}
                   style={[styles.member, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.backgroundSelected }]}>
-                  <Avatar id={m.did} name={m.handle ?? m.did} size="person" kind="person" />
+                  <Avatar id={m.did} name={m.displayName || m.handle || m.did} size="person" kind="person" />
                   <View style={styles.grow}>
                     <ThemedText type="small" numberOfLines={1}>
                       {label(m)}
                       {m.did === session?.did ? ' (you)' : ''}
                     </ThemedText>
-                    {m.isOwner && (
-                      <ThemedText type="small" themeColor="textSecondary">
-                        Owner
+                    {/* The handle under an alias: an alias can be copied, a handle can't. */}
+                    {(m.isOwner || (m.displayName && m.handle)) && (
+                      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                        {[m.displayName && m.handle ? `@${m.handle}` : null, m.isOwner ? 'Owner' : null].filter(Boolean).join(' · ')}
                       </ThemedText>
                     )}
                   </View>
@@ -414,7 +469,7 @@ function Label({ children }: { children: string }) {
 }
 
 function label(m: Member): string {
-  return m.handle ? `@${m.handle}` : m.did;
+  return personName(m);
 }
 
 const styles = StyleSheet.create({
@@ -430,6 +485,7 @@ const styles = StyleSheet.create({
   label: { fontWeight: '600', letterSpacing: 0.5 },
   card: { borderRadius: 14, paddingVertical: Spacing.three - Spacing.half, paddingHorizontal: Spacing.three, gap: Spacing.two + Spacing.half },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  iconLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.four },
   title: { fontSize: 17 },
   grow: { flex: 1 },
   input: { borderRadius: Spacing.two, paddingVertical: Spacing.two, paddingHorizontal: Spacing.two + Spacing.half, fontSize: 16, marginTop: Spacing.half },

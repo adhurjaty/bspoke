@@ -62,3 +62,12 @@ export function imagesSummary(images: { mimeType: string }[] | undefined): strin
   if (gifs === n) return n === 1 ? 'GIF' : `${n} GIFs`;
   return n === 1 ? 'Photo' : `${n} photos`;
 }
+
+/** The side group icons are sent at (M8-D6). */
+export const ICON_SIDE = 512;
+
+/** The centred square of a w × h image, for cropping it into an icon. */
+export function centredSquare(w: number, h: number): { originX: number; originY: number; width: number; height: number } {
+  const side = Math.min(w, h);
+  return { originX: Math.floor((w - side) / 2), originY: Math.floor((h - side) / 2), width: side, height: side };
+}

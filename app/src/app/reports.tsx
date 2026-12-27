@@ -10,6 +10,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { dismissReports, getReports, removeMember, takedown, type ReportView } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/errors';
+import { personNameWithHandle, type Person } from '@/lib/names';
 import { useSession } from '@/lib/session';
 import { useImageAuth } from '@/lib/use-image-auth';
 
@@ -143,8 +144,8 @@ function Action({ label, onPress, disabled }: { label: string; onPress: () => vo
   );
 }
 
-function person(a: { did: string; handle?: string }): string {
-  return a.handle ? `@${a.handle}` : a.did;
+function person(a: Person): string {
+  return personNameWithHandle(a);
 }
 
 const styles = StyleSheet.create({

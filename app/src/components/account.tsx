@@ -13,6 +13,7 @@ import { getBlocks } from '@/lib/api';
 import type { AppSession } from '@/lib/app-session';
 import { apiErrorMessage } from '@/lib/errors';
 import { getHandle } from '@/lib/handle';
+import { useMyAlias } from '@/lib/my-profile';
 import { setPushEnabled, usePushState, type PushState } from '@/lib/push';
 import { useSession } from '@/lib/session';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/terms';
@@ -33,6 +34,7 @@ export function Account({ session }: { session: AppSession }) {
   const { state, signOut, editHandle } = useSession();
   const theme = useTheme();
   const [handle, setHandle] = useState<string | null>(null);
+  const alias = useMyAlias(session);
   const canEditHandle = state.status === 'signedIn' && state.canEditHandle;
   const [push, setPush] = usePushState();
   const [pushBusy, setPushBusy] = useState(false);
@@ -95,8 +97,18 @@ export function Account({ session }: { session: AppSession }) {
   return (
     <>
       <View style={styles.who}>
-        <Avatar id={session.did} name={handle ?? session.did} size="profile" kind="person" />
-        <ThemedText type="smallBold" style={styles.handle} maxFontSizeMultiplier={1.6} selectable>
+        <Avatar id={session.did} name={alias || handle || session.did} size="profile" kind="person" />
+        {alias ? (
+          <ThemedText type="subtitle" style={styles.handle} maxFontSizeMultiplier={1.6}>
+            {alias}
+          </ThemedText>
+        ) : null}
+        <ThemedText
+          type={alias ? 'small' : 'smallBold'}
+          themeColor={alias ? 'textSecondary' : undefined}
+          style={styles.handle}
+          maxFontSizeMultiplier={1.6}
+          selectable>
           {handle ? `@${handle}` : '…'}
         </ThemedText>
         {canEditHandle && (
@@ -106,6 +118,20 @@ export function Account({ session }: { session: AppSession }) {
             </ThemedText>
           </Pressable>
         )}
+      </View>
+
+      <View style={card}>
+        <Pressable
+          onPress={() => router.push('/display-name')}
+          accessibilityRole="button"
+          accessibilityLabel={`Display name, ${alias || 'not set'}`}
+          style={[styles.line, stacked && styles.stacked]}>
+          <ThemedText style={!stacked && styles.grow}>Display name</ThemedText>
+          <ThemedText themeColor="textSecondary" numberOfLines={1} style={styles.value}>
+            {alias === undefined ? '…' : alias || 'Not set'}
+          </ThemedText>
+          {chevron}
+        </Pressable>
       </View>
 
       <View style={card}>
@@ -179,6 +205,7 @@ const styles = StyleSheet.create({
   card: { borderRadius: 14, paddingHorizontal: Spacing.three },
   // Wraps, so a long value moves under its label at large text sizes.
   line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: Spacing.three - Spacing.one, rowGap: Spacing.half, minHeight: 50, paddingVertical: Spacing.two },
+  value: { flexShrink: 1, maxWidth: '55%' },
   grow: { flexGrow: 1, flexShrink: 1 },
   stacked: { flexDirection: 'column', alignItems: 'flex-start' },
   footer: { textAlign: 'center', fontSize: 12 },
