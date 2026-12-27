@@ -161,7 +161,7 @@ Last reviewed 2026-12-10.
      `eas submit` needs an interactive prompt to take the key.
 - **TestFlight:** internal group "Team (Expo)" gets every build. External
   testing (the friends) needs a beta review for the first build.
-- **App Store:** 1.0.0 live since 2026-12-26 at
+- **App Store:** 1.0.0 live since 2026-12-26, 1.1.0 since 2026-12-27, at
   https://apps.apple.com/app/id6845842525 (listed). The invite page and home
   page link to it. Each new version needs its own build number and App
   Review; release is manual. The review account is `appreviewer` (password in
