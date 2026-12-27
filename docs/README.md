@@ -13,4 +13,5 @@ The [v1 project plan](https://claude.ai/artifact/3QdFF2zChKgmjAucqTB1sw) lays ou
 | M6 | v2: spikes and decisions (images in spaces, keyboard GIFs, GIF sizes) | [M6.md](M6.md) |
 | M7 | v2: emoji reactions | [M7.md](M7.md) |
 | M8 | v2: photos, and keyboard GIFs if M8-D1 is approved | [M8.md](M8.md) |
+| M10 | v3: spikes and the viewer API (web-view chat, sandbox, v2's features in a viewer, API v0) | [M10.md](M10.md) |
 | 1.1 | App 1.1: group-first navigation (drawer, group and personal settings pages) and the terms screen; outside the plans | [APP-1.1.md](APP-1.1.md) |
