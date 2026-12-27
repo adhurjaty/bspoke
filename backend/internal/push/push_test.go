@@ -15,6 +15,7 @@ import (
 
 	"github.com/adhurjaty/bspoke/backend/internal/db/dbtest"
 	"github.com/adhurjaty/bspoke/backend/internal/indexer"
+	"github.com/adhurjaty/bspoke/backend/internal/profiles"
 )
 
 const (
@@ -161,6 +162,22 @@ func TestPushNamesImagesWhenThereIsNoText(t *testing.T) {
 	}
 	if len(expo.sent) != 1 || expo.sent[0].Body != "alice: 2 photos" {
 		t.Fatalf("sent %+v; want one push reading \"alice: 2 photos\"", expo.sent)
+	}
+}
+
+func TestPushNamesTheSenderByAlias(t *testing.T) {
+	ctx := context.Background()
+	s, expo := fixture(t)
+	s.Profiles = &profiles.Service{DB: s.DB}
+	if _, err := s.Profiles.Put(ctx, alice.String(), "Al 🌱"); err != nil {
+		t.Fatal(err)
+	}
+	uri := addMessage(t, s, "m1", "general", "hi", now.Add(-time.Second))
+	if err := s.push(ctx, indexer.Change{Op: "create", Space: space, URI: uri, Author: alice.String()}); err != nil {
+		t.Fatal(err)
+	}
+	if len(expo.sent) != 1 || expo.sent[0].Body != "Al 🌱: hi" {
+		t.Fatalf("sent %+v; want one push reading \"Al 🌱: hi\"", expo.sent)
 	}
 }
 

@@ -28,6 +28,9 @@ func (s *Service) Register(handle, handlePublic func(httpMethod, nsid string, h 
 	handle(http.MethodPost, "social.bspoke.group.createTopic", http.HandlerFunc(s.createTopic))
 	handle(http.MethodPost, "social.bspoke.group.createSubgroup", http.HandlerFunc(s.createSubgroup))
 	handle(http.MethodPost, "social.bspoke.group.updateGroup", http.HandlerFunc(s.updateGroup))
+	handle(http.MethodPost, "social.bspoke.group.putIcon", http.HandlerFunc(s.putIcon))
+	handle(http.MethodPost, "social.bspoke.group.deleteIcon", http.HandlerFunc(s.deleteIcon))
+	handle(http.MethodGet, "social.bspoke.group.getIcon", http.HandlerFunc(s.getIcon))
 }
 
 func (s *Service) getMembers(w http.ResponseWriter, r *http.Request) {

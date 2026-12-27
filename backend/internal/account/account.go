@@ -138,6 +138,7 @@ func (s *Service) Delete(ctx context.Context, did, appleCode string) (*Result, e
 		for _, q := range []string{
 			`DELETE FROM identities WHERE did = $1`,
 			`DELETE FROM push_tokens WHERE did = $1`,
+			`DELETE FROM profiles WHERE did = $1`,
 			`DELETE FROM blocks WHERE blocker_did = $1 OR subject_did = $1`,
 			`DELETE FROM reports WHERE reporter_did = $1`,
 			`DELETE FROM reconcile_writers WHERE author_did = $1`,

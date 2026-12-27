@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rivo/uniseg"
 
+	"github.com/adhurjaty/bspoke/backend/internal/profiles"
 	"github.com/adhurjaty/bspoke/lexicons/bspoke"
 )
 
@@ -60,6 +61,8 @@ type Service struct {
 	DB      *pgxpool.Pool
 	Views   Views
 	Handles Handles // nil leaves handles out
+	// Profiles adds reporters' aliases (M8-D5); nil leaves them out.
+	Profiles *profiles.Service
 	// Hidden, if set, hears about each taken-down message (the live hub
 	// sends members a delete).
 	Hidden func(ctx context.Context, space, uri string)
@@ -212,6 +215,9 @@ func (s *Service) Reports(ctx context.Context, caller syntax.DID, space string) 
 		}
 		reporter := &bspoke.ChatDefs_AuthorView{Did: x.reporter, IsMember: x.member}
 		reporter.Handle = s.handle(ctx, x.reporter)
+		if a := s.Profiles.Name(ctx, x.reporter); a != "" {
+			reporter.DisplayName = &a
+		}
 		out = append(out, &bspoke.ModerationDefs_ReportView{
 			Id: x.id, Reason: x.reason, Note: x.note, Reporter: reporter, Message: m,
 			CreatedAt: x.at.UTC().Format(datetimeLayout),

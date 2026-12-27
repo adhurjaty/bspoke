@@ -19,11 +19,13 @@ import (
 	"unicode/utf8"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	lexutil "github.com/bluesky-social/indigo/lex/util"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rivo/uniseg"
 
 	"github.com/adhurjaty/bspoke/backend/internal/pds"
+	"github.com/adhurjaty/bspoke/backend/internal/profiles"
 	"github.com/adhurjaty/bspoke/lexicons/bspoke"
 )
 
@@ -50,6 +52,7 @@ type PDS interface {
 	PutMembers(ctx context.Context, s *pds.Session, space string, members []pds.Member) error
 	RemoveMembers(ctx context.Context, s *pds.Session, space string, dids []string) error
 	DeleteRecord(ctx context.Context, s *pds.Session, space, collection, rkey string) error
+	UploadBlob(ctx context.Context, s *pds.Session, mimeType string, data []byte) (*lexutil.LexBlob, error)
 	DeleteSpace(ctx context.Context, s *pds.Session, space string) error
 	AccountExists(ctx context.Context, did string) (bool, error)
 	DeleteAccount(ctx context.Context, did string) error
@@ -83,6 +86,11 @@ type Service struct {
 	Moderators []string
 	// Handles names members in getMembers; nil leaves handles out.
 	Handles Handles
+	// Profiles adds members' aliases (M8-D5); nil leaves them out.
+	Profiles *profiles.Service
+	// Blobs reads group icons for getIcon; nil when the indexer isn't
+	// running (getIcon then fails).
+	Blobs Blobs
 	// SpaceChanged, if set, is told when a space is created or gains a
 	// member, so the indexer picks it up at once (it must not block).
 	SpaceChanged func(space string)
@@ -100,13 +108,31 @@ type row struct {
 	parent                  *string // parent group's ID, for a subgroup
 	secret                  bool
 	createdAt               time.Time
+	icon                    *icon // the profile record's icon (M8-D6)
+}
+
+// icon is a group's icon blob, as stored on its row.
+type icon struct {
+	cid, mime string
+	size      int64
 }
 
 // groupColumns are what scanRow reads, in order (prefix with an alias as needed).
-const groupColumns = `id, owner_did, name, description, authority_did, space_uri, status, created_at, parent_id, secret`
+const groupColumns = `id, owner_did, name, description, authority_did, space_uri, status, created_at, parent_id, secret, icon_cid, icon_mime, icon_size`
 
-func scanRow(r pgx.Row, g *row) error {
-	return r.Scan(&g.id, &g.owner, &g.name, &g.description, &g.authority, &g.space, &g.status, &g.createdAt, &g.parent, &g.secret)
+// scanRow reads groupColumns, then any extra columns.
+func scanRow(r pgx.Row, g *row, extra ...any) error {
+	var iconCID, iconMime *string
+	var iconSize *int64
+	dest := append([]any{&g.id, &g.owner, &g.name, &g.description, &g.authority, &g.space, &g.status, &g.createdAt, &g.parent, &g.secret, &iconCID, &iconMime, &iconSize}, extra...)
+	if err := r.Scan(dest...); err != nil {
+		return err
+	}
+	g.icon = nil
+	if iconCID != nil && iconMime != nil && iconSize != nil {
+		g.icon = &icon{cid: *iconCID, mime: *iconMime, size: *iconSize}
+	}
+	return nil
 }
 
 // accountSession signs in as the group's account: its own for a top-level
@@ -200,7 +226,7 @@ func (s *Service) List(ctx context.Context, did syntax.DID) ([]*bspoke.GroupDefs
 	for rows.Next() {
 		it := &item{}
 		var count int64
-		if err := rows.Scan(&it.g.id, &it.g.owner, &it.g.name, &it.g.description, &it.g.authority, &it.g.space, &it.g.status, &it.g.createdAt, &it.g.parent, &it.g.secret, &it.member, &count); err != nil {
+		if err := scanRow(rows, &it.g, &it.member, &count); err != nil {
 			return nil, err
 		}
 		it.view = view(&it.g)
@@ -386,6 +412,10 @@ func view(g *row) *bspoke.GroupDefs_GroupView {
 	if g.secret {
 		secret := true
 		v.Secret = &secret
+	}
+	if g.icon != nil {
+		c := g.icon.cid
+		v.Icon = &c
 	}
 	return v
 }

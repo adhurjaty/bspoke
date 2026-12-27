@@ -69,6 +69,19 @@ func (s *Service) Members(ctx context.Context, caller syntax.DID, space string) 
 			}
 		}
 	}
+	dids := make([]string, len(out))
+	for i, v := range out {
+		dids[i] = v.Did
+	}
+	aliases, err := s.Profiles.Names(ctx, dids)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range out {
+		if a, ok := aliases[v.Did]; ok {
+			v.DisplayName = &a
+		}
+	}
 	return out, nil
 }
 

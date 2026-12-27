@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/adhurjaty/bspoke/backend/internal/profiles"
 	"github.com/adhurjaty/bspoke/backend/internal/serviceauth"
 	"github.com/adhurjaty/bspoke/lexicons/bspoke"
 )
@@ -44,6 +45,8 @@ type Service struct {
 	DB *pgxpool.Pool
 	// Handles names authors; nil leaves handles out.
 	Handles Handles
+	// Profiles adds authors' aliases (M8-D5); nil leaves them out.
+	Profiles *profiles.Service
 }
 
 // Query is a getMessages request.
@@ -108,7 +111,7 @@ func (s *Service) Messages(ctx context.Context, caller syntax.DID, q Query) ([]*
 		out = out[:q.Limit]
 		next = encodeCursor(sents[q.Limit-1], out[q.Limit-1].Uri)
 	}
-	s.addHandles(ctx, out)
+	s.addNames(ctx, out)
 	if err := s.addReactions(ctx, out); err != nil {
 		return nil, "", err
 	}
@@ -143,7 +146,7 @@ func (s *Service) View(ctx context.Context, uri string) (*bspoke.ChatDefs_Messag
 	if err != nil || len(out) == 0 {
 		return nil, err
 	}
-	s.addHandles(ctx, out)
+	s.addNames(ctx, out)
 	if err := s.addReactions(ctx, out); err != nil {
 		return nil, err
 	}
@@ -194,20 +197,33 @@ func scanMessage(rows pgx.Rows, extra ...any) (*bspoke.ChatDefs_MessageView, tim
 	return &v, sent, nil
 }
 
-func (s *Service) addHandles(ctx context.Context, msgs []*bspoke.ChatDefs_MessageView) {
-	if s.Handles == nil {
-		return
-	}
+// addNames fills in authors' handles and aliases. A name that can't be
+// looked up is left out rather than failing the request.
+func (s *Service) addNames(ctx context.Context, msgs []*bspoke.ChatDefs_MessageView) {
+	var dids []string
 	seen := map[string]*string{}
 	for _, m := range msgs {
-		h, ok := seen[m.Author.Did]
-		if !ok {
+		if _, ok := seen[m.Author.Did]; ok {
+			continue
+		}
+		var h *string
+		if s.Handles != nil {
 			if name := s.Handles.Handle(ctx, syntax.DID(m.Author.Did)); name != "" {
 				h = &name
 			}
-			seen[m.Author.Did] = h
 		}
-		m.Author.Handle = h
+		seen[m.Author.Did] = h
+		dids = append(dids, m.Author.Did)
+	}
+	aliases, err := s.Profiles.Names(ctx, dids)
+	if err != nil {
+		slog.WarnContext(ctx, "loading aliases failed", "err", err)
+	}
+	for _, m := range msgs {
+		m.Author.Handle = seen[m.Author.Did]
+		if a, ok := aliases[m.Author.Did]; ok {
+			m.Author.DisplayName = &a
+		}
 	}
 }
 

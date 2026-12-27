@@ -39,6 +39,8 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -51,6 +53,7 @@ import (
 	"github.com/bluesky-social/indigo/atproto/auth"
 	"github.com/bluesky-social/indigo/atproto/identity"
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/ipfs/go-cid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/time/rate"
 
@@ -64,6 +67,7 @@ import (
 	"github.com/adhurjaty/bspoke/backend/internal/live"
 	"github.com/adhurjaty/bspoke/backend/internal/moderation"
 	"github.com/adhurjaty/bspoke/backend/internal/pds"
+	"github.com/adhurjaty/bspoke/backend/internal/profiles"
 	"github.com/adhurjaty/bspoke/backend/internal/push"
 	"github.com/adhurjaty/bspoke/backend/internal/ratelimit"
 	"github.com/adhurjaty/bspoke/backend/internal/server"
@@ -134,21 +138,24 @@ func run(ctx context.Context) error {
 
 	dir := serviceauth.NewDirectory(envOr("PLC_URL", identity.DefaultPLCURL), "bspoke-api/"+version)
 	groupSvc.Handles = directoryHandles{dir}
+	profileSvc := &profiles.Service{DB: pool}
+	groupSvc.Profiles = profileSvc
 	validator := &auth.ServiceAuthValidator{Audience: didweb.Audience(host), Dir: dir}
 	// Bad service-auth tokens: 20 per IP, then one every 6 s (M5 T5). Valid
 	// callers are never limited.
 	authLimit := ratelimit.NewFailures(rate.Every(6*time.Second), 20)
 	api := server.New(host, version, pool, validator, serviceauth.RejectBlueskyHosted(dir), serviceauth.WithFailureLimit(authLimit))
 	groupSvc.Register(api.HandleXRPC, api.HandlePublicXRPC)
-	chatSvc := &chat.Service{DB: pool, Handles: groupSvc.Handles}
+	profileSvc.Register(api.HandleXRPC)
+	chatSvc := &chat.Service{DB: pool, Handles: groupSvc.Handles, Profiles: profileSvc}
 	chatSvc.Register(api.HandleXRPC)
 	hub := &live.Hub{DB: pool, Views: chatSvc, Validator: validator, Policy: serviceauth.RejectBlueskyHosted(dir), AuthLimit: authLimit}
 	api.Handle("GET /ws", hub)
-	modSvc := &moderation.Service{DB: pool, Views: chatSvc, Handles: groupSvc.Handles, Hidden: hub.Hide, Moderators: moderators}
+	modSvc := &moderation.Service{DB: pool, Views: chatSvc, Handles: groupSvc.Handles, Profiles: profileSvc, Hidden: hub.Hide, Moderators: moderators}
 	modSvc.Register(api.HandleXRPC)
 	accountSvc := &account.Service{DB: pool, Groups: groupSvc, PDS: pdsClient, Hidden: hub.Hide, Refreshed: hub.Refresh, Apple: appleRevoker(signinSvc.AppleVerifier)}
 	accountSvc.Register(api.HandleXRPC)
-	pushSvc := &push.Service{DB: pool, Handles: groupSvc.Handles, Active: hub.Active}
+	pushSvc := &push.Service{DB: pool, Handles: groupSvc.Handles, Profiles: profileSvc, Active: hub.Active}
 	pushSvc.RegisterMethods(api.HandleXRPC)
 	pushSvc.Start(ctx)
 	modSvc.Reported = func(_ context.Context, n moderation.Notice) {
@@ -170,6 +177,7 @@ func run(ctx context.Context) error {
 	imageSvc := &images.Service{DB: pool, Moderators: moderators}
 	if ix != nil {
 		imageSvc.Blobs = ix
+		groupSvc.Blobs = iconBlobs{ix}
 	}
 	imageSvc.Register(api.HandleXRPC)
 	// /health (M5 T3): the outside check alerts when it fails.
@@ -298,6 +306,18 @@ func splitList(v string) []string {
 		}
 	}
 	return out
+}
+
+// iconBlobs reads group icons through the indexer, reporting a missing blob
+// as groups.ErrIconNotFound.
+type iconBlobs struct{ ix *indexer.Indexer }
+
+func (b iconBlobs) Blob(ctx context.Context, space string, author syntax.DID, c cid.Cid) (io.ReadCloser, error) {
+	rc, err := b.ix.Blob(ctx, space, author, c)
+	if errors.Is(err, indexer.ErrBlobNotFound) {
+		return nil, fmt.Errorf("%w: %w", groups.ErrIconNotFound, err)
+	}
+	return rc, err
 }
 
 // directoryHandles names group members from the identity directory.

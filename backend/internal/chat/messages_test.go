@@ -10,6 +10,7 @@ import (
 	"github.com/bluesky-social/indigo/atproto/syntax"
 
 	"github.com/adhurjaty/bspoke/backend/internal/db/dbtest"
+	"github.com/adhurjaty/bspoke/backend/internal/profiles"
 )
 
 const (
@@ -173,5 +174,37 @@ func TestImages(t *testing.T) {
 	v, err := s.View(ctx, want[0])
 	if err != nil || v == nil || len(v.Images) != 2 {
 		t.Fatalf("View = %+v, %v", v, err)
+	}
+}
+
+func TestAuthorsHaveAliases(t *testing.T) {
+	ctx := context.Background()
+	s, want := fixture(t)
+	s.Profiles = &profiles.Service{DB: s.DB}
+	if _, err := s.Profiles.Put(ctx, alice.String(), "Alice B"); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := s.Messages(ctx, alice, Query{Space: space, Limit: 50})
+	if err != nil || len(got) != len(want) {
+		t.Fatalf("got %d messages, %v", len(got), err)
+	}
+	for _, m := range got {
+		switch m.Author.Did {
+		case alice.String():
+			if m.Author.DisplayName == nil || *m.Author.DisplayName != "Alice B" || m.Author.Handle == nil {
+				t.Fatalf("alice's author view = %+v; want her alias and handle", m.Author)
+			}
+		default:
+			if m.Author.DisplayName != nil {
+				t.Fatalf("bob's author view has alias %q", *m.Author.DisplayName)
+			}
+		}
+	}
+	v, err := s.View(ctx, want[len(want)-1])
+	if err != nil || v == nil {
+		t.Fatal(err)
+	}
+	if v.Author.Did == alice.String() && (v.Author.DisplayName == nil || *v.Author.DisplayName != "Alice B") {
+		t.Fatalf("View author = %+v", v.Author)
 	}
 }

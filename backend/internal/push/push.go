@@ -27,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/adhurjaty/bspoke/backend/internal/indexer"
+	"github.com/adhurjaty/bspoke/backend/internal/profiles"
 )
 
 const (
@@ -59,6 +60,8 @@ type Handles interface {
 type Service struct {
 	DB      *pgxpool.Pool
 	Handles Handles // nil names senders "Someone"
+	// Profiles names senders by their alias first (M8-D5).
+	Profiles *profiles.Service
 	// Active reports whether a member has the app in the foreground (the
 	// live hub); they get the message live instead. nil pushes everyone.
 	Active func(did string) bool
@@ -262,7 +265,9 @@ func (s *Service) push(ctx context.Context, c indexer.Change) error {
 	}
 	title += " · #" + topicName
 	sender := "Someone"
-	if s.Handles != nil {
+	if a := s.Profiles.Name(ctx, author); a != "" {
+		sender = a
+	} else if s.Handles != nil {
 		if h := s.Handles.Handle(ctx, syntax.DID(author)); h != "" {
 			sender = strings.TrimSuffix(h, ".bspoke.social")
 		}

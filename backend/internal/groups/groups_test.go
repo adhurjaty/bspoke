@@ -9,6 +9,9 @@ import (
 	"testing"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	lexutil "github.com/bluesky-social/indigo/lex/util"
+	"github.com/ipfs/go-cid"
+	mh "github.com/multiformats/go-multihash"
 
 	"github.com/adhurjaty/bspoke/backend/internal/db/dbtest"
 	"github.com/adhurjaty/bspoke/backend/internal/pds"
@@ -125,6 +128,17 @@ func (f *fakePDS) DeleteRecord(_ context.Context, s *pds.Session, space, collect
 	}
 	delete(f.records, space+"/"+collection+"/"+rkey)
 	return nil
+}
+
+func (f *fakePDS) UploadBlob(_ context.Context, s *pds.Session, mimeType string, data []byte) (*lexutil.LexBlob, error) {
+	if err := f.step("uploadBlob"); err != nil {
+		return nil, err
+	}
+	sum, err := mh.Sum(data, mh.SHA2_256, -1)
+	if err != nil {
+		return nil, err
+	}
+	return &lexutil.LexBlob{Ref: lexutil.LexLink(cid.NewCidV1(cid.Raw, sum)), MimeType: mimeType, Size: int64(len(data))}, nil
 }
 
 func (f *fakePDS) DeleteSpace(_ context.Context, s *pds.Session, space string) error {

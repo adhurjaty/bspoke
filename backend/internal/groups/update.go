@@ -10,7 +10,10 @@ import (
 	"strings"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	lexutil "github.com/bluesky-social/indigo/lex/util"
+	"github.com/ipfs/go-cid"
 
+	"github.com/adhurjaty/bspoke/backend/internal/pds"
 	"github.com/adhurjaty/bspoke/backend/internal/serviceauth"
 	"github.com/adhurjaty/bspoke/lexicons/bspoke"
 )
@@ -39,10 +42,33 @@ func (s *Service) Update(ctx context.Context, caller syntax.DID, space, name, de
 	if err != nil {
 		return nil, fmt.Errorf("group account sign-in: %w", err)
 	}
+	g.name, g.description = name, desc
+	parent, err := s.writeProfile(ctx, sess, g, true)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.DB.Exec(ctx, `UPDATE groups SET name = $2, description = $3 WHERE id = $1`, g.id, name, desc); err != nil {
+		return nil, err
+	}
+	return s.ownerView(ctx, g, parent)
+}
+
+// writeProfile rewrites the group's profile record from g (name,
+// description, place in the tree and icon), and with listing the entry of a
+// listed subgroup in its parent. It returns the parent, for a subgroup.
+func (s *Service) writeProfile(ctx context.Context, sess *pds.Session, g *row, listing bool) (*row, error) {
 	created := g.createdAt.UTC().Format(datetimeLayout)
-	profile := bspoke.GroupProfile{LexiconTypeID: profileNSID, Name: name, Description: desc, CreatedAt: created}
+	profile := bspoke.GroupProfile{LexiconTypeID: profileNSID, Name: g.name, Description: g.description, CreatedAt: created}
+	if g.icon != nil {
+		c, err := cid.Decode(g.icon.cid)
+		if err != nil {
+			return nil, fmt.Errorf("icon cid: %w", err)
+		}
+		profile.Icon = &lexutil.LexBlob{Ref: lexutil.LexLink(c), MimeType: g.icon.mime, Size: g.icon.size}
+	}
 	var parent *row
 	if g.parent != nil {
+		var err error
 		if parent, err = s.load(ctx, `WHERE id = $1`, *g.parent); err != nil {
 			return nil, err
 		}
@@ -54,16 +80,17 @@ func (s *Service) Update(ctx context.Context, caller syntax.DID, space, name, de
 	if err := s.PDS.PutRecord(ctx, sess, *g.space, profileNSID, "self", &profile); err != nil {
 		return nil, fmt.Errorf("profile: %w", err)
 	}
-	if parent != nil && !g.secret {
-		listing := bspoke.GroupSubgroup{LexiconTypeID: subgroupNSID, Space: *g.space, Name: name, CreatedAt: created}
-		if err := s.PDS.PutRecord(ctx, sess, *parent.space, subgroupNSID, g.id, &listing); err != nil {
+	if listing && parent != nil && !g.secret {
+		entry := bspoke.GroupSubgroup{LexiconTypeID: subgroupNSID, Space: *g.space, Name: g.name, CreatedAt: created}
+		if err := s.PDS.PutRecord(ctx, sess, *parent.space, subgroupNSID, g.id, &entry); err != nil {
 			return nil, fmt.Errorf("subgroup record: %w", err)
 		}
 	}
-	if _, err := s.DB.Exec(ctx, `UPDATE groups SET name = $2, description = $3 WHERE id = $1`, g.id, name, desc); err != nil {
-		return nil, err
-	}
-	g.name, g.description = name, desc
+	return parent, nil
+}
+
+// ownerView is the group as its owner, a member, sees it after a change.
+func (s *Service) ownerView(ctx context.Context, g, parent *row) (*bspoke.GroupDefs_GroupView, error) {
 	v := view(g)
 	if parent != nil {
 		member := true

@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+
+	"github.com/adhurjaty/bspoke/backend/internal/profiles"
 )
 
 const third = syntax.DID("did:plc:third000000000000000000")
@@ -44,6 +46,19 @@ func TestMembers(t *testing.T) {
 	}
 	if got[0].Handle == nil || *got[0].Handle != "owner.test" || got[2].Handle != nil {
 		t.Fatalf("handles = %v, %v; want owner.test and none for an unverified handle", got[0].Handle, got[2].Handle)
+	}
+	if got[0].DisplayName != nil {
+		t.Fatalf("display name = %q with no profiles", *got[0].DisplayName)
+	}
+	s.Profiles = &profiles.Service{DB: s.DB}
+	if _, err := s.Profiles.Put(ctx, other.String(), "Otto"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = s.Members(ctx, other, space); err != nil {
+		t.Fatal(err)
+	}
+	if got[1].DisplayName == nil || *got[1].DisplayName != "Otto" || got[1].Handle == nil || got[0].DisplayName != nil {
+		t.Fatalf("members = %+v; want other as Otto, with its handle, and no alias for the owner", got)
 	}
 	if _, err := s.Members(ctx, "did:plc:stranger00000000000000000", space); !errors.Is(err, ErrGroupNotFound) {
 		t.Fatalf("non-member: err = %v, want ErrGroupNotFound", err)

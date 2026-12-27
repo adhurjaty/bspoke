@@ -15,6 +15,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	lexutil "github.com/bluesky-social/indigo/lex/util"
 )
 
 // Client talks to one PDS.
@@ -90,6 +92,46 @@ func (c *Client) PutRecord(ctx context.Context, s *Session, space, collection, r
 	return c.call(ctx, "com.atproto.space.putRecord", bearer(s), map[string]any{
 		"space": space, "repo": s.DID, "collection": collection, "rkey": rkey, "record": record,
 	}, nil)
+}
+
+// UploadBlob stores data in the session's repo and returns the blob, to be
+// used in a record. The PDS keeps it only while a record uses it.
+func (c *Client) UploadBlob(ctx context.Context, s *Session, mimeType string, data []byte) (*lexutil.LexBlob, error) {
+	u, err := url.JoinPath(c.URL, "xrpc", "com.atproto.repo.uploadBlob")
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", mimeType)
+	req.Header.Set("Authorization", bearer(s))
+	hc := c.HTTP
+	if hc == nil {
+		hc = &http.Client{Timeout: 30 * time.Second}
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("uploadBlob: %w", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, fmt.Errorf("uploadBlob: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		e := &Error{Method: "com.atproto.repo.uploadBlob", Status: resp.StatusCode}
+		_ = json.Unmarshal(body, e)
+		return nil, e
+	}
+	var out struct {
+		Blob *lexutil.LexBlob `json:"blob"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil || out.Blob == nil {
+		return nil, fmt.Errorf("uploadBlob: unexpected answer: %w", err)
+	}
+	return out.Blob, nil
 }
 
 // Member is a memberspace grant.

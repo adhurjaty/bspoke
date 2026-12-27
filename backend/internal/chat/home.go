@@ -126,7 +126,7 @@ func (s *Service) hydrate(ctx context.Context, viewer syntax.DID, uris []string)
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	s.addHandles(ctx, views)
+	s.addNames(ctx, views)
 	if err := s.addReactions(ctx, views); err != nil {
 		return nil, err
 	}
