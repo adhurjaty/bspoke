@@ -7,11 +7,12 @@
 //   nav=0   no navigation filter (react-native-webview's defaults)
 //   win=1   allow window.open
 //   priv=0  no incognito (shared cookie and storage jar)
-// and to try closing the WebRTC leak: rtc=strip (with mode=rtc).
+// and to try closing the WebRTC leak: rtc=strip, or rtc=frames to strip in
+// Android's iframes too, or rtc=csp to try CSP's webrtc 'block' (with mode=rtc).
 // The test server (s2server.py on the Mac) logs every request that got out.
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { findNodeHandle, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
 
@@ -20,6 +21,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { HOSTILE_HTML } from '@/spike/hostile-html';
+import { FrameScripts } from '../../modules/frame-scripts';
 
 // The Mac, as each simulator sees it.
 const HOST = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
@@ -34,8 +36,9 @@ const GRANTED: Record<string, (params: unknown) => unknown> = {
 const HEARTBEAT_MS = 1000;
 const DEAD_AFTER_MS = 3500;
 
-function csp(): string {
+function csp(blockRtc = false): string {
   return [
+    ...(blockRtc ? ["webrtc 'block'"] : []),
     "default-src 'none'",
     "script-src 'unsafe-inline' 'unsafe-eval'",
     "style-src 'unsafe-inline'",
@@ -57,11 +60,11 @@ function csp(): string {
 // with rtc=strip the host removes it before any viewer code runs.
 const STRIP_RTC = `(function(){var w=window;Object.getOwnPropertyNames(w).filter(function(k){return /^(webkit)?RTC/.test(k)}).forEach(function(k){try{Object.defineProperty(w,k,{value:undefined,writable:false,configurable:false})}catch(e){}})})();`;
 
-function wrapper(mode: string, withCsp: boolean, stripRtc: boolean): string {
+function wrapper(mode: string, withCsp: boolean, stripRtc: boolean, blockRtc = false): string {
   const config = { allowed: ALLOWED, forbidden: FORBIDDEN, host: HOST, tcpPort: 9995, udpPort: 3478, mode };
   return (
     '<!doctype html><html><head><meta charset="utf-8">' +
-    (withCsp ? `<meta http-equiv="Content-Security-Policy" content="${csp()}">` : '') +
+    (withCsp ? `<meta http-equiv="Content-Security-Policy" content="${csp(blockRtc)}">` : '') +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
     (stripRtc ? `<script>${STRIP_RTC}</script>` : '') +
     `<script>window.__S2=${JSON.stringify(config)}</script>` +
@@ -85,14 +88,42 @@ function SandboxSpike() {
   const filterNav = p.nav !== '0';
   const allowWindows = p.win === '1';
   const incognito = p.priv !== '0';
-  const stripRtc = p.rtc === 'strip';
+  // rtc=frames: also strip in every frame on Android, through the frame-scripts module.
+  const frames = p.rtc === 'frames' && Platform.OS === 'android';
+  const stripRtc = p.rtc === 'strip' || p.rtc === 'frames';
+  const [armed, setArmed] = useState(!frames);
   const theme = useTheme();
   const web = useRef<ComponentRef<typeof WebView>>(null);
+  // The web view's ref is an imperative handle, so the module gets this box's tag and finds the WebView under it.
+  const box = useRef<ComponentRef<typeof View>>(null);
   const [fallback, setFallback] = useState<string | null>(null);
   const [lines, setLines] = useState<string[]>([]);
   const [taps, setTaps] = useState(0);
   const lastPong = useRef(0);
-  const html = useMemo(() => wrapper(mode, withCsp, stripRtc), [mode, withCsp, stripRtc]);
+  const blockRtc = p.rtc === 'csp';
+  const html = useMemo(() => wrapper(mode, withCsp, stripRtc, blockRtc), [mode, withCsp, stripRtc, blockRtc]);
+  // The document-start script only applies to loads after it's added, so the
+  // web view starts empty and gets the viewer once the script is in.
+  useEffect(() => {
+    if (armed) return;
+    const tag = findNodeHandle(box.current);
+    if (!FrameScripts || tag == null) {
+      log('frame script unavailable', { module: !!FrameScripts, tag });
+      setArmed(true);
+      return;
+    }
+    log('frame script supported?', FrameScripts.isSupported());
+    FrameScripts.addDocumentStartScript(tag, STRIP_RTC, ['*']).then(
+      () => {
+        log('frame script added');
+        setArmed(true);
+      },
+      (e: unknown) => {
+        log('frame script failed', String(e));
+        setArmed(true);
+      },
+    );
+  }, [armed]);
   const note = useCallback((s: string) => setLines((l) => [s, ...l].slice(0, 40)), []);
 
   useEffect(() => {
@@ -174,10 +205,11 @@ function SandboxSpike() {
           <ThemedText>The group&apos;s viewer stopped ({fallback}), so the default is shown.</ThemedText>
         </View>
       ) : (
+        <View ref={box} collapsable={false} style={styles.web}>
         <WebView
           ref={web}
           style={styles.web}
-          source={{ html }}
+          source={{ html: armed ? html : '<!doctype html>' }}
           originWhitelist={['*']}
           onShouldStartLoadWithRequest={onShouldStart}
           onMessage={onMessage}
@@ -204,6 +236,7 @@ function SandboxSpike() {
           onLoadEnd={(e) => log('load end', { url: e.nativeEvent.url })}
           onError={(e) => log('load error', { url: e.nativeEvent.url, code: e.nativeEvent.code, d: e.nativeEvent.description })}
         />
+        </View>
       )}
       <ScrollView style={styles.log}>
         {lines.map((l, i) => (
