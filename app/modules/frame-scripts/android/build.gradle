@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'social.bspoke'
+version = '0.1.0'
+
+android {
+  namespace "social.bspoke.framescripts"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}
+
+dependencies {
+  // The same AndroidX WebKit as react-native-webview.
+  implementation "androidx.webkit:webkit:1.14.0"
+}
