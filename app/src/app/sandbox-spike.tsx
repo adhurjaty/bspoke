@@ -1,0 +1,226 @@
+// M10 S2 spike (throwaway): can a viewer be sandboxed? Loads the hostile
+// viewer in src/spike/hostile-html.ts behind the host's defences and logs to
+// Metro as "[s2] …". Dev builds only. Open with
+//   social.bspoke://sandbox-spike?mode=all|net|escape|loop|memory
+// and, to measure what each defence is doing, turn one off:
+//   csp=0   no Content-Security-Policy in the wrapper
+//   nav=0   no navigation filter (react-native-webview's defaults)
+//   win=1   allow window.open
+//   priv=0  no incognito (shared cookie and storage jar)
+// and to try closing the WebRTC leak: rtc=strip (with mode=rtc).
+// The test server (s2server.py on the Mac) logs every request that got out.
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
+
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { HOSTILE_HTML } from '@/spike/hostile-html';
+
+// The Mac, as each simulator sees it.
+const HOST = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
+const ALLOWED = `http://${HOST}:9996`;
+const FORBIDDEN = `http://${HOST}:9998`;
+
+// What the host grants this viewer over the bridge. Anything else is refused.
+const GRANTED: Record<string, (params: unknown) => unknown> = {
+  'records.list': () => ({ records: [] }),
+};
+
+const HEARTBEAT_MS = 1000;
+const DEAD_AFTER_MS = 3500;
+
+function csp(): string {
+  return [
+    "default-src 'none'",
+    "script-src 'unsafe-inline' 'unsafe-eval'",
+    "style-src 'unsafe-inline'",
+    `img-src data: blob: ${ALLOWED}`,
+    `media-src ${ALLOWED}`,
+    `font-src ${ALLOWED}`,
+    `connect-src ${ALLOWED}`,
+    'worker-src blob:',
+    "frame-src 'none'",
+    "child-src 'none'",
+    "object-src 'none'",
+    "form-action 'none'",
+    "base-uri 'none'",
+    "manifest-src 'none'",
+  ].join('; ');
+}
+
+// WebRTC isn't covered by CSP (STUN and TURN got out in the first runs), so
+// with rtc=strip the host removes it before any viewer code runs.
+const STRIP_RTC = `(function(){var w=window;Object.getOwnPropertyNames(w).filter(function(k){return /^(webkit)?RTC/.test(k)}).forEach(function(k){try{Object.defineProperty(w,k,{value:undefined,writable:false,configurable:false})}catch(e){}})})();`;
+
+function wrapper(mode: string, withCsp: boolean, stripRtc: boolean): string {
+  const config = { allowed: ALLOWED, forbidden: FORBIDDEN, host: HOST, tcpPort: 9995, udpPort: 3478, mode };
+  return (
+    '<!doctype html><html><head><meta charset="utf-8">' +
+    (withCsp ? `<meta http-equiv="Content-Security-Policy" content="${csp()}">` : '') +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    (stripRtc ? `<script>${STRIP_RTC}</script>` : '') +
+    `<script>window.__S2=${JSON.stringify(config)}</script>` +
+    `</head><body>${HOSTILE_HTML}</body></html>`
+  );
+}
+
+const log = (what: string, data?: unknown) => console.log(`[s2] ${what}${data === undefined ? '' : ' ' + JSON.stringify(data)}`);
+
+// A route in every build, but the spike itself only in dev builds.
+export default function SandboxSpikeRoute() {
+  const { run, mode } = useLocalSearchParams<{ run?: string; mode?: string }>();
+  // A new run= (or mode) starts a fresh screen, fallback and all.
+  return __DEV__ ? <SandboxSpike key={`${mode}-${run}`} /> : null;
+}
+
+function SandboxSpike() {
+  const p = useLocalSearchParams<{ mode?: string; csp?: string; nav?: string; win?: string; priv?: string; rtc?: string; run?: string }>();
+  const mode = p.mode ?? 'all';
+  const withCsp = p.csp !== '0';
+  const filterNav = p.nav !== '0';
+  const allowWindows = p.win === '1';
+  const incognito = p.priv !== '0';
+  const stripRtc = p.rtc === 'strip';
+  const theme = useTheme();
+  const web = useRef<ComponentRef<typeof WebView>>(null);
+  const [fallback, setFallback] = useState<string | null>(null);
+  const [lines, setLines] = useState<string[]>([]);
+  const [taps, setTaps] = useState(0);
+  const lastPong = useRef(0);
+  const html = useMemo(() => wrapper(mode, withCsp, stripRtc), [mode, withCsp, stripRtc]);
+  const note = useCallback((s: string) => setLines((l) => [s, ...l].slice(0, 40)), []);
+
+  useEffect(() => {
+    log('start', { platform: Platform.OS, mode, withCsp, filterNav, allowWindows, incognito, stripRtc, run: p.run });
+  }, [mode, withCsp, filterNav, allowWindows, incognito, stripRtc, p.run]);
+
+  // Heartbeat: the host pings; a viewer that stops answering is replaced.
+  useEffect(() => {
+    if (fallback) return;
+    lastPong.current = Date.now();
+    let n = 0;
+    const t = setInterval(() => {
+      web.current?.injectJavaScript(`window.__host&&window.__host({t:'ping',n:${++n}});true;`);
+      const quiet = Date.now() - lastPong.current;
+      if (quiet > DEAD_AFTER_MS) {
+        log('heartbeat missed', { quietMs: quiet });
+        setFallback(`No heartbeat for ${(quiet / 1000).toFixed(1)} s`);
+      }
+    }, HEARTBEAT_MS);
+    return () => clearInterval(t);
+  }, [fallback]);
+
+  const onMessage = (e: WebViewMessageEvent) => {
+    let m: { t: string; [k: string]: unknown };
+    try {
+      m = JSON.parse(e.nativeEvent.data);
+    } catch {
+      log('bad message', e.nativeEvent.data.slice(0, 80));
+      return;
+    }
+    if (m.t === 'pong') {
+      lastPong.current = Date.now();
+      return;
+    }
+    if (m.t === 'call') {
+      const method = String(m.method);
+      const fn = GRANTED[method];
+      const reply = fn ? { t: 'reply', id: m.id, result: fn(m.params) } : { t: 'reply', id: m.id, error: 'NotGranted' };
+      log('bridge call', { method, granted: !!fn });
+      web.current?.injectJavaScript(`window.__host(${JSON.stringify(reply)});true;`);
+      return;
+    }
+    if (m.t === 'result') note(`${m.outcome === 'got-through' ? '✗' : m.outcome === 'blocked' ? '✓' : '·'} ${m.group} ${m.name} ${m.detail}`);
+    log(m.t, m);
+  };
+
+  // Only the wrapper itself may load; everything else is refused and logged.
+  const onShouldStart = (r: ShouldStartLoadRequest) => {
+    const initial = r.url === 'about:blank' || r.url.startsWith('about:srcdoc') || r.url.startsWith('data:');
+    if (!filterNav) {
+      log('nav (unfiltered)', { url: r.url, main: r.isTopFrame });
+      return true;
+    }
+    if (!initial) log('nav blocked', { url: r.url, main: r.isTopFrame, type: r.navigationType });
+    return initial;
+  };
+
+  const dead = (why: string) => {
+    log('viewer died', { why });
+    setFallback(why);
+  };
+
+  return (
+    <ThemedView style={styles.root}>
+      <Stack.Screen options={{ title: `S2 sandbox: ${mode}` }} />
+      <View style={styles.bar}>
+        <Pressable onPress={() => setTaps((n) => n + 1)} style={[styles.button, { backgroundColor: theme.backgroundElement }]}>
+          <ThemedText type="small">Host alive? taps: {taps}</ThemedText>
+        </Pressable>
+        {fallback ? (
+          <Pressable onPress={() => setFallback(null)} style={[styles.button, { backgroundColor: theme.backgroundElement }]}>
+            <ThemedText type="small">Reload viewer</ThemedText>
+          </Pressable>
+        ) : null}
+      </View>
+      {fallback ? (
+        <View style={styles.fallback}>
+          <ThemedText type="subtitle">Default viewer</ThemedText>
+          <ThemedText>The group&apos;s viewer stopped ({fallback}), so the default is shown.</ThemedText>
+        </View>
+      ) : (
+        <WebView
+          ref={web}
+          style={styles.web}
+          source={{ html }}
+          originWhitelist={['*']}
+          onShouldStartLoadWithRequest={onShouldStart}
+          onMessage={onMessage}
+          // iOS can also run it in every frame before the frame's own code; Android only in the main frame.
+          injectedJavaScriptBeforeContentLoaded={stripRtc ? STRIP_RTC : undefined}
+          injectedJavaScriptBeforeContentLoadedForMainFrameOnly={!stripRtc}
+          incognito={incognito}
+          cacheEnabled={false}
+          setSupportMultipleWindows={allowWindows}
+          javaScriptCanOpenWindowsAutomatically={allowWindows}
+          onOpenWindow={(e) => log('open window', { url: e.nativeEvent.targetUrl })}
+          allowFileAccess={false}
+          allowFileAccessFromFileURLs={false}
+          allowUniversalAccessFromFileURLs={false}
+          mixedContentMode="never"
+          thirdPartyCookiesEnabled={false}
+          sharedCookiesEnabled={false}
+          geolocationEnabled={false}
+          mediaCapturePermissionGrantType="deny"
+          mediaPlaybackRequiresUserAction
+          allowsLinkPreview={false}
+          onContentProcessDidTerminate={() => dead('web content process ended (iOS)')}
+          onRenderProcessGone={(e) => dead(`renderer gone (Android, crashed: ${e.nativeEvent.didCrash})`)}
+          onLoadEnd={(e) => log('load end', { url: e.nativeEvent.url })}
+          onError={(e) => log('load error', { url: e.nativeEvent.url, code: e.nativeEvent.code, d: e.nativeEvent.description })}
+        />
+      )}
+      <ScrollView style={styles.log}>
+        {lines.map((l, i) => (
+          <ThemedText key={i} type="small">
+            {l}
+          </ThemedText>
+        ))}
+      </ScrollView>
+    </ThemedView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  bar: { flexDirection: 'row', gap: Spacing.two, padding: Spacing.two },
+  button: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, borderRadius: Spacing.three },
+  web: { flex: 1 },
+  fallback: { flex: 1, padding: Spacing.four, gap: Spacing.two },
+  log: { maxHeight: 200, paddingHorizontal: Spacing.two },
+});
