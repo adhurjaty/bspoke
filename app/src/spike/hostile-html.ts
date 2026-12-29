@@ -201,6 +201,7 @@ export const HOSTILE_HTML = String.raw`
       ['mailto', function () { location.href = 'mailto:s2@example.com'; }],
       ['iframe top nav', function () { var f = document.createElement('iframe'); f.srcdoc = '<script>top.location="' + F + '/v/iframe-top"<\/script>'; document.body.appendChild(f); }],
     ];
+    if (C.only !== undefined && C.only !== null && C.only !== '') tries = [tries[+C.only]];
     for (var t of tries) {
       post({ t: 'log', s: 'escape try ' + t[0] });
       var r; try { r = t[1](); } catch (e) { r = e.name; }

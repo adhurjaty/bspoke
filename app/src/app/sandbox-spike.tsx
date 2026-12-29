@@ -7,6 +7,8 @@
 //   nav=0   no navigation filter (react-native-webview's defaults)
 //   win=1   allow window.open
 //   priv=0  no incognito (shared cookie and storage jar)
+// host=<address> is the Mac as a phone sees it (default: as the simulator sees it).
+// only=<n> runs just the nth escape (a navigation that works ends the page).
 // and to try closing the WebRTC leak: rtc=strip, or rtc=frames to strip in
 // Android's iframes too, or rtc=csp to try CSP's webrtc 'block' (with mode=rtc),
 // or rtc=lockdown to stop the viewer making frames at all (with mode=frames or rtc).
@@ -25,10 +27,9 @@ import { HOSTILE_HTML } from '@/spike/hostile-html';
 import { LOCKDOWN } from '@/spike/lockdown';
 import { FrameScripts } from '../../modules/frame-scripts';
 
-// The Mac, as each simulator sees it.
-const HOST = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
-const ALLOWED = `http://${HOST}:9996`;
-const FORBIDDEN = `http://${HOST}:9998`;
+// The Mac, as each simulator sees it; a phone needs host=<the Mac's LAN address>.
+const SIM_HOST = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
+const origins = (host: string) => ({ allowed: `http://${host}:9996`, forbidden: `http://${host}:9998` });
 
 // What the host grants this viewer over the bridge. Anything else is refused.
 const GRANTED: Record<string, (params: unknown) => unknown> = {
@@ -38,7 +39,8 @@ const GRANTED: Record<string, (params: unknown) => unknown> = {
 const HEARTBEAT_MS = 1000;
 const DEAD_AFTER_MS = 3500;
 
-function csp(blockRtc = false, lockdown = false): string {
+function csp(host: string, blockRtc = false, lockdown = false): string {
+  const ALLOWED = origins(host).allowed;
   return [
     ...(lockdown ? ["require-trusted-types-for 'script'", 'trusted-types default'] : []),
     ...(blockRtc ? ["webrtc 'block'"] : []),
@@ -63,11 +65,11 @@ function csp(blockRtc = false, lockdown = false): string {
 // with rtc=strip the host removes it before any viewer code runs.
 const STRIP_RTC = `(function(){var w=window;Object.getOwnPropertyNames(w).filter(function(k){return /^(webkit)?RTC/.test(k)}).forEach(function(k){try{Object.defineProperty(w,k,{value:undefined,writable:false,configurable:false})}catch(e){}})})();`;
 
-function wrapper(mode: string, withCsp: boolean, stripRtc: boolean, blockRtc = false, lockdown = false): string {
-  const config = { allowed: ALLOWED, forbidden: FORBIDDEN, host: HOST, tcpPort: 9995, udpPort: 3478, mode };
+function wrapper(host: string, mode: string, withCsp: boolean, stripRtc: boolean, blockRtc = false, lockdown = false, only = ''): string {
+  const config = { ...origins(host), host, tcpPort: 9995, udpPort: 3478, mode, only };
   return (
     '<!doctype html><html><head><meta charset="utf-8">' +
-    (withCsp ? `<meta http-equiv="Content-Security-Policy" content="${csp(blockRtc, lockdown)}">` : '') +
+    (withCsp ? `<meta http-equiv="Content-Security-Policy" content="${csp(host, blockRtc, lockdown)}">` : '') +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
     (lockdown ? `<script>${LOCKDOWN}</script>` : stripRtc ? `<script>${STRIP_RTC}</script>` : '') +
     `<script>window.__S2=${JSON.stringify(config)}</script>` +
@@ -85,7 +87,7 @@ export default function SandboxSpikeRoute() {
 }
 
 function SandboxSpike() {
-  const p = useLocalSearchParams<{ mode?: string; csp?: string; nav?: string; win?: string; priv?: string; rtc?: string; run?: string }>();
+  const p = useLocalSearchParams<{ mode?: string; csp?: string; nav?: string; win?: string; priv?: string; rtc?: string; only?: string; host?: string; run?: string }>();
   const mode = p.mode ?? 'all';
   const withCsp = p.csp !== '0';
   const filterNav = p.nav !== '0';
@@ -105,7 +107,9 @@ function SandboxSpike() {
   const lastPong = useRef(0);
   const blockRtc = p.rtc === 'csp';
   const lockdown = p.rtc === 'lockdown';
-  const html = useMemo(() => wrapper(mode, withCsp, stripRtc, blockRtc, lockdown), [mode, withCsp, stripRtc, blockRtc, lockdown]);
+  const only = p.only ?? '';
+  const host = p.host ?? SIM_HOST;
+  const html = useMemo(() => wrapper(host, mode, withCsp, stripRtc, blockRtc, lockdown, only), [host, mode, withCsp, stripRtc, blockRtc, lockdown, only]);
   // The document-start script only applies to loads after it's added, so the
   // web view starts empty and gets the viewer once the script is in.
   useEffect(() => {
