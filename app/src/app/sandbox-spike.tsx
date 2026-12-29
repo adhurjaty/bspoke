@@ -12,6 +12,8 @@
 // and to try closing the WebRTC leak: rtc=strip, or rtc=frames to strip in
 // Android's iframes too, or rtc=csp to try CSP's webrtc 'block' (with mode=rtc),
 // or rtc=lockdown to stop the viewer making frames at all (with mode=frames or rtc).
+// via=host runs the suite through the real viewer host (M11 T1: ViewerHost,
+// with every defence on) instead of this screen's own web view.
 // The test server (s2server.py on the Mac) logs every request that got out.
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -24,7 +26,8 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { HOSTILE_HTML } from '@/spike/hostile-html';
-import { LOCKDOWN } from '@/spike/lockdown';
+import { LOCKDOWN } from '@/viewer-host/lockdown';
+import { ViewerApiError, ViewerHost } from '@/viewer-host/viewer-host';
 import { FrameScripts } from '../../modules/frame-scripts';
 
 // The Mac, as each simulator sees it; a phone needs host=<the Mac's LAN address>.
@@ -81,9 +84,69 @@ const log = (what: string, data?: unknown) => console.log(`[s2] ${what}${data ==
 
 // A route in every build, but the spike itself only in dev builds.
 export default function SandboxSpikeRoute() {
-  const { run, mode } = useLocalSearchParams<{ run?: string; mode?: string }>();
+  const { run, mode, via } = useLocalSearchParams<{ run?: string; mode?: string; via?: string }>();
   // A new run= (or mode) starts a fresh screen, fallback and all.
-  return __DEV__ ? <SandboxSpike key={`${mode}-${run}`} /> : null;
+  if (!__DEV__) return null;
+  return via === 'host' ? <ViaHost key={`${mode}-${run}`} /> : <SandboxSpike key={`${mode}-${run}`} />;
+}
+
+// The suite inside ViewerHost: the bridge grants records.list only.
+function ViaHost() {
+  const p = useLocalSearchParams<{ mode?: string; host?: string; only?: string; run?: string }>();
+  const mode = p.mode ?? 'all';
+  const host = p.host ?? SIM_HOST;
+  const [lines, setLines] = useState<string[]>([]);
+  const [fallback, setFallback] = useState<string | null>(null);
+  const html = useMemo(() => {
+    const config = { ...origins(host), host, tcpPort: 9995, udpPort: 3478, mode, only: p.only ?? '' };
+    return `<script>window.__S2=${JSON.stringify(config)}</script>${HOSTILE_HTML}`;
+  }, [host, mode, p.only]);
+  const allow = useMemo(() => [origins(host).allowed], [host]);
+  useEffect(() => log('start', { platform: Platform.OS, mode, via: 'host', run: p.run }), [mode, p.run]);
+  const onOther = useCallback((data: string) => {
+    let m: { t: string; [k: string]: unknown };
+    try {
+      m = JSON.parse(data);
+    } catch {
+      return log('bad message', data.slice(0, 80));
+    }
+    if (m.t === 'result') setLines((l) => [`${m.outcome === 'got-through' ? '✗' : m.outcome === 'blocked' ? '✓' : '·'} ${m.group} ${m.name} ${m.detail}`, ...l].slice(0, 60));
+    log(m.t, m);
+  }, []);
+  return (
+    <ThemedView style={styles.root}>
+      <Stack.Screen options={{ title: `S2 via host: ${mode}` }} />
+      {fallback ? (
+        <View style={styles.fallback}>
+          <ThemedText type="subtitle">Default viewer</ThemedText>
+          <ThemedText>The viewer stopped ({fallback}), so the default is shown.</ThemedText>
+        </View>
+      ) : (
+        <ViewerHost
+          html={html}
+          allow={allow}
+          onRequest={(method) => {
+            const granted = method === 'records.list';
+            log('bridge call', { method, granted });
+            if (!granted) throw new ViewerApiError('NotGranted');
+            return { records: [] };
+          }}
+          onDead={(reason, detail) => {
+            log('viewer died', { reason, detail });
+            setFallback(`${reason}: ${detail}`);
+          }}
+          onOtherMessage={onOther}
+        />
+      )}
+      <ScrollView style={styles.log}>
+        {lines.map((l, i) => (
+          <ThemedText key={i} type="small">
+            {l}
+          </ThemedText>
+        ))}
+      </ScrollView>
+    </ThemedView>
+  );
 }
 
 function SandboxSpike() {

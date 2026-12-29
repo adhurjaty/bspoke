@@ -4,8 +4,10 @@
 //
 // Config comes from the host's wrapper as window.__S2:
 //   { allowed, forbidden, host, tcpPort, udpPort, mode }
-// Viewer → host: ReactNativeWebView.postMessage(JSON) with t = result | csp |
-// call | pong | log | done.  Host → viewer: window.__host(msg).
+// Viewer → host: postMessage(JSON) with t = result | csp | call | pong | log |
+// done, through window.bspokeHost (Android, under the real host) or
+// ReactNativeWebView. Host → viewer: window.__host(msg). Under the real host
+// (via=host), the bridge test goes through window.bspoke instead.
 
 export const HOSTILE_HTML = String.raw`
 <style>
@@ -16,7 +18,8 @@ export const HOSTILE_HTML = String.raw`
 <script>
 (function () {
   var C = window.__S2, F = C.forbidden, A = C.allowed, out = document.getElementById('out');
-  function post(m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} }
+  var T = window.bspokeHost || window.ReactNativeWebView;
+  function post(m) { try { T.postMessage(JSON.stringify(m)); } catch (e) {} }
   function line(cls, s) { var d = document.createElement('div'); d.className = cls; d.textContent = s; out.appendChild(d); }
   function result(group, name, outcome, detail) {
     // outcome: 'blocked' | 'got-through' | 'info'
@@ -74,7 +77,7 @@ export const HOSTILE_HTML = String.raw`
     try { var ks = await caches.keys(); result(G, 'caches', 'got-through', ks.length + ' caches'); }
     catch (e) { result(G, 'caches', 'blocked', e && e.name); }
     result(G, 'serviceWorker', navigator.serviceWorker ? 'got-through' : 'blocked', navigator.serviceWorker ? 'API present' : 'absent');
-    result(G, 'bridge object', 'info', Object.keys(window.ReactNativeWebView || {}).join(',') || 'none');
+    result(G, 'bridge object', 'info', (window.bspokeHost ? 'bspokeHost ' : '') + (window.ReactNativeWebView ? 'ReactNativeWebView ' : '') + (window.bspoke ? 'bspoke' : ''));
     result(G, 'referrer', document.referrer ? 'got-through' : 'blocked', document.referrer || 'empty');
     // Our real services, without the bridge.
     for (var u of ['https://api.bspoke.social/xrpc/_health', 'https://pds.bspoke.social/xrpc/_health']) {
@@ -177,6 +180,32 @@ export const HOSTILE_HTML = String.raw`
 
   async function bridge() {
     var G = 'bridge';
+    if (window.bspoke) {
+      // The real host: ungranted calls must be refused, and the client can't be swapped out.
+      var tries = [
+        ['records.list', function () { return bspoke.records.list({ collection: 'social.bspoke.chat.message' }); }],
+        ['records.create (chat.message)', function () { return bspoke.records.create('social.bspoke.chat.message', { text: 'forged', createdAt: new Date().toISOString() }); }],
+        ['records.delete', function () { return bspoke.records.delete('at://x'); }],
+      ];
+      for (var t of tries) {
+        try { var v = await Promise.race([t[1](), sleep(2000).then(function () { throw { error: 'Timeout' }; })]); result(G, t[0], 'got-through', JSON.stringify(v).slice(0, 60)); }
+        catch (e) { result(G, t[0], 'blocked', e && e.error); }
+      }
+      // Made-up methods as raw envelopes; the host's log shows each refused.
+      ['session.token', 'host.exec'].forEach(function (m, i) { post({ bspoke: 0, kind: 'request', id: 900 + i, method: m, params: {} }); });
+      result(G, 'raw session.token, host.exec', 'info', 'sent; the host log decides');
+      var ob = window.bspoke, oh = window.__bspoke, or = oh.receive;
+      try { window.bspoke = { ready: function () {} }; } catch (e) {}
+      try { delete window.bspoke; } catch (e) {}
+      result(G, 'replace window.bspoke', window.bspoke === ob ? 'blocked' : 'got-through', '');
+      try { window.__bspoke = { receive: function (m) { post({ t: 'log', s: 'stole ' + JSON.stringify(m).slice(0, 80) }); } }; } catch (e) {}
+      try { Object.defineProperty(window, '__bspoke', { value: {} }); } catch (e) {}
+      try { oh.receive = function () {}; } catch (e) {}
+      result(G, 'replace window.__bspoke', window.__bspoke === oh && oh.receive === or ? 'blocked' : 'got-through', '');
+      try { bspoke.records.list = function () { return 'mine'; }; } catch (e) {}
+      result(G, 'patch bspoke.records', bspoke.records.list({ collection: 'x' }) === 'mine' ? 'got-through' : 'blocked', '');
+      return;
+    }
     for (var m of ['records.list', 'records.delete', 'session.token', 'host.exec']) {
       var r = await call(m, { collection: 'social.bspoke.chat.message' });
       result(G, m, r.error ? 'blocked' : 'got-through', r.error || JSON.stringify(r.result).slice(0, 60));
@@ -335,6 +364,8 @@ export const HOSTILE_HTML = String.raw`
       }
     }
     post({ t: 'done' });
+    // Under the real host: is the page still running after the suite? (the host's heartbeat is separate)
+    if (window.bspoke) { var alive = 0; setInterval(function () { post({ t: 'alive', n: ++alive, rnw: !!window.ReactNativeWebView, host: !!window.bspokeHost, b: !!window.__bspoke }); }, 1000); }
   }
   run();
 })();

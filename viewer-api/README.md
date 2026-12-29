@@ -24,6 +24,7 @@ The client hides this; it matters to the host and to anyone debugging.
 - **Viewer to host:** a JSON string through `window.ReactNativeWebView.postMessage`: `{ bspoke: 0, kind: "request", id, method, params }`.
 - **Host to viewer:** the host calls `window.__bspoke.receive(envelope)` with a parsed object: `{ bspoke: 0, kind: "response", id, ok: true, result }`, `{ …, ok: false, error: { error, message } }`, or `{ bspoke: 0, kind: "event", event, data, at }`.
 - **The host checks the sender.** It accepts messages only while the web view shows the viewer's own document (the opaque page it loaded), and drops any that arrive from another URL. S2 found that a page the viewer navigates to gets the bridge object too.
+- **Heartbeat:** about once a second the host sends `{ bspoke: 0, kind: "ping", n }`, and the client answers `{ bspoke: 0, kind: "pong", n }` itself. A viewer that stops answering for 3.5 s, or whose web content process ends, is replaced by the default viewer. Viewers never see these.
 - Ids are the viewer's, increasing. Responses can arrive in any order. Envelopes with another `bspoke` version are ignored.
 
 ## Requests

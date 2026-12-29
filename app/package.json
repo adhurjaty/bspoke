@@ -6,6 +6,7 @@
     "@atproto/lex": "^0.8.5",
     "@atproto/oauth-client-expo": "^0.2.19",
     "@bspoke/lexicons": "*",
+    "@bspoke/viewer-api": "*",
     "@expo-google-fonts/roboto": "^0.4.3",
     "@expo/ui": "~58.1.0",
     "@react-native-google-signin/google-signin": "^17.0.0",
@@ -57,7 +58,8 @@
     "ios": "expo run:ios",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --experimental-strip-types test/*.test.ts"
+    "test": "node --test --experimental-strip-types test/*.test.ts",
+    "gen": "node scripts/gen-viewers.mjs"
   },
   "private": true
 }

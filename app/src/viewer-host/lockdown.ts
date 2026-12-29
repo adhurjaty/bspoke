@@ -1,8 +1,8 @@
-// M10 S2 spike (throwaway): the host's first script with rtc=lockdown. On
-// Android, WebRTC can't be stripped from an iframe's initial empty document
-// (no document-start script runs there), so this stops the viewer making
-// frames at all; then the main frame is the only realm, and stripping WebRTC
-// there is enough. Needs the CSP to add
+// The viewer host's first script, before any viewer code (M10 S2; used by
+// every viewer since M11). On Android, WebRTC can't be stripped from an
+// iframe's initial empty document (no document-start script runs there), so
+// this stops the viewer making frames at all; then the main frame is the only
+// realm, and stripping WebRTC there is enough. Needs the CSP to add
 //   require-trusted-types-for 'script'; trusted-types default
 // so every HTML string the page parses goes through the default policy here.
 //
@@ -13,6 +13,7 @@
 //    customized built-ins, XSLT): replaced or removed.
 // 3. Inserting a node made elsewhere (a fetched or parsed document): every
 //    insertion method refuses a node that is or holds a frame element.
+// Re-run the S2 suite (sandbox-spike) whenever the WebView or iOS updates.
 export const LOCKDOWN = String.raw`(function () {
   'use strict';
   var W = window, apply = Reflect.apply, defineProperty = Object.defineProperty,

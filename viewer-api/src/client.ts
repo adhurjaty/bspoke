@@ -11,6 +11,7 @@ import type {
   ListRecordsParams,
   Method,
   Params,
+  PongEnvelope,
   RequestEnvelope,
   Result,
 } from './protocol.ts';
@@ -81,6 +82,9 @@ export interface Transport {
  * view's transport and exposes `receive` as `window.__bspoke.receive`.
  */
 export function createClient(transport: Transport): { bspoke: Bspoke; receive: (m: HostEnvelope) => void } {
+  // Captured now, so a viewer that patches globals later can't break the
+  // heartbeat (the host would replace it) or the requests.
+  const stringify = JSON.stringify;
   let nextId = 1;
   const waiting = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
   const handlers = new Map<EventName, Set<(data: never) => void>>();
@@ -90,13 +94,16 @@ export function createClient(transport: Transport): { bspoke: Bspoke; receive: (
     const env: RequestEnvelope<M> = { bspoke: API_VERSION, kind: 'request', id, method, params };
     return new Promise<Result<M>>((resolve, reject) => {
       waiting.set(id, { resolve: resolve as (v: unknown) => void, reject });
-      transport.send(JSON.stringify(env));
+      transport.send(stringify(env));
     });
   }
 
   function receive(m: HostEnvelope) {
     if (!m || m.bspoke !== API_VERSION) return;
-    if (m.kind === 'response') {
+    if (m.kind === 'ping') {
+      const pong: PongEnvelope = { bspoke: API_VERSION, kind: 'pong', n: m.n };
+      transport.send(stringify(pong));
+    } else if (m.kind === 'response') {
       const w = waiting.get(m.id);
       if (!w) return;
       waiting.delete(m.id);

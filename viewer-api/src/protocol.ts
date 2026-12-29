@@ -189,4 +189,22 @@ export interface EventEnvelope<E extends EventName = EventName> {
   at: Datetime;
 }
 
-export type HostEnvelope = ResponseEnvelope | EventEnvelope;
+/**
+ * The host's heartbeat, about once a second. The client answers with a pong
+ * itself; a viewer whose page stops answering (a busy loop, a crash) is
+ * replaced by the default. Viewers never see these.
+ */
+export interface PingEnvelope {
+  bspoke: typeof API_VERSION;
+  kind: 'ping';
+  n: number;
+}
+
+export interface PongEnvelope {
+  bspoke: typeof API_VERSION;
+  kind: 'pong';
+  n: number;
+}
+
+export type HostEnvelope = ResponseEnvelope | EventEnvelope | PingEnvelope;
+export type ViewerEnvelope = RequestEnvelope | PongEnvelope;

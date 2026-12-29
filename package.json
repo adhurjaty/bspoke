@@ -3,9 +3,10 @@
   "private": true,
   "workspaces": [
     "lexicons",
+    "viewer-api",
     "app"
   ],
   "scripts": {
-    "check": "npm run -w @bspoke/lexicons check && npm run -w @bspoke/app typecheck && npm run -w @bspoke/app lint && npm run -w @bspoke/app test"
+    "check": "npm run -w @bspoke/lexicons check && npm run -w @bspoke/viewer-api check && npm run -w @bspoke/app gen -- --check && npm run -w @bspoke/app typecheck && npm run -w @bspoke/app lint && npm run -w @bspoke/app test"
   }
 }
