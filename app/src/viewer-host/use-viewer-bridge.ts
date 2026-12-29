@@ -189,7 +189,7 @@ export function useViewerBridge(
     if (was.layout.composerHeight !== layout.composerHeight || was.layout.keyboardHeight !== layout.keyboardHeight) events.push({ event: 'layout', data: layout });
     was.layout = layout;
     for (const e of events) {
-      log('event', { event: e.event });
+      log('event', e.event === 'layout' || e.event === 'online' ? e : e.event === 'send' ? { event: e.event, state: e.data.state } : { event: e.event });
       host.current?.emit(e.event, e.data as never);
     }
   }, [chat.messages, pending, online, theme, reduceMotion, layout, session]);

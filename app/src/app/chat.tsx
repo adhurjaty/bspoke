@@ -1,9 +1,5 @@
-import { Image } from 'expo-image';
-import * as ImagePicker from 'expo-image-picker';
-import { TextInputWrapper, type PasteEventPayload } from 'expo-paste-input';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -12,13 +8,13 @@ import {
   Pressable,
   RefreshControl,
   StyleSheet,
-  TextInput,
   View,
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-screens/experimental';
 
 import { ActionSheet, type SheetAction } from '@/components/action-sheet';
+import { Composer, type ComposerHandle } from '@/components/composer';
 import { ImageViewer } from '@/components/image-viewer';
 import { MessageImages, shownImages, type ShownImage } from '@/components/message-images';
 import { EmojiPicker, QuickReactions, ReactionChips } from '@/components/reactions';
@@ -29,8 +25,7 @@ import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
 import { blockAccount, findGroup, getGroups, takedown, type MessageView } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/errors';
-import { imagesSummary, MAX_IMAGES } from '@/lib/image-format';
-import { ImageError, prepare, type Attachment } from '@/lib/images';
+import { imagesSummary } from '@/lib/image-format';
 import { personName, personNameWithHandle } from '@/lib/names';
 import { openGroup } from '@/lib/nav';
 import { useSession } from '@/lib/session';
@@ -46,9 +41,6 @@ const BARS = { top: Platform.OS === 'ios', bottom: Platform.OS === 'ios' };
 const AWAIT_CONFIRM_MS = 5_000;
 
 type Row = { kind: 'message'; m: MessageView } | { kind: 'outgoing'; o: Outgoing };
-
-/** An image in the composer: shown at once, sendable once prepared. */
-type Draft = { id: string; preview: string; image?: Attachment };
 
 /** How a message reads in a sheet title or a report: its text, or what it holds. */
 function summary(m: { text: string; images?: { mimeType: string }[] }): string {
@@ -100,20 +92,12 @@ export default function ChatScreen() {
   const name = names.group;
   const theme = useTheme();
   const chat = useChat(session, space, topic);
-  const [draft, setDraft] = useState('');
-  const [drafts, setDrafts] = useState<Draft[]>([]);
   // getImage's Authorization header; images wait for it.
   const imageAuth = useImageAuth(session);
   // The images open full screen, and which one.
   const [viewing, setViewing] = useState<{ images: ShownImage[]; index: number } | null>(null);
   const shown = (m: MessageView) => shownImages(m, imageAuth);
-  const preparing = drafts.some((d) => !d.image);
-  const canSend = (draft.trim() !== '' || drafts.length > 0) && !preparing;
-  const [composeError, setComposeError] = useState<string | null>(null);
-  // The message being edited: the composer saves into it instead of sending.
-  const [editing, setEditing] = useState<MessageView | null>(null);
-  const [saving, setSaving] = useState(false);
-  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const composer = useRef<ComposerHandle>(null);
   // Pad by the keyboard's overlap with this view.
   const { ref: container, inset: keyboardInset } = useKeyboardInset();
 
@@ -122,69 +106,6 @@ export default function ChatScreen() {
     ...[...chat.outgoing].reverse().map((o): Row => ({ kind: 'outgoing', o })),
     ...(chat.messages ?? []).map((m): Row => ({ kind: 'message', m })),
   ];
-
-  const submit = async () => {
-    if (editing) {
-      setSaving(true);
-      const err = await chat.edit(editing, draft);
-      setSaving(false);
-      setComposeError(err);
-      if (!err) stopEditing();
-      return;
-    }
-    const err = chat.send(draft, drafts.flatMap((d) => (d.image ? [d.image] : [])));
-    setComposeError(err);
-    if (!err) {
-      setDraft('');
-      setDrafts([]);
-    }
-  };
-
-  // Adds picked or pasted images to the composer (up to MAX_IMAGES), shown
-  // at once and prepared (resized, checked) in the background.
-  const addImages = (uris: string[]) => {
-    const room = MAX_IMAGES - drafts.length;
-    if (uris.length > room) setComposeError(`You can send up to ${MAX_IMAGES} photos at once.`);
-    else setComposeError(null);
-    const added = uris.slice(0, Math.max(room, 0)).map((uri, i): Draft => ({ id: `${Date.now()}-${i}-${uri}`, preview: uri }));
-    if (added.length === 0) return;
-    setDrafts((ds) => [...ds, ...added]);
-    for (const d of added) {
-      prepare(d.preview).then(
-        (image) => setDrafts((ds) => ds.map((x) => (x.id === d.id ? { ...x, image } : x))),
-        (e) => {
-          setDrafts((ds) => ds.filter((x) => x.id !== d.id));
-          setComposeError(e instanceof ImageError ? e.message : 'Couldn’t add that photo.');
-        },
-      );
-    }
-  };
-
-  const pickImages = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsMultipleSelection: true,
-      selectionLimit: MAX_IMAGES - drafts.length,
-      orderedSelection: true,
-      // The original file, so a GIF stays a GIF (iOS would otherwise convert it).
-      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
-      quality: 1,
-      exif: false,
-    });
-    if (!result.canceled) addImages(result.assets.map((a) => a.uri));
-  };
-
-  // Images pasted (iOS) or inserted by the keyboard (Android); text pastes
-  // go into the box as usual.
-  const onPaste = (p: PasteEventPayload) => {
-    if (p.type === 'images' && !editing) addImages(p.uris);
-  };
-
-  const stopEditing = () => {
-    setEditing(null);
-    setDraft('');
-    setComposeError(null);
-  };
 
   // Adds or takes back a reaction; the change shows at once.
   const react = (m: MessageView, emoji: string): string | null => {
@@ -198,13 +119,7 @@ export default function ChatScreen() {
     const list: SheetAction[] = [
       {
         label: 'Edit',
-        onPress: () => {
-          setEditing(m);
-          setDraft(m.text);
-          setComposeError(null);
-          // After the sheet has closed, or the focus goes nowhere.
-          setTimeout(() => input.current?.focus(), 250);
-        },
+        onPress: () => composer.current?.startEditing(m),
       },
       {
         label: 'Delete',
@@ -216,7 +131,7 @@ export default function ChatScreen() {
               text: 'Delete',
               style: 'destructive',
               onPress: async () => {
-                if (editing?.uri === m.uri) stopEditing();
+                composer.current?.stopEditing(m.uri);
                 const err = await chat.remove(m);
                 if (err) Alert.alert('Couldn’t delete it', err);
               },
@@ -433,77 +348,7 @@ export default function ChatScreen() {
               }
             />
           )}
-          {(chat.error || composeError) && (
-            <ThemedText type="small" style={styles.error}>
-              {composeError ?? chat.error}
-            </ThemedText>
-          )}
-          {editing && (
-            <View style={[styles.editing, { borderTopColor: theme.backgroundSelected }]}>
-              <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={styles.container}>
-                Editing your message
-              </ThemedText>
-              <Pressable onPress={stopEditing} accessibilityRole="button" hitSlop={Spacing.two}>
-                <ThemedText type="smallBold">Cancel</ThemedText>
-              </Pressable>
-            </View>
-          )}
-          {drafts.length > 0 && !editing && (
-            <View style={[styles.drafts, { borderTopColor: theme.backgroundSelected }]}>
-              {drafts.map((d, i) => (
-                <View key={d.id} style={styles.draft}>
-                  <Image source={{ uri: d.preview }} style={styles.draftImage} contentFit="cover" accessibilityLabel={`Photo ${i + 1}`} />
-                  {!d.image && <ActivityIndicator style={StyleSheet.absoluteFill} />}
-                  <Pressable
-                    onPress={() => setDrafts((ds) => ds.filter((x) => x.id !== d.id))}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Remove photo ${i + 1}`}
-                    hitSlop={Spacing.one}
-                    style={[styles.removeDraft, { backgroundColor: theme.text }]}>
-                    <SymbolView name={{ ios: 'xmark', android: 'close' }} size={12} tintColor={theme.background} />
-                  </Pressable>
-                </View>
-              ))}
-            </View>
-          )}
-          <View style={[styles.composer, { borderTopColor: drafts.length > 0 && !editing ? 'transparent' : theme.backgroundSelected }]}>
-            {!editing && (
-              <Pressable
-                onPress={pickImages}
-                disabled={!session || drafts.length >= MAX_IMAGES}
-                accessibilityRole="button"
-                accessibilityLabel="Add photos"
-                hitSlop={Spacing.one}
-                style={[styles.attach, { opacity: drafts.length >= MAX_IMAGES ? 0.4 : 1 }]}>
-                <SymbolView name={{ ios: 'photo.on.rectangle', android: 'photo_library' }} size={24} tintColor={theme.textSecondary} />
-              </Pressable>
-            )}
-            <TextInputWrapper onPaste={onPaste} style={styles.container}>
-              <TextInput
-                ref={input}
-                value={draft}
-                onChangeText={setDraft}
-                placeholder={editing ? 'Edit message' : `Message #${label}`}
-                placeholderTextColor={theme.textSecondary}
-                multiline
-                style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
-                accessibilityLabel="Message"
-              />
-            </TextInputWrapper>
-            <Pressable
-              onPress={submit}
-              disabled={(editing ? !draft.trim() && !editing.images?.length : !canSend) || !session || saving}
-              accessibilityRole="button"
-              accessibilityLabel={editing ? 'Save' : 'Send'}
-              style={[
-                styles.send,
-                { backgroundColor: theme.text, opacity: (editing ? draft.trim() || editing.images?.length : canSend) && !saving ? 1 : 0.4 },
-              ]}>
-              <ThemedText type="smallBold" style={{ color: theme.background }}>
-                {editing ? 'Save' : 'Send'}
-              </ThemedText>
-            </Pressable>
-          </View>
+          <Composer ref={composer} label={label} enabled={!!session} send={chat.send} edit={chat.edit} error={chat.error} />
         </View>
       </SafeAreaView>
       <ImageViewer images={viewing?.images ?? []} index={viewing?.index ?? null} onClose={() => setViewing(null)} />
@@ -551,14 +396,4 @@ const styles = StyleSheet.create({
   bubble: { borderRadius: Spacing.three, padding: Spacing.two, paddingHorizontal: Spacing.three, gap: Spacing.half },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.two, paddingVertical: Spacing.two, paddingHorizontal: Spacing.three },
   empty: { textAlign: 'center', padding: Spacing.four },
-  error: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.one },
-  editing: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingTop: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth },
-  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two, padding: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth },
-  drafts: { flexDirection: 'row', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingTop: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth },
-  draft: { width: 64, height: 64 },
-  draftImage: { width: 64, height: 64, borderRadius: Spacing.two },
-  removeDraft: { position: 'absolute', top: -6, right: -6, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  attach: { paddingBottom: Spacing.two, paddingHorizontal: Spacing.half },
-  input: { flex: 1, borderRadius: Spacing.three, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, maxHeight: 140, fontSize: 16 },
-  send: { borderRadius: Spacing.three, paddingVertical: Spacing.two + 2, paddingHorizontal: Spacing.three },
 });

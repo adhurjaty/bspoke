@@ -8,7 +8,7 @@
 // fallback is never used (M10 T3).
 import type { EventName, Events, HostEnvelope, Method } from '@bspoke/viewer-api';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { findNodeHandle, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { AppState, findNodeHandle, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
 
@@ -20,6 +20,8 @@ const HEARTBEAT_MS = 1000;
 const DEAD_AFTER_MS = 3500;
 /** From the start of loading to the first pong: a viewer that loops while loading is caught too. */
 const FIRST_PONG_MS = 6000;
+/** After the app comes back (or the JS thread was held up), before a missing pong counts. */
+const RESUME_GRACE_MS = 2500;
 /** The page's handle on the Android listener (window.bspokeHost). */
 const ANDROID_OBJECT = 'bspokeHost';
 
@@ -213,12 +215,28 @@ export const ViewerHost = forwardRef<ViewerHostHandle, Props>(function ViewerHos
     if (!armed) return;
     lastPong.current = Date.now() + FIRST_PONG_MS - DEAD_AFTER_MS;
     let n = 0;
+    let lastTick = Date.now();
+    // While the app isn't in front (Android pauses its web views, for a
+    // photo picker too), or after our own JS thread was held up, silence
+    // says nothing about the viewer: start counting again, with some grace.
+    const grace = () => (lastPong.current = Date.now() + RESUME_GRACE_MS);
     const t = setInterval(() => {
+      const now = Date.now();
+      const late = now - lastTick > HEARTBEAT_MS * 2;
+      lastTick = now;
+      if (AppState.currentState !== 'active' || late) {
+        grace();
+        return;
+      }
       send({ bspoke: 0, kind: 'ping', n: ++n });
-      const quiet = Date.now() - lastPong.current;
+      const quiet = now - lastPong.current;
       if (quiet > DEAD_AFTER_MS) die('hang', `no heartbeat for ${(quiet / 1000).toFixed(1)} s`);
     }, HEARTBEAT_MS);
-    return () => clearInterval(t);
+    const sub = AppState.addEventListener('change', grace);
+    return () => {
+      clearInterval(t);
+      sub.remove();
+    };
   }, [armed, send, die]);
 
   // Only the sandbox document itself may load.
