@@ -13,6 +13,7 @@ import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
 
 import { FrameScripts, type FrameMessage } from '../../modules/frame-scripts';
+import { ViewerApiError } from './errors';
 import { sandboxDocument } from './sandbox';
 
 const HEARTBEAT_MS = 1000;
@@ -24,15 +25,7 @@ const ANDROID_OBJECT = 'bspokeHost';
 
 export type DeathReason = 'hang' | 'crash' | 'unsupported';
 
-/** Thrown by a request handler to reject with a specific API error. */
-export class ViewerApiError extends Error {
-  constructor(
-    readonly error: string,
-    message?: string,
-  ) {
-    super(message ?? error);
-  }
-}
+export { ViewerApiError };
 
 export type RequestHandler = (method: Method, params: unknown) => unknown | Promise<unknown>;
 

@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- The page around examples/chat.ts. `npm run gen` in app/ inlines the
+     compiled script in place of the script tag, for the dev screen
+     (viewer-dev?viewer=example&space=...). Unstyled beyond what it needs. -->
+<title>Example chat</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+  html, body { margin: 0; height: 100%; background: var(--background, #fff); color: var(--text, #000);
+    font: 1rem -apple-system, system-ui, sans-serif; }
+  #list { height: 100%; overflow-y: auto; display: flex; flex-direction: column-reverse; gap: 8px;
+    padding: 8px; box-sizing: border-box; }
+  .bubble { max-width: 80%; align-self: flex-start; padding: 6px 10px; border-radius: 12px;
+    background: var(--backgroundElement, #eee); -webkit-user-select: none; user-select: none; }
+  .bubble.mine { align-self: flex-end; background: var(--accentSoft, #eef); }
+  .bubble.pending { opacity: .6; }
+  .bubble.failed { outline: 1px solid var(--danger, #c22); opacity: 1; }
+  .who { font-size: .75rem; color: var(--textSecondary, #666); }
+  .bubble img { display: block; max-width: 100%; width: 240px; background: var(--backgroundSelected, #ddd);
+    border-radius: 8px; margin-top: 4px; }
+  .reactions { display: flex; gap: 4px; margin-top: 4px; }
+  .chip { border: 1px solid var(--accentBorder, #99e); border-radius: 10px; background: none;
+    color: inherit; font: inherit; font-size: .8rem; padding: 0 6px; }
+  .chip.mine { background: var(--accentSoft, #eef); }
+</style>
+<div id="list"></div>
+<script src="chat.js"></script>

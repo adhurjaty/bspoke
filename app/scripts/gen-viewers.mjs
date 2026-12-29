@@ -1,7 +1,9 @@
 // Builds the strings the viewer host bundles (M11-D3):
 // - bspoke.js, the client injected into every viewer, from viewer-api/src
 //   (protocol, client and bootstrap, transpiled and wrapped in one function);
-// - each built-in viewer, from viewers/<id>/index.html.
+// - each built-in viewer, from viewers/<id>/index.html;
+// - for dev builds only, viewer-api's example chat viewer (examples/chat.ts in
+//   examples/chat.html), which the bridge is checked against (M11 T2).
 // Writes app/src/viewers/generated/. `npm run gen -- --check` fails if those
 // files are out of date instead of writing them (for CI).
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
@@ -35,6 +37,20 @@ function bspokeJs() {
   return `(function () {\n'use strict';\n${parts.join('\n\n')}\n\ninstall(window);\n})();`;
 }
 
+// examples/chat.html with examples/chat.ts compiled into it.
+function exampleChat() {
+  const dir = join(root, 'viewer-api/examples');
+  const js = ts.transpileModule(readFileSync(join(dir, 'chat.ts'), 'utf8'), {
+    compilerOptions: { target: ts.ScriptTarget.ES2019, module: ts.ModuleKind.ESNext, verbatimModuleSyntax: true },
+    fileName: 'chat.ts',
+  }).outputText.replace(/^export \{\};?\s*$/m, ''); // the module marker a type-only import leaves
+  if (/^\s*(import|export)\s/m.test(js)) throw new Error('examples/chat.ts: an import or export left after compiling');
+  const html = readFileSync(join(dir, 'chat.html'), 'utf8');
+  const tag = '<script src="chat.js"></script>';
+  if (!html.includes(tag)) throw new Error(`examples/chat.html: no ${tag}`);
+  return html.replace(tag, () => `<script>\n(function () {\n${js.trim()}\n})();\n</script>`);
+}
+
 function viewers() {
   const dir = join(root, 'viewers');
   return readdirSync(dir, { withFileTypes: true })
@@ -53,6 +69,7 @@ const files = {
   'viewers.ts':
     `${header}// Sources: viewers/<id>/index.html.\nexport type BuiltInViewer = { id: string; name: string; html: string };\n\n` +
     `export const BUILT_IN_VIEWERS: readonly BuiltInViewer[] = ${JSON.stringify(viewers(), null, 2)};\n`,
+  'example-chat.ts': `${header}// Sources: viewer-api/examples/chat.html, chat.ts. Dev builds only.\nexport const EXAMPLE_CHAT_HTML = ${JSON.stringify(exampleChat())};\n`,
 };
 
 let stale = [];

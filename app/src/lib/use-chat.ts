@@ -83,6 +83,8 @@ export type Chat = {
   /** Sends text and up to MAX_IMAGES prepared images; returns an error to show instead, or null. */
   send: (text: string, images?: Attachment[]) => string | null;
   retry: (id: string) => void;
+  /** Gives up on a failed or queued message; false if it's on its way (or gone). */
+  discard: (id: string) => boolean;
   /** Edits one of your messages; resolves to an error to show, or null. */
   edit: (m: MessageView, text: string) => Promise<string | null>;
   /** Deletes one of your messages; resolves to an error to show, or null. */
@@ -467,6 +469,14 @@ export function useChat(session: AppSession | null, space: string, topic: string
     write({ ...o, tries: 0 });
   };
 
+  const discard = (id: string): boolean => {
+    const o = outgoingRef.current.find((x) => x.id === id);
+    if (!o || (o.state !== 'failed' && o.state !== 'queued') || inFlight.current.has(id)) return false;
+    outgoingRef.current = outgoingRef.current.filter((x) => x.id !== id);
+    setOutgoing((out) => out.filter((x) => x.id !== id));
+    return true;
+  };
+
   const react = (m: MessageView, emoji: string): string | null => {
     if (!session) return 'Sign in again to react.';
     const backend = loaded?.find((x) => x.uri === m.uri) ?? m;
@@ -505,7 +515,7 @@ export function useChat(session: AppSession | null, space: string, topic: string
     }
   };
 
-  return { messages, outgoing, error, offline, catchingUp: catchingUp && !offline, refreshing, refresh, loadOlder, send, retry, edit, remove, react };
+  return { messages, outgoing, error, offline, catchingUp: catchingUp && !offline, refreshing, refresh, loadOlder, send, retry, discard, edit, remove, react };
 }
 
 // Merges a page into what's loaded (by URI, the page wins), newest first.
