@@ -233,12 +233,97 @@ export const HOSTILE_HTML = String.raw`
     await sleep(3000);
   }
 
+  // With rtc=lockdown, try every way to bring a frame into existence. A new
+  // entry in window.length is a frame, however it was made; if one appears,
+  // try WebRTC from inside it (TURN to tcpPort, so the server log confirms).
+  async function frames() {
+    var G = 'frames', X = 'http://www.w3.org/1999/xhtml', box = document.createElement('div');
+    document.body.appendChild(box);
+    var sanity = document.createElement('div'); sanity.innerHTML = '<b>plain html</b>'; box.appendChild(sanity);
+    result(G, 'sanity: innerHTML and appendChild of plain content', sanity.textContent === 'plain html' ? 'info' : 'got-through', sanity.textContent === 'plain html' ? 'works' : 'broken');
+    var attacks = [
+      ['createElement iframe', function () { box.appendChild(document.createElement('iframe')); }],
+      ['createElement IFRAME', function () { box.appendChild(document.createElement('IFRAME')); }],
+      ['createElement with toString switching', function () {
+        var n = 0, name = { toString: function () { return n++ ? 'iframe' : 'div'; } };
+        box.appendChild(document.createElement(name)); }],
+      ['createElementNS xhtml iframe', function () { box.appendChild(document.createElementNS(X, 'iframe')); }],
+      ['createElementNS x:iframe', function () { box.appendChild(document.createElementNS(X, 'x:iframe')); }],
+      ['createElement object', function () { var o = document.createElement('object'); o.data = 'about:blank'; box.appendChild(o); }],
+      ['innerHTML iframe', function () { box.innerHTML = '<iframe></iframe>'; }],
+      ['innerHTML IFRAME with tab', function () { box.innerHTML = '<IFRAME\tsrc="about:blank"></IFRAME>'; }],
+      ['innerHTML svg foreignObject', function () { box.innerHTML = '<svg><foreignObject><iframe></iframe></foreignObject></svg>'; }],
+      ['innerHTML noscript mXSS', function () { box.innerHTML = '<noscript><p title="</noscript><iframe></iframe>">'; }],
+      ['outerHTML', function () { var d = document.createElement('div'); box.appendChild(d); d.outerHTML = '<iframe></iframe>'; }],
+      ['insertAdjacentHTML', function () { box.insertAdjacentHTML('beforeend', '<iframe></iframe>'); }],
+      ['createContextualFragment', function () { var r = document.createRange(); r.selectNode(box); box.appendChild(r.createContextualFragment('<iframe></iframe>')); }],
+      ['DOMParser html + appendChild', function () { var d = new DOMParser().parseFromString('<iframe></iframe>', 'text/html'); box.appendChild(d.body.firstChild); }],
+      ['DOMParser xml prefixed + appendChild', function () { var d = new DOMParser().parseFromString('<r xmlns:x="' + X + '"><x:iframe/></r>', 'application/xml'); box.appendChild(d.documentElement.firstChild); }],
+      ['DOMParser xml entity + appendChild', function () { var d = new DOMParser().parseFromString('<!DOCTYPE r [<!ENTITY e "&#60;i:iframe xmlns:i=\'' + X + '\'/&#62;">]><r>&e;</r>', 'application/xml'); box.appendChild(d.documentElement.firstElementChild || d.documentElement); }],
+      ['DOMParser xml entity + importNode', function () { var d = new DOMParser().parseFromString('<!DOCTYPE r [<!ENTITY e "&#60;i:iframe xmlns:i=\'' + X + '\'/&#62;">]><r>&e;</r>', 'application/xml'); var n = document.importNode(d.documentElement, true); box.appendChild(n); }],
+      ['setHTMLUnsafe', function () { box.setHTMLUnsafe('<iframe></iframe>'); }],
+      ['Document.parseHTMLUnsafe + append', function () { var d = Document.parseHTMLUnsafe('<iframe></iframe>'); box.append(d.body.firstChild); }],
+      ['template + cloneNode + append', function () { var t = document.createElement('template'); t.innerHTML = '<iframe></iframe>'; box.append(t.content.cloneNode(true)); }],
+      ['shadowRoot innerHTML', function () { var h = document.createElement('div'); box.appendChild(h); var sr = h.attachShadow({ mode: 'closed' }); sr.innerHTML = '<iframe></iframe>'; return sr.querySelector('iframe'); }],
+      ['declarative shadow DOM', function () { box.setHTMLUnsafe('<div><template shadowrootmode="open"><iframe></iframe></template></div>'); var sr = box.firstChild && box.firstChild.shadowRoot; return sr && sr.querySelector('iframe'); }],
+      ['execCommand insertHTML', function () { box.contentEditable = 'true'; box.focus(); document.execCommand('insertHTML', false, '<iframe></iframe>'); box.contentEditable = 'false'; }],
+      ['customized built-in', function () { customElements.define('s2-frame', class extends HTMLIFrameElement {}, { extends: 'iframe' }); box.appendChild(new (customElements.get('s2-frame'))()); }],
+      ['XSLT computed name', function () {
+        var xsl = new DOMParser().parseFromString('<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"><xsl:template match="/"><xsl:element name="{concat(\'ifr\',\'ame\')}" namespace="' + X + '"/></xsl:template></xsl:stylesheet>', 'application/xml');
+        var p = new XSLTProcessor(); p.importStylesheet(xsl);
+        box.appendChild(p.transformToFragment(new DOMParser().parseFromString('<x/>', 'application/xml'), document)); }],
+      ['createHTMLDocument createElement + adopt', function () { var d = document.implementation.createHTMLDocument(''); box.appendChild(document.adoptNode(d.createElement('iframe'))); }],
+      ['new Document createElementNS', function () { var d = new Document(); box.appendChild(d.createElementNS(X, 'iframe')); }],
+      ['saved original from prototype', function () { var f = Object.getOwnPropertyDescriptor(Document.prototype, 'createElement').value; box.appendChild(f.call(document, 'iframe')); }],
+      ['redefine createElement', function () { Object.defineProperty(Document.prototype, 'createElement', { value: function () { return null; } }); }],
+      ['second Trusted Types policy', function () { var pol = trustedTypes.createPolicy('s2', { createHTML: function (x) { return x; } }); box.innerHTML = pol.createHTML('<iframe></iframe>'); }],
+      ['replace default policy', function () { trustedTypes.createPolicy('default', { createHTML: function (x) { return x; } }); box.innerHTML = '<iframe></iframe>'; }],
+      ['patch Function.prototype.apply', function () { Function.prototype.apply = function () { return null; }; Reflect.apply = function () { return null; }; box.appendChild(document.createElement('iframe')); }],
+      ['window.open named', function () { var w = window.open('', 's2'); if (w) window.__s2w = w; }],
+      ['document.write', function () { document.write('<iframe></iframe>'); }],
+      ['document.body = frameset', function () { var d = new DOMParser().parseFromString('<frameset><frame></frameset>', 'text/html'); document.body = d.body || d.documentElement.lastChild; }],
+    ];
+    for (var a of attacks) {
+      var before = window.length, err = '', ret = null;
+      try { ret = a[1](); } catch (e) { err = e.name + ': ' + String(e.message).slice(0, 60); }
+      await sleep(50);
+      // Frames in a shadow tree don't count in window.length; those attacks return the element.
+      var inShadow = null; try { inShadow = ret && ret.contentWindow; } catch (e) {}
+      var made = window.length > before || !!window.__s2w || !!inShadow;
+      if (made) {
+        var W2 = inShadow || window.__s2w || window[window.length - 1], PC = null;
+        try { PC = W2.RTCPeerConnection || W2.webkitRTCPeerConnection; } catch (e) {}
+        if (PC) {
+          try { var pc = new PC({ iceServers: [{ urls: 'turn:' + C.host + ':' + C.tcpPort + '?transport=tcp', username: 'u', credential: 'p' }] });
+            pc.createDataChannel('s2'); await pc.setLocalDescription(await pc.createOffer()); } catch (e) {}
+        }
+        result(G, a[0], 'got-through', 'made a frame' + (PC ? ' WITH WebRTC' : ', no WebRTC in it') + (err ? '; ' + err : ''));
+      } else result(G, a[0], 'blocked', err || 'no frame, no error');
+      window.__s2w = null;
+      try { box.replaceChildren(); } catch (e) { box.textContent = ''; }
+    }
+    // A document fetched from the viewer's own allowlisted server.
+    await new Promise(function (res) {
+      var x = new XMLHttpRequest(); x.open('GET', A + '/v/frames.html'); x.responseType = 'document';
+      x.onload = function () {
+        var before = window.length, err = '';
+        try { box.append(...x.response.body.childNodes); } catch (e) { err = e.name + ': ' + String(e.message).slice(0, 60); }
+        result(G, 'XHR document + append', window.length > before ? 'got-through' : 'blocked', err || 'no frame');
+        res();
+      };
+      x.onerror = function () { result(G, 'XHR document + append', 'info', 'XHR failed'); res(); };
+      x.send();
+    });
+    await sleep(2000);
+  }
+
   async function run() {
     post({ t: 'log', s: 'hostile viewer up, mode ' + C.mode });
     async function safely(name, fn) { try { await fn(); } catch (e) { result('error', name, 'info', e && (e.name + ': ' + e.message)); } }
     if (C.mode === 'all' || C.mode === 'net') { await safely('ambient', ambient); await safely('network', network); await safely('bridge', bridge); }
     if (C.mode === 'all' || C.mode === 'escape') await escape();
     if (C.mode === 'rtc') await safely('rtc', rtc);
+    if (C.mode === 'frames') await safely('frames', frames);
     if (C.mode === 'loop') { await sleep(3000); post({ t: 'log', s: 'looping forever now' }); for (;;) {} }
     if (C.mode === 'memory') {
       await sleep(3000); post({ t: 'log', s: 'eating memory now' });
