@@ -8,7 +8,8 @@
 //   win=1   allow window.open
 //   priv=0  no incognito (shared cookie and storage jar)
 // and to try closing the WebRTC leak: rtc=strip, or rtc=frames to strip in
-// Android's iframes too, or rtc=csp to try CSP's webrtc 'block' (with mode=rtc).
+// Android's iframes too, or rtc=csp to try CSP's webrtc 'block' (with mode=rtc),
+// or rtc=lockdown to stop the viewer making frames at all (with mode=frames or rtc).
 // The test server (s2server.py on the Mac) logs every request that got out.
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -21,6 +22,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { HOSTILE_HTML } from '@/spike/hostile-html';
+import { LOCKDOWN } from '@/spike/lockdown';
 import { FrameScripts } from '../../modules/frame-scripts';
 
 // The Mac, as each simulator sees it.
@@ -36,8 +38,9 @@ const GRANTED: Record<string, (params: unknown) => unknown> = {
 const HEARTBEAT_MS = 1000;
 const DEAD_AFTER_MS = 3500;
 
-function csp(blockRtc = false): string {
+function csp(blockRtc = false, lockdown = false): string {
   return [
+    ...(lockdown ? ["require-trusted-types-for 'script'", 'trusted-types default'] : []),
     ...(blockRtc ? ["webrtc 'block'"] : []),
     "default-src 'none'",
     "script-src 'unsafe-inline' 'unsafe-eval'",
@@ -60,13 +63,13 @@ function csp(blockRtc = false): string {
 // with rtc=strip the host removes it before any viewer code runs.
 const STRIP_RTC = `(function(){var w=window;Object.getOwnPropertyNames(w).filter(function(k){return /^(webkit)?RTC/.test(k)}).forEach(function(k){try{Object.defineProperty(w,k,{value:undefined,writable:false,configurable:false})}catch(e){}})})();`;
 
-function wrapper(mode: string, withCsp: boolean, stripRtc: boolean, blockRtc = false): string {
+function wrapper(mode: string, withCsp: boolean, stripRtc: boolean, blockRtc = false, lockdown = false): string {
   const config = { allowed: ALLOWED, forbidden: FORBIDDEN, host: HOST, tcpPort: 9995, udpPort: 3478, mode };
   return (
     '<!doctype html><html><head><meta charset="utf-8">' +
-    (withCsp ? `<meta http-equiv="Content-Security-Policy" content="${csp(blockRtc)}">` : '') +
+    (withCsp ? `<meta http-equiv="Content-Security-Policy" content="${csp(blockRtc, lockdown)}">` : '') +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-    (stripRtc ? `<script>${STRIP_RTC}</script>` : '') +
+    (lockdown ? `<script>${LOCKDOWN}</script>` : stripRtc ? `<script>${STRIP_RTC}</script>` : '') +
     `<script>window.__S2=${JSON.stringify(config)}</script>` +
     `</head><body>${HOSTILE_HTML}</body></html>`
   );
@@ -101,7 +104,8 @@ function SandboxSpike() {
   const [taps, setTaps] = useState(0);
   const lastPong = useRef(0);
   const blockRtc = p.rtc === 'csp';
-  const html = useMemo(() => wrapper(mode, withCsp, stripRtc, blockRtc), [mode, withCsp, stripRtc, blockRtc]);
+  const lockdown = p.rtc === 'lockdown';
+  const html = useMemo(() => wrapper(mode, withCsp, stripRtc, blockRtc, lockdown), [mode, withCsp, stripRtc, blockRtc, lockdown]);
   // The document-start script only applies to loads after it's added, so the
   // web view starts empty and gets the viewer once the script is in.
   useEffect(() => {
