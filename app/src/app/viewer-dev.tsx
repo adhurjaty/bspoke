@@ -8,8 +8,8 @@
 // M11 T2, the bridge on a real channel (signed in, a member):
 //   social.bspoke://viewer-dev?viewer=example&space=<space>&topic=<slug>
 //   (or group=<name> instead of space=) runs viewer-api/examples/chat.ts in
-//   the viewer screen, above the host's composer (T3). viewer=default runs
-//   the built-in default viewer there instead (T6). &focus=<at:// URI> opens
+//   the viewer screen, above the host's composer (T3). viewer=<id> runs a
+//   built-in viewer there instead (default, T6; newest-first, T8). &focus=<at:// URI> opens
 //   at that message.
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -25,7 +25,7 @@ import { ViewerChat } from '@/viewer-host/viewer-chat';
 import { ViewerApiError } from '@/viewer-host/viewer-host';
 import { DEFAULT_VIEWER, ViewerWithFallback } from '@/viewer-host/viewer-with-fallback';
 import { EXAMPLE_CHAT_HTML } from '@/viewers/generated/example-chat';
-import type { BuiltInViewer } from '@/viewers/generated/viewers';
+import { BUILT_IN_VIEWERS, type BuiltInViewer } from '@/viewers/generated/viewers';
 
 const BROKEN: Record<string, string> = {
   // Probes for document shapes.
@@ -39,7 +39,7 @@ const BROKEN: Record<string, string> = {
 export default function ViewerDevRoute() {
   const { run, viewer, space, group } = useLocalSearchParams<{ run?: string; viewer?: string; space?: string; group?: string }>();
   if (!__DEV__) return null;
-  if ((viewer === 'example' || viewer === 'default') && (space || group)) return <BridgeDev key={`${space ?? group}-${run}`} />;
+  if ((viewer === 'example' || BUILT_IN_VIEWERS.some((v) => v.id === viewer)) && (space || group)) return <BridgeDev key={`${space ?? group}-${run}`} />;
   return <ViewerDev key={`${viewer}-${run}`} />;
 }
 
@@ -95,7 +95,7 @@ function BridgeDev() {
       if (g) setSpace(g.space);
     });
   }, [space, session, p.group]);
-  return space ? <BridgeChannel space={space} topic={p.topic ?? 'general'} focus={p.focus} viewer={p.viewer === 'default' ? DEFAULT_VIEWER : EXAMPLE} /> : null;
+  return space ? <BridgeChannel space={space} topic={p.topic ?? 'general'} focus={p.focus} viewer={BUILT_IN_VIEWERS.find((v) => v.id === p.viewer) ?? EXAMPLE} /> : null;
 }
 
 function BridgeChannel({ space, topic, viewer, focus }: { space: string; topic: string; viewer: BuiltInViewer; focus?: string }) {
