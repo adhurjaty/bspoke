@@ -10,10 +10,18 @@
   other viewer. The host draws the composer under it and opens menus, full
   screen images and links. Built in with `npm run gen` in app/ (M11-D3).
 
+  Order: oldest first in the page, top to bottom, so screen readers read it
+  in order. (Not column-reverse: Android's web view then tells TalkBack the
+  whole page is zero pixels tall, M11 T7.) So staying at the bottom is ours:
+  at the bottom, any change, or the list getting shorter (the keyboard),
+  scrolls back to the bottom.
+
   Holding your place: whenever the list changes while you're scrolled up, the
   message you're looking at is found (at a few points, so a gap between two
   messages doesn't miss) and the list is scrolled back by however far it
-  moved. Older pages land above what you're looking at, so they never move it.
+  moved. That covers older pages landing above, too. The browser's own scroll
+  anchoring is off (WebKit hasn't got it, and Chromium's would double ours),
+  and so is content-visibility: rows drawn late above you would move you.
 -->
 <style>
   :root {
@@ -21,24 +29,29 @@
     --backgroundSelected: #e0e1e6; --accent: #4747c2; --accentSoft: #eeeefb; --accentBorder: #9b9bea; --danger: #ce2c31;
     font-size: 16px; -webkit-text-size-adjust: 100%;
   }
-  html, body { margin: 0; height: 100%; background: var(--background); color: var(--text); }
-  body { position: fixed; inset: 0; overflow: hidden; display: flex; flex-direction: column;
+  /* The page itself scrolls, not an element in it: Android's web view tells
+     TalkBack that everything inside a scrolling element (overflow: auto, or
+     a fixed body) is zero pixels tall, so it can't find or outline anything
+     (M11 T7). Its scroll anchoring is off: ours does that (see the top). */
+  html { overflow-anchor: none; overflow-x: hidden; }
+  html, body { margin: 0; background: var(--background); color: var(--text); }
+  body {
     font-family: system-ui, -apple-system, Roboto, sans-serif; font-weight: 500; line-height: 1.5;
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-  #bar { display: none; padding: .5rem 1rem; text-align: center; font-size: .875rem; line-height: 1.25rem;
+  #bar { display: none; position: sticky; top: 0; z-index: 1; padding: .5rem 1rem; text-align: center; font-size: .875rem; line-height: 1.25rem;
     color: var(--textSecondary); background: var(--backgroundElement); }
   body.offline #bar { display: block; }
-  #list { flex: 1; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column-reverse;
-    padding: 1rem; gap: .5rem; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-  #pending { display: flex; flex-direction: column-reverse; gap: .5rem; }
+  #list { display: flex; flex-direction: column; justify-content: flex-end; box-sizing: border-box; min-height: 100vh; padding: 1rem; gap: .5rem; }
+  #pending { display: flex; flex-direction: column; gap: .5rem; }
   #pending:empty { display: none; }
-  .row { display: flex; flex-direction: column; align-items: flex-start; content-visibility: auto; contain-intrinsic-size: auto 64px; }
+  .row { display: flex; flex-direction: column; align-items: flex-start; }
   .row.mine { align-items: flex-end; }
   .day { align-self: center; margin: .5rem 0; font-size: .875rem; line-height: 1.25rem; color: var(--textSecondary); }
   .bubble { max-width: 85%; box-sizing: border-box; border-radius: 16px; padding: 8px 16px; display: flex;
     flex-direction: column; gap: 2px; background: var(--backgroundElement); }
   .mine .bubble { background: var(--backgroundSelected); }
-  .focused .bubble { outline: 2px solid var(--accentBorder); }
+  .focused .bubble, .bubble:focus-visible { outline: 2px solid var(--accentBorder); }
+  .bubble:focus:not(:focus-visible) { outline: none; }
   .meta, .status { font-size: .875rem; line-height: 1.25rem; color: var(--textSecondary); }
   .status.failed { color: var(--danger); }
   .text { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -67,9 +80,9 @@
 <body>
 <div id="bar" role="status">No connection. Messages you send will go out when you’re back.</div>
 <div id="list" role="list" aria-label="Messages">
-  <div id="pending"></div>
   <div id="more" aria-hidden="true"></div>
   <div id="empty">No messages yet. Say hello.</div>
+  <div id="pending"></div>
 </div>
 <button id="new" type="button">New messages</button>
 <script>
@@ -98,7 +111,7 @@
   let atStart = false;   // no older pages
   let loading = false;
   const records = new Map();   // uri -> RecordView
-  const rows = new Map();      // uri -> row element (newest first in the DOM)
+  const rows = new Map();      // uri -> row element (oldest first in the DOM)
   const pendings = new Map();  // send id -> row element
   const blobs = new Map();     // cid -> data: URL (or a promise of one)
 
@@ -153,6 +166,40 @@
   const ratioOf = (a) => (a && a.width > 0 && a.height > 0 ? a.width / a.height : undefined);
   const spoken = (alt, mime) => alt || (mime === 'image/gif' ? 'GIF' : 'Photo');
 
+  // --- Screen readers (M11 T7) ---------------------------------------------
+  // Each message is one item, read as Classic reads its bubble: who, when,
+  // the photos' descriptions, the text, then the reactions. Double-tap does
+  // what Classic's does (the photos full screen, or else the menu), and
+  // double-tap-and-hold opens the menu, as a long-press does.
+  function when(iso) {
+    const d = new Date(iso);
+    return dayKey(iso) === dayKey(new Date().toISOString())
+      ? time(iso)
+      : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + time(iso);
+  }
+  function reactionsSaid(rs) {
+    if (!rs || !rs.length) return '';
+    return 'Reactions: ' + rs.map((x) => x.emoji + ' ' + x.count + (x.mine ? ', including you' : '')).join('; ') + '.';
+  }
+  function said(r) {
+    const who = name(r.author) + (r.author.isMember ? '' : ' (removed)');
+    const imgs = imagesOf(r).map((e) => spoken(e.alt, e.image.mimeType));
+    const text = r.value && typeof r.value.text === 'string' ? r.value.text : '';
+    return [
+      who + ', ' + when(r.indexedAt) + (r.editedAt ? ', edited' : '') + '.',
+      imgs.length ? imgs.join(', ') + '.' : '',
+      text || (imgs.length ? '' : 'This message can’t be shown.'),
+      reactionsSaid(r.reactions),
+    ].filter(Boolean).join(' ');
+  }
+  function speakable(el, label, hint) {
+    el.setAttribute('role', 'button');
+    el.setAttribute('aria-roledescription', 'message');
+    el.setAttribute('aria-label', label);
+    if (hint) el.setAttribute('aria-description', hint);
+    el.tabIndex = 0;
+  }
+
   // A still frame of a loaded image, for GIFs under Reduce Motion.
   function still(img) {
     const c = document.createElement('canvas');
@@ -193,7 +240,7 @@
   // Images are asked for as they come near the screen.
   const nearby = new IntersectionObserver((entries) => {
     for (const e of entries) if (e.isIntersecting) { nearby.unobserve(e.target); load(e.target); }
-  }, { root: list, rootMargin: '800px 0px' });
+  }, { rootMargin: '800px 0px' });
   // ...and let go of far off screen, so a long scroll back doesn't keep every
   // photo in memory. The host's disk cache makes asking again quick.
   const far = new IntersectionObserver((entries) => {
@@ -204,7 +251,7 @@
       if (typeof blobs.get(t.dataset.cid) === 'string') blobs.delete(t.dataset.cid);
       nearby.observe(t);
     }
-  }, { root: list, rootMargin: '4000px 0px' });
+  }, { rootMargin: '4000px 0px' });
 
   function grid(r) {
     const embeds = imagesOf(r);
@@ -221,8 +268,7 @@
       t.dataset.uri = r.uri;
       t.dataset.index = String(i);
       if (e.image.mimeType === 'image/gif') t.dataset.gif = '1';
-      t.setAttribute('role', 'button');
-      t.setAttribute('aria-label', spoken(e.alt, e.image.mimeType));
+      t.setAttribute('aria-hidden', 'true');
       const have = blobs.get(t.dataset.cid);
       if (typeof have === 'string') showImage(t, have); else nearby.observe(t);
       far.observe(t);
@@ -278,6 +324,10 @@
       t.textContent = 'This message can’t be shown.';
       b.append(t);
     }
+    const mine = r.author.did === me;
+    speakable(b, said(r),
+      (g ? 'Double-tap to open full screen. ' : '') +
+      (mine ? 'Double-tap and hold to react, copy, edit or delete' : 'Double-tap and hold to react, copy, report or block'));
     row.append(b);
     const c = chips(r);
     if (c) row.append(c);
@@ -303,7 +353,6 @@
         t.className = 'tile';
         t.style.width = sizes[i].w + 'px';
         t.style.height = sizes[i].h + 'px';
-        t.setAttribute('aria-label', spoken('', img.mimeType));
         if (img.thumbnail) {
           const el = new Image();
           el.alt = '';
@@ -326,10 +375,10 @@
     s.textContent = (STATUS[p.state] || '') + (p.state === 'failed' && p.error ? '\n' + p.error : '');
     s.style.whiteSpace = 'pre-wrap';
     b.append(s);
-    if (p.state === 'failed' || p.state === 'queued') {
-      row.setAttribute('role', 'button');
-      row.setAttribute('aria-label', (text || spoken('', '')) + '. ' + STATUS[p.state]);
-    }
+    const label = 'You. ' + [(p.images || []).map((i) => spoken('', i.mimeType)).join(', '), text].filter(Boolean).join('. ') +
+      '. ' + STATUS[p.state] + (p.state === 'failed' && p.error ? ' ' + p.error : '');
+    if (p.state === 'failed' || p.state === 'queued') speakable(b, label, 'Double-tap to retry');
+    else { b.setAttribute('role', 'article'); b.setAttribute('aria-label', label); }
     row.append(b);
     return row;
   }
@@ -339,7 +388,7 @@
   function fixDays() {
     const all = [...list.children].filter((el) => el.classList.contains('row'));
     all.forEach((row, i) => {
-      const older = all[i + 1];
+      const older = all[i - 1];
       const first = older ? older.dataset.day !== row.dataset.day : atStart;
       let sep = row.firstElementChild && row.firstElementChild.classList.contains('day') ? row.firstElementChild : null;
       if (first && !sep) {
@@ -356,14 +405,27 @@
 
   // --- Holding your place --------------------------------------------------
 
-  // column-reverse: scrollTop is 0 at the bottom and negative going up.
-  const atBottom = () => list.scrollTop > -4;
+  const page = document.scrollingElement || document.documentElement;
+  const atBottom = () => page.scrollHeight - page.scrollTop - innerHeight < 4;
+  const toBottom = () => { page.scrollTop = page.scrollHeight; stuck = true; };
+  // Whether you're at the bottom, as of your last scroll: when the list gets
+  // shorter (the keyboard opening), stay there.
+  let stuck = true;
+  // When you last scrolled (a finger or a fling's momentum).
+  let scrolled = 0;
+  addEventListener('scroll', () => { stuck = atBottom(); scrolled = Date.now(); }, { passive: true });
+  // Resolves once scrolling has stopped. iOS undoes a scroll position set
+  // during a fling, a frame later, so an older page added mid-fling made the
+  // view jump by the page's height (M11 T7).
+  async function settled() {
+    while (Date.now() - scrolled < 150) await new Promise((r) => setTimeout(r, 50));
+  }
+  addEventListener('resize', () => { if (stuck) toBottom(); });
 
   // The row you're looking at: the first found at a few points down the list.
   function anchor() {
-    const r = list.getBoundingClientRect();
     for (const f of [0.5, 0.35, 0.65, 0.2, 0.8]) {
-      const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height * f);
+      const el = document.elementFromPoint(innerWidth / 2, innerHeight * f);
       const row = el && el.closest('[data-key]');
       if (row && list.contains(row)) return row;
     }
@@ -373,7 +435,7 @@
   // Runs a change to the list; if you're scrolled up, what you were looking
   // at stays where it was. Returns whether you were scrolled up.
   function keep(change) {
-    if (atBottom()) { change(); fixDays(); return false; }
+    if (atBottom()) { change(); fixDays(); toBottom(); return false; }
     const a = anchor(), top = a && a.getBoundingClientRect().top;
     change();
     fixDays();
@@ -382,7 +444,7 @@
     for (let i = 0; i < 2 && a && a.isConnected; i++) {
       const moved = a.getBoundingClientRect().top - top;
       if (Math.abs(moved) < 0.25) break;
-      list.scrollTop += moved;
+      page.scrollTop += moved;
     }
     return true;
   }
@@ -395,11 +457,21 @@
     const row = messageRow(r);
     const old = rows.get(r.uri);
     rows.set(r.uri, row);
-    if (old) return old.replaceWith(row);
-    // Most arrivals are the newest, so look from that end.
-    let next = pendingBox.nextElementSibling;
-    while (next && next !== more && next.dataset.key && !newer(r, records.get(next.dataset.key))) next = next.nextElementSibling;
-    list.insertBefore(row, next || more);
+    if (old) {
+      // Keep a screen reader (or keyboard) where it was: on the message or the same chip.
+      const f = document.activeElement, inOld = f && old.contains(f);
+      const chip = inOld && f.classList.contains('chip') ? f.dataset.emoji : null;
+      old.replaceWith(row);
+      if (inOld) {
+        const to = (chip && [...row.querySelectorAll('.chip')].find((c) => c.dataset.emoji === chip)) || row.querySelector('.bubble');
+        if (to) to.focus({ preventScroll: true });
+      }
+      return;
+    }
+    // Most arrivals are the newest, so look from that end (just above pending sends).
+    let prev = pendingBox.previousElementSibling;
+    while (prev && prev.dataset.key && newer(records.get(prev.dataset.key), r)) prev = prev.previousElementSibling;
+    list.insertBefore(row, prev ? prev.nextElementSibling : list.firstChild);
   }
 
   function remove(uri) {
@@ -420,13 +492,15 @@
     loading = true;
     more.textContent = '';
     try {
-      const page = await bspoke.records.list({ collection: MESSAGE, cursor, limit: 50 });
+      const got = await bspoke.records.list({ collection: MESSAGE, cursor, limit: 50 });
       started = true;
+      await settled();
       // Older rows land above what you're looking at, so nothing moves.
-      keep(() => { for (const r of page.records) if (!rows.has(r.uri)) place(r); });
-      cursor = page.cursor;
+      // Before keep: reaching the start adds the first day's header, and keep
+      // has to count it.
+      cursor = got.cursor;
       atStart = !cursor;
-      fixDays();
+      keep(() => { for (const r of got.records) if (!rows.has(r.uri)) place(r); });
     } catch (e) {
       more.textContent = 'Couldn’t load messages. Scroll to try again.';
     } finally {
@@ -434,11 +508,11 @@
       setEmpty();
     }
     // A short page may not fill the screen: keep going.
-    if (!atStart && list.scrollHeight <= list.clientHeight + 200) loadOlder();
+    if (!atStart && page.scrollHeight <= innerHeight + 200) loadOlder();
   }
 
   new IntersectionObserver((es) => { if (started && es.some((e) => e.isIntersecting)) loadOlder(); },
-    { root: list, rootMargin: '1500px 0px 0px 0px' }).observe(more);
+    { rootMargin: '1500px 0px 0px 0px' }).observe(more);
 
   // Pages back until the record is loaded (up to 20 pages), then centers it.
   async function focus(uri) {
@@ -463,8 +537,8 @@
     pendings.set(p.id, row);
     if (old) return keep(() => old.replaceWith(row));
     // Yours, just sent: go to it.
-    pendingBox.prepend(row);
-    list.scrollTop = 0;
+    pendingBox.append(row);
+    toBottom();
     setEmpty();
   }
   function dropSend(id) {
@@ -495,8 +569,9 @@
   // --- Touch ---------------------------------------------------------------
 
   // Long-press: the host's menu. A tap: images full screen, reactions, retry, links.
-  let press = null, sx = 0, sy = 0, pressed = false;
+  let press = null, sx = 0, sy = 0, pressed = false, touched = 0;
   list.addEventListener('touchstart', (e) => {
+    touched = Date.now();
     sx = e.touches[0].clientX; sy = e.touches[0].clientY; pressed = false;
     const row = e.target.closest('.row[data-key]');
     if (!row || row.classList.contains('pending') || e.target.closest('.chip')) return;
@@ -508,10 +583,38 @@
   }, { passive: true });
   list.addEventListener('touchend', cancelPress);
   list.addEventListener('touchcancel', cancelPress);
-  document.addEventListener('contextmenu', (e) => e.preventDefault());
+  // TalkBack's double-tap-and-hold asks for a context menu: the host's.
+  document.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const row = e.target.closest && e.target.closest('.row[data-key]');
+    if (!row || row.classList.contains('pending') || pressed) return;
+    pressed = Date.now() - touched < 1000; // a touch is also ending: swallow its click
+    bspoke.menu.open(row.dataset.key).catch(() => {});
+  });
+  // A screen reader's double-tap (or Enter) on a message: its photos, or its menu.
+  function activate(bubble) {
+    const row = bubble.closest('.row');
+    if (row.classList.contains('pending')) {
+      if (row.dataset.state === 'failed' || row.dataset.state === 'queued') bspoke.sends.retry(row.dataset.id).catch(() => {});
+      return;
+    }
+    const r = records.get(row.dataset.key);
+    if (!r) return;
+    const imgs = imagesOf(r);
+    if (imgs.length) bspoke.images.open(imgs.map((x) => ({ uri: r.uri, cid: x.image.ref.$link, mimeType: x.image.mimeType })), 0).catch(() => {});
+    else bspoke.menu.open(r.uri).catch(() => {});
+  }
+  list.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('bubble')) { e.preventDefault(); activate(e.target); }
+  });
 
   list.addEventListener('click', (e) => {
     if (pressed) { pressed = false; e.preventDefault(); return; } // the end of a long-press
+    if (Date.now() - touched > 1000) {
+      // No finger: a screen reader activated whatever it's on.
+      const bubble = e.target.closest('.bubble[role="button"]');
+      if (bubble) { e.preventDefault(); activate(bubble); return; }
+    }
     const a = e.target.closest('a');
     if (a) { e.preventDefault(); bspoke.links.open(a.href).catch(() => {}); return; }
     const chip = e.target.closest('.chip');
@@ -535,9 +638,9 @@
     if (p && (p.dataset.state === 'failed' || p.dataset.state === 'queued')) bspoke.sends.retry(p.dataset.id).catch(() => {});
   });
 
-  list.addEventListener('scroll', () => { if (atBottom()) pill.classList.remove('shown'); }, { passive: true });
+  addEventListener('scroll', () => { if (atBottom()) pill.classList.remove('shown'); }, { passive: true });
   pill.addEventListener('click', () => {
-    list.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+    scrollTo({ top: page.scrollHeight, behavior: reduceMotion ? 'auto' : 'smooth' });
     pill.classList.remove('shown');
   });
 
