@@ -8,7 +8,9 @@
 // M11 T2, the bridge on a real channel (signed in, a member):
 //   social.bspoke://viewer-dev?viewer=example&space=<space>&topic=<slug>
 //   (or group=<name> instead of space=) runs viewer-api/examples/chat.ts in
-//   the viewer screen, above the host's composer (T3).
+//   the viewer screen, above the host's composer (T3). viewer=default runs
+//   the built-in default viewer there instead (T6). &focus=<at:// URI> opens
+//   at that message.
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
@@ -37,7 +39,7 @@ const BROKEN: Record<string, string> = {
 export default function ViewerDevRoute() {
   const { run, viewer, space, group } = useLocalSearchParams<{ run?: string; viewer?: string; space?: string; group?: string }>();
   if (!__DEV__) return null;
-  if (viewer === 'example' && (space || group)) return <BridgeDev key={`${space ?? group}-${run}`} />;
+  if ((viewer === 'example' || viewer === 'default') && (space || group)) return <BridgeDev key={`${space ?? group}-${run}`} />;
   return <ViewerDev key={`${viewer}-${run}`} />;
 }
 
@@ -78,9 +80,9 @@ function ViewerDev() {
 
 const EXAMPLE: BuiltInViewer = { id: 'example', name: 'The example viewer', html: EXAMPLE_CHAT_HTML };
 
-/** viewer-api's example on a real channel, through the bridge. */
+/** viewer-api's example, or the default viewer, on a real channel through the bridge. */
 function BridgeDev() {
-  const p = useLocalSearchParams<{ space?: string; group?: string; topic?: string }>();
+  const p = useLocalSearchParams<{ viewer?: string; space?: string; group?: string; topic?: string; focus?: string }>();
   const { state } = useSession();
   const session = state.status === 'signedIn' ? state.session : null;
   const [space, setSpace] = useState(p.space ?? null);
@@ -93,10 +95,10 @@ function BridgeDev() {
       if (g) setSpace(g.space);
     });
   }, [space, session, p.group]);
-  return space ? <BridgeChannel space={space} topic={p.topic ?? 'general'} /> : null;
+  return space ? <BridgeChannel space={space} topic={p.topic ?? 'general'} focus={p.focus} viewer={p.viewer === 'default' ? DEFAULT_VIEWER : EXAMPLE} /> : null;
 }
 
-function BridgeChannel({ space, topic }: { space: string; topic: string }) {
+function BridgeChannel({ space, topic, viewer, focus }: { space: string; topic: string; viewer: BuiltInViewer; focus?: string }) {
   const { state } = useSession();
   const session = state.status === 'signedIn' ? state.session : null;
   const [reloads, setReloads] = useState(0);
@@ -118,7 +120,8 @@ function BridgeChannel({ space, topic }: { space: string; topic: string }) {
         space={space}
         topic={topic}
         label={topic}
-        viewer={EXAMPLE}
+        viewer={viewer}
+        focus={focus}
         onRequestSeen={(method) => log('request', { method })}
         onFallback={(from, reason, detail) => log('fallback', { from, reason, detail })}
         renderClassic={() => <ThemedText style={styles.classic}>Classic</ThemedText>}

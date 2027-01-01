@@ -34,13 +34,15 @@ type Props = {
   viewer: BuiltInViewer;
   renderClassic: () => ReactNode;
   onFallback?: (from: string, reason: DeathReason, detail: string) => void;
+  /** A message to open at (the viewer scrolls to it). */
+  focus?: string;
   /** Dev only: sees every request. */
   onRequestSeen?: (method: string) => void;
   /** Dev only: a new value reloads the viewer (not the chat). */
   reloadKey?: number;
 };
 
-export function ViewerChat({ session, space, topic, label, viewer, renderClassic, onFallback, onRequestSeen, reloadKey }: Props) {
+export function ViewerChat({ session, space, topic, label, viewer, renderClassic, onFallback, onRequestSeen, reloadKey, focus }: Props) {
   const imageAuth = useImageAuth(session);
   const composer = useRef<ComposerHandle>(null);
   const [composerShown, setComposerShown] = useState(true);
@@ -81,6 +83,7 @@ export function ViewerChat({ session, space, topic, label, viewer, renderClassic
       openMenu: (m) => openMenu.current(m),
     },
     layout,
+    focus,
   );
   const menu = useMessageMenu({ session, space, owner, chat, composer, onRemoved: removed });
   useEffect(() => {

@@ -4,11 +4,12 @@
 // composer, the image viewer, the menu).
 
 import type { BlobView, Layout, PendingSend, Theme } from '@bspoke/viewer-api';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Linking, PixelRatio } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { Alert, Linking, useWindowDimensions } from 'react-native';
 
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { findGroup, getGroups, getMembers, getMessages, type Group, type MessageView } from '@/lib/api';
 import type { AppSession } from '@/lib/app-session';
 import { messageImageDataUrl } from '@/lib/blob-cache';
@@ -30,7 +31,8 @@ const log = (what: string, data?: unknown) => {
 /** The app's theme as the API describes it. */
 export function useViewerTheme(): Theme {
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
-  const fontScale = PixelRatio.getFontScale();
+  // Re-renders when the text size setting changes; PixelRatio doesn't.
+  const { fontScale } = useWindowDimensions();
   return useMemo(() => {
     const c = Colors[scheme];
     return {
@@ -49,20 +51,6 @@ export function useViewerTheme(): Theme {
       },
     };
   }, [scheme, fontScale]);
-}
-
-export function useReduceMotion(): boolean {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    let live = true;
-    AccessibilityInfo.isReduceMotionEnabled().then((v) => live && setOn(v));
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setOn);
-    return () => {
-      live = false;
-      sub.remove();
-    };
-  }, []);
-  return on;
 }
 
 /** Asks before leaving the app, as M10-D1 promises viewers' users. */
@@ -90,6 +78,8 @@ export function useViewerBridge(
   topic: string,
   ui: HostUi,
   layout: Layout = NO_LAYOUT,
+  /** A message to open at, passed to the viewer as the launch context's focus. */
+  focus?: string,
 ): {
   onRequest: RequestHandler;
   host: React.RefObject<ViewerHostHandle | null>;
@@ -130,6 +120,7 @@ export function useViewerBridge(
       me: session.did,
       space,
       topic,
+      focus,
       messages: () => latest.current.chat.messages,
       outgoing: () => latest.current.chat.outgoing,
       online: () => !latest.current.chat.offline,

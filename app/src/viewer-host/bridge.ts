@@ -38,6 +38,8 @@ export type BridgeDeps = {
   me: string;
   space: string;
   topic: string;
+  /** A message to open at (a push for it, say): the launch context's focus. */
+  focus?: string;
   /** The chat's messages as shown (with edits, deletes and reactions not yet confirmed). */
   messages: () => MessageView[] | null;
   outgoing: () => Outgoing[];
@@ -295,7 +297,7 @@ export function createBridge(deps: BridgeDeps): Bridge {
 
   const init = async (): Promise<Init> => ({
     apiVersion: 0,
-    context: { space: deps.space, topic: deps.topic },
+    context: { space: deps.space, topic: deps.topic, ...(deps.focus ? { focus: deps.focus } : {}) },
     me: { did: deps.me },
     group: toGroupView(await deps.group()),
     grant: CHAT_GRANT,

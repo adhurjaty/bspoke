@@ -480,3 +480,12 @@ test('forget: records served from older pages, matched, for delete events', asyn
   await rejects(bridge.handle('records.get', { uri: old1.uri }), 'NotFound');
   assert.equal(((await bridge.handle('records.get', { uri: old2.uri })) as { rkey: string }).rkey, 'o2');
 });
+
+test('viewer.ready: the launch context carries focus when given', async () => {
+  const uri = 'at://did:plc:me/social.bspoke.chat.message/x1';
+  const { bridge } = setup({ focus: uri });
+  const init = (await bridge.handle('viewer.ready', {})) as { context: { focus?: string } };
+  assert.equal(init.context.focus, uri);
+  const plain = (await setup().bridge.handle('viewer.ready', {})) as { context: { focus?: string } };
+  assert.equal('focus' in plain.context, false);
+});
