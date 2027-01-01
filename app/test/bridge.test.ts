@@ -85,6 +85,9 @@ function setup(over: Partial<BridgeDeps> = {}, state: { messages?: MessageView[]
     discard: rec('discard', (id: string) => (state.outgoing ?? []).find((o) => o.id === id)?.state === 'failed'),
     composer: { focus: rec('focus'), setDraft: rec('setDraft'), setVisible: rec('setVisible') },
     openImages: rec('openImages'),
+    blob: rec('blob', (m: MessageView, cid: string, mime: string) =>
+      cid === 'gone' ? Promise.reject(Object.assign(new Error('x'), { status: 404 })) : cid === 'net' ? Promise.reject(new Error('offline')) : Promise.resolve(`data:${mime};base64,QUJD`),
+    ),
     openMenu: rec('openMenu'),
     openLink: rec('openLink', () => Promise.resolve(true)),
     log: rec('log'),
@@ -166,6 +169,23 @@ test('toPendingSend maps each state', () => {
     createdAt: '2026-12-01T11:00:00.000Z',
     error: 'Too long',
   });
+});
+
+test('toPendingSend carries its photos’ thumbnails', () => {
+  const p = toPendingSend(
+    out('1', {
+      images: [
+        { uri: 'file:///a', mimeType: 'image/jpeg', size: 1, width: 4, height: 3, thumbnail: 'data:image/jpeg;base64,AA' },
+        { uri: 'file:///b', mimeType: 'image/gif', size: 1, width: 1, height: 2 },
+      ],
+    }),
+    'general',
+  );
+  assert.deepEqual(p.images, [
+    { thumbnail: 'data:image/jpeg;base64,AA', width: 4, height: 3, mimeType: 'image/jpeg' },
+    { thumbnail: '', width: 1, height: 2, mimeType: 'image/gif' },
+  ]);
+  assert.equal('images' in toPendingSend(out('2'), 'general'), false);
 });
 
 test('toGroupView and toMemberView', () => {
@@ -389,6 +409,19 @@ test('images.open: one record’s images, in the host’s viewer', async () => {
   await rejects(bridge.handle('images.open', { images: [{ ...images[0], uri: uri(ANN, 'zz') }], index: 0 }), 'NotFound');
 });
 
+test('blobs.get: one of a readable record’s images, as a data: URL', async () => {
+  const m = msg('a', { images: [{ cid: 'i1', mimeType: 'image/gif' }, { cid: 'gone', mimeType: 'image/jpeg' }, { cid: 'net', mimeType: 'image/jpeg' }] } as Partial<MessageView>);
+  const { bridge, calls } = setup({}, { messages: [m] });
+  assert.deepEqual(await bridge.handle('blobs.get', { uri: m.uri, cid: 'i1' }), { dataUrl: 'data:image/gif;base64,QUJD', mimeType: 'image/gif' });
+  assert.deepEqual(calls.blob[0].slice(1), ['i1', 'image/gif'], 'the MIME type comes from the record, not the viewer');
+  await rejects(bridge.handle('blobs.get', { uri: m.uri, cid: 'other' }), 'NotFound');
+  await rejects(bridge.handle('blobs.get', { uri: m.uri, cid: 'gone' }), 'NotFound');
+  await rejects(bridge.handle('blobs.get', { uri: m.uri, cid: 'net' }), 'InternalError');
+  await rejects(bridge.handle('blobs.get', { uri: uri(ANN, 'zz'), cid: 'i1' }), 'NotFound');
+  await rejects(bridge.handle('blobs.get', { uri: `${SPACE}/${ANN}/com.example.poll/x`, cid: 'i1' }), 'NotGranted');
+  await rejects(bridge.handle('blobs.get', { uri: m.uri }), 'InvalidRequest');
+});
+
 test('menu.open', async () => {
   const { bridge, calls } = setup();
   await bridge.handle('menu.open', { uri: uri(ANN, 'b') });
@@ -412,7 +445,7 @@ test('links.open asks the host; only http and https', async () => {
 
 test('methods for later releases are Unsupported, and so are unknown ones', async () => {
   const { bridge } = setup();
-  for (const m of ['blobs.get', 'read.mark', 'composer.attachRecord', 'composer.addMenuItem', 'composer.removeMenuItem', 'viewers.open', 'session.token']) {
+  for (const m of ['read.mark', 'composer.attachRecord', 'composer.addMenuItem', 'composer.removeMenuItem', 'viewers.open', 'session.token']) {
     await rejects(bridge.handle(m, {}), 'Unsupported');
   }
 });
@@ -422,4 +455,16 @@ test('params must be an object', async () => {
   await rejects(bridge.handle('group.get', []), 'InvalidRequest');
   await rejects(bridge.handle('group.get', 'x'), 'InvalidRequest');
   assert.ok(await bridge.handle('group.get', undefined), 'missing params are {}');
+});
+
+test('records.list offline: the chat’s messages, as one page, for the launch topic’s first page only', async () => {
+  const offline = { fetchMessages: () => Promise.reject(new Error('no connection')), online: () => false };
+  const { bridge } = setup(offline, { messages: [msg('b'), msg('a')] });
+  const res = (await bridge.handle('records.list', { collection: MESSAGE, limit: 1 })) as { records: { rkey: string }[]; cursor?: string };
+  assert.deepEqual(res.records.map((r) => r.rkey), ['b']);
+  assert.equal(res.cursor, undefined);
+  await rejects(bridge.handle('records.list', { collection: MESSAGE, cursor: 'c' }), 'InternalError');
+  await rejects(bridge.handle('records.list', { collection: MESSAGE, topic: 'trips' }), 'InternalError');
+  const empty = setup(offline, { messages: [] });
+  await rejects(empty.bridge.handle('records.list', { collection: MESSAGE }), 'InternalError');
 });

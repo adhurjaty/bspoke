@@ -11,6 +11,7 @@ import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { findGroup, getGroups, getMembers, getMessages, type Group, type MessageView } from '@/lib/api';
 import type { AppSession } from '@/lib/app-session';
+import { messageImageDataUrl } from '@/lib/blob-cache';
 import { useChat, type Chat } from '@/lib/use-chat';
 
 import { createBridge, recordEvents, sendEvents, toPendingSend, type Bridge, type BridgeEvent } from './bridge';
@@ -141,6 +142,7 @@ export function useViewerBridge(
         setVisible: (visible) => latest.current.ui.composer.setVisible(visible),
       },
       openImages: (m, images, index) => latest.current.ui.openImages(m, images, index),
+      blob: (m, cid, mimeType) => messageImageDataUrl(session, m.uri, cid, mimeType),
       openMenu: (m) => latest.current.ui.openMenu(m),
       openLink: confirmLink,
       log: (level, message) => {

@@ -141,7 +141,7 @@ export interface ReadState {
 
 /** A local image in a send that hasn't finished, small enough to draw at once. */
 export interface PendingImage {
-  /** A `data:` URL of a thumbnail, not the full image. */
+  /** A `data:` URL of a thumbnail (about 320 px), not the full image. Empty if the host couldn't make one: draw a box of the image's shape. */
   thumbnail: string;
   width: number;
   height: number;

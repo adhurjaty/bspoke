@@ -56,6 +56,8 @@ export type BridgeDeps = {
   discard: (id: string) => boolean;
   composer: { focus: () => void; setDraft: (text: string) => void; setVisible: (visible: boolean) => void };
   openImages: (m: MessageView, images: BlobView[], index: number) => void;
+  /** One of m's images as a data: URL (cached on disk by CID). */
+  blob: (m: MessageView, cid: string, mimeType: string) => Promise<string>;
   openMenu: (m: MessageView) => void;
   /** Asks before leaving the app; resolves false if the user cancels. */
   openLink: (url: string) => Promise<boolean>;
@@ -138,7 +140,7 @@ const SEND_STATE: Record<Outgoing['state'], SendState> = {
   failed: 'failed',
 };
 
-/** One of the composer's messages that hasn't arrived. Thumbnails come in T4. */
+/** One of the composer's messages that hasn't arrived, with its photos' thumbnails. */
 export function toPendingSend(o: Outgoing, topic: string): PendingSend {
   const uploading = o.state === 'sending' && o.images.length > 0 && !o.blobs;
   const p: PendingSend = {
@@ -150,6 +152,9 @@ export function toPendingSend(o: Outgoing, topic: string): PendingSend {
     value: { $type: MESSAGE, text: o.text, topic, createdAt: o.createdAt } satisfies ChatMessage,
     createdAt: o.createdAt,
   };
+  if (o.images.length) {
+    p.images = o.images.map((i) => ({ thumbnail: i.thumbnail ?? '', width: i.width, height: i.height, mimeType: i.mimeType }));
+  }
   if (o.state === 'failed' && o.error) p.error = o.error;
   return p;
 }
@@ -256,7 +261,6 @@ const NOT_GRANTED_WRITE = new ViewerApiError(
 
 /** The method exists in v0, but not in this release (docs/M11.md, Scope). */
 const LATER = new Set<string>([
-  'blobs.get', // T4
   'read.mark',
   'composer.attachRecord',
   'composer.addMenuItem',
@@ -328,7 +332,16 @@ export function createBridge(deps: BridgeDeps): Bridge {
         limit = p.limit;
       }
       const cursor = str(p, 'cursor', { optional: true });
-      const page = await deps.fetchMessages({ topic, cursor, limit });
+      let page: { messages: MessageView[]; cursor?: string };
+      try {
+        page = await deps.fetchMessages({ topic, cursor, limit });
+      } catch {
+        // No connection: a viewer reloading (after a crash, say) still gets
+        // the messages the chat has, as one page.
+        const have = deps.messages();
+        if (cursor || topic !== deps.topic || !have?.length) throw new ViewerApiError('InternalError', deps.online() ? 'Couldn’t load messages' : 'Couldn’t load messages: no connection');
+        page = { messages: have.slice(0, limit ?? 50) };
+      }
       // What the chat shows wins: edits, deletes and reactions not yet confirmed.
       const shown = new Map((deps.messages() ?? []).map((m) => [m.uri, m]));
       const records = [];
@@ -353,6 +366,21 @@ export function createBridge(deps: BridgeDeps): Bridge {
 
     'members.list': async () => ({ members: (await deps.members()).map(toMemberView) }),
     'group.get': async () => toGroupView(await deps.group()),
+
+    'blobs.get': async (p) => {
+      const m = mustFind(str(p, 'uri', {}));
+      const cid = str(p, 'cid', { max: 256 });
+      const image = m.images?.find((i) => i.cid === cid);
+      if (!image) throw new ViewerApiError('NotFound', 'No such blob in this record');
+      try {
+        return { dataUrl: await deps.blob(m, cid, image.mimeType), mimeType: image.mimeType };
+      } catch (e) {
+        throw new ViewerApiError(
+          (e as { status?: number }).status === 404 ? 'NotFound' : 'InternalError',
+          deps.online() ? 'Couldn’t load the image' : 'Couldn’t load the image: no connection',
+        );
+      }
+    },
 
     'reactions.add': (p) => {
       const subject = obj(p.subject);

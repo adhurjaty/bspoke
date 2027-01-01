@@ -34,9 +34,11 @@ type Props = {
   onFallback?: (from: string, reason: DeathReason, detail: string) => void;
   /** Dev only: sees every request. */
   onRequestSeen?: (method: string) => void;
+  /** Dev only: a new value reloads the viewer (not the chat). */
+  reloadKey?: number;
 };
 
-export function ViewerChat({ session, space, topic, label, viewer, renderClassic, onFallback, onRequestSeen }: Props) {
+export function ViewerChat({ session, space, topic, label, viewer, renderClassic, onFallback, onRequestSeen, reloadKey }: Props) {
   const imageAuth = useImageAuth(session);
   const composer = useRef<ComposerHandle>(null);
   const [composerShown, setComposerShown] = useState(true);
@@ -81,6 +83,7 @@ export function ViewerChat({ session, space, topic, label, viewer, renderClassic
     <SafeAreaView edges={BARS} style={styles.root}>
       <View ref={container} style={[styles.root, { paddingBottom: keyboardInset }]}>
         <ViewerWithFallback
+          key={reloadKey}
           ref={host}
           viewer={viewer}
           onRequest={(method, params) => {

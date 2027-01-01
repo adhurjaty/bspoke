@@ -11,7 +11,7 @@
 //   the viewer screen, above the host's composer (T3).
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-screens/experimental';
 
 import { ThemedText } from '@/components/themed-text';
@@ -99,10 +99,21 @@ function BridgeDev() {
 function BridgeChannel({ space, topic }: { space: string; topic: string }) {
   const { state } = useSession();
   const session = state.status === 'signedIn' ? state.session : null;
+  const [reloads, setReloads] = useState(0);
   return (
     <ThemedView style={styles.root}>
-      <Stack.Screen options={{ title: `Bridge (dev): ${topic}` }} />
+      <Stack.Screen
+        options={{
+          title: `Bridge (dev): ${topic}`,
+          headerRight: () => (
+            <Pressable accessibilityRole="button" onPress={() => setReloads((n) => n + 1)} hitSlop={Spacing.two}>
+              <ThemedText type="small">Reload</ThemedText>
+            </Pressable>
+          ),
+        }}
+      />
       <ViewerChat
+        reloadKey={reloads}
         session={session}
         space={space}
         topic={topic}

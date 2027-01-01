@@ -24,6 +24,8 @@ export type Attachment = {
   size: number;
   width: number;
   height: number;
+  /** A small JPEG of it as a data: URL, for web viewers to draw while it sends (M11 T4). */
+  thumbnail?: string;
 };
 
 /** A blob as uploadBlob returns it (JSON: the CID is {$link}). */
@@ -31,6 +33,23 @@ export type BlobJson = { $type: 'blob'; ref: { $link: string }; mimeType: string
 
 /** Why an image can't be sent, worded for the person sending it. */
 export class ImageError extends Error {}
+
+/** The long side of a pending photo's thumbnail. */
+const THUMBNAIL_EDGE = 320;
+const THUMBNAIL_QUALITY = 0.6;
+
+/** A thumbnail (the first frame, for a GIF), or nothing if it can't be made. */
+async function thumbnail(uri: string, width: number, height: number): Promise<string | undefined> {
+  try {
+    const size = fitWithin(width, height, THUMBNAIL_EDGE);
+    const context = ImageManipulator.manipulate(uri);
+    if (size) context.resize(size);
+    const saved = await (await context.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: THUMBNAIL_QUALITY, base64: true });
+    return saved.base64 ? `data:image/jpeg;base64,${saved.base64}` : undefined;
+  } catch {
+    return undefined; // viewers draw a placeholder
+  }
+}
 
 // Uploads can be large on a slow connection.
 const UPLOAD_TIMEOUT_MS = 60_000;
@@ -50,7 +69,7 @@ export async function prepare(uri: string): Promise<Attachment> {
       throw new ImageError(`That GIF is too big to send (${megabytes(bytes.length)}; the limit is ${megabytes(MAX_IMAGE_BYTES)}).`);
     }
     const ref = await Image.loadAsync(uri);
-    return { uri, mimeType: kind.mimeType, size: bytes.length, width: ref.width, height: ref.height };
+    return { uri, mimeType: kind.mimeType, size: bytes.length, width: ref.width, height: ref.height, thumbnail: await thumbnail(uri, ref.width, ref.height) };
   }
   const original = await ImageManipulator.manipulate(uri).renderAsync();
   const target = fitWithin(original.width, original.height);
@@ -59,7 +78,7 @@ export async function prepare(uri: string): Promise<Attachment> {
     const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress });
     const size = new File(saved.uri).size ?? 0;
     if (size > 0 && size <= MAX_IMAGE_BYTES) {
-      return { uri: saved.uri, mimeType: 'image/jpeg', size, width: saved.width, height: saved.height };
+      return { uri: saved.uri, mimeType: 'image/jpeg', size, width: saved.width, height: saved.height, thumbnail: await thumbnail(saved.uri, saved.width, saved.height) };
     }
   }
   throw new ImageError('That photo is too big to send.');
