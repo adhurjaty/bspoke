@@ -272,6 +272,13 @@ export type Bridge = {
   handle: (method: Method | string, params: unknown) => Promise<unknown>;
   /** The state viewer.ready resolves with. */
   init: () => Promise<Init>;
+  /**
+   * Forgets the records served from older pages that match (a blocked
+   * author's, a taken-down one) and returns their URIs, for delete events:
+   * changes to the chat's newest page arrive as events anyway, older pages'
+   * don't.
+   */
+  forget: (match: (m: MessageView) => boolean) => string[];
 };
 
 export function createBridge(deps: BridgeDeps): Bridge {
@@ -449,6 +456,11 @@ export function createBridge(deps: BridgeDeps): Bridge {
 
   return {
     init,
+    forget: (match) => {
+      const gone = [...served.values()].filter(match).map((m) => m.uri);
+      for (const uri of gone) served.delete(uri);
+      return gone;
+    },
     handle: async (method, params) => {
       const run = handlers[method];
       if (run) return run(obj(params ?? {}));

@@ -1,4 +1,4 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -13,20 +13,18 @@ import {
 
 import { SafeAreaView } from 'react-native-screens/experimental';
 
-import { ActionSheet, type SheetAction } from '@/components/action-sheet';
 import { Composer, type ComposerHandle } from '@/components/composer';
 import { ImageViewer } from '@/components/image-viewer';
 import { MessageImages, shownImages, type ShownImage } from '@/components/message-images';
-import { EmojiPicker, QuickReactions, ReactionChips } from '@/components/reactions';
+import { useMessageMenu } from '@/components/message-menu';
+import { ReactionChips } from '@/components/reactions';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { HeaderMaxFontScale, Spacing } from '@/constants/theme';
 import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
-import { blockAccount, findGroup, getGroups, takedown, type MessageView } from '@/lib/api';
-import { apiErrorMessage } from '@/lib/errors';
-import { imagesSummary } from '@/lib/image-format';
-import { personName, personNameWithHandle } from '@/lib/names';
+import { findGroup, getGroups, type MessageView } from '@/lib/api';
+import { personName } from '@/lib/names';
 import { openGroup } from '@/lib/nav';
 import { useSession } from '@/lib/session';
 import { useChat, type Outgoing } from '@/lib/use-chat';
@@ -41,11 +39,6 @@ const BARS = { top: Platform.OS === 'ios', bottom: Platform.OS === 'ios' };
 const AWAIT_CONFIRM_MS = 5_000;
 
 type Row = { kind: 'message'; m: MessageView } | { kind: 'outgoing'; o: Outgoing };
-
-/** How a message reads in a sheet title or a report: its text, or what it holds. */
-function summary(m: { text: string; images?: { mimeType: string }[] }): string {
-  return m.text || imagesSummary(m.images);
-}
 
 const STATUS: Record<Outgoing['state'], string> = {
   sending: 'Sending…',
@@ -84,10 +77,6 @@ export default function ChatScreen() {
       })
       .catch(() => {}); // the slug, no group name and no owner actions will do
   }, [session, space, topic]);
-  // A message's long-press sheet (quick reactions and actions), and the
-  // message the full emoji picker is open for.
-  const [sheet, setSheet] = useState<{ m: MessageView; title: string; actions: SheetAction[] } | null>(null);
-  const [picking, setPicking] = useState<MessageView | null>(null);
   const label = names.topic ?? topic;
   const name = names.group;
   const theme = useTheme();
@@ -98,6 +87,8 @@ export default function ChatScreen() {
   const [viewing, setViewing] = useState<{ images: ShownImage[]; index: number } | null>(null);
   const shown = (m: MessageView) => shownImages(m, imageAuth);
   const composer = useRef<ComposerHandle>(null);
+  // A message's long-press menu.
+  const menu = useMessageMenu({ session, space, owner, chat, composer });
   // Pad by the keyboard's overlap with this view.
   const { ref: container, inset: keyboardInset } = useKeyboardInset();
 
@@ -112,91 +103,6 @@ export default function ChatScreen() {
     const err = chat.react(m, emoji);
     if (err) Alert.alert('Couldn’t react', err);
     return err;
-  };
-
-  // The actions sheet for your own messages.
-  const actions = (m: MessageView) => {
-    const list: SheetAction[] = [
-      {
-        label: 'Edit',
-        onPress: () => composer.current?.startEditing(m),
-      },
-      {
-        label: 'Delete',
-        destructive: true,
-        onPress: () =>
-          Alert.alert('Delete this message?', 'It’s removed for everyone in the group.', [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Delete',
-              style: 'destructive',
-              onPress: async () => {
-                composer.current?.stopEditing(m.uri);
-                const err = await chat.remove(m);
-                if (err) Alert.alert('Couldn’t delete it', err);
-              },
-            },
-          ]),
-      },
-    ];
-    setSheet({ m, title: `You: ${summary(m).slice(0, 80)}`, actions: list });
-  };
-
-  // The actions sheet for someone else's message.
-  const others = (m: MessageView) => {
-    const who = m.author.displayName || m.author.handle ? personName(m.author) : 'this person';
-    // The handle beside an alias, so a copied name can be told apart.
-    const full = m.author.displayName || m.author.handle ? personNameWithHandle(m.author) : 'this person';
-    const list: SheetAction[] = [
-      {
-        label: 'Report',
-        onPress: () =>
-          router.push({ pathname: '/report', params: { space, message: m.uri, author: full, text: summary(m).slice(0, 280) } }),
-      },
-      {
-        label: `Block ${who}`,
-        destructive: true,
-        onPress: () =>
-          Alert.alert(`Block ${who}?`, 'You won’t see their messages anywhere in bspoke or get notified about them. They aren’t told. You can unblock them from your account.', [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Block',
-              style: 'destructive',
-              onPress: async () => {
-                try {
-                  await blockAccount(session!, m.author.did);
-                  chat.refresh();
-                } catch (e) {
-                  Alert.alert('Couldn’t block', apiErrorMessage(e, 'block'));
-                }
-              },
-            },
-          ]),
-      },
-    ];
-    if (owner && owner === session?.did) {
-      list.push({
-        label: 'Take down',
-        destructive: true,
-        onPress: () =>
-          Alert.alert('Take this message down?', 'It’s hidden in bspoke for everyone, including later edits. The author’s copy stays in their account.', [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Take down',
-              style: 'destructive',
-              onPress: async () => {
-                try {
-                  await takedown(session!, space, m.uri);
-                  chat.refresh();
-                } catch (e) {
-                  Alert.alert('Couldn’t take it down', apiErrorMessage(e, 'take it down'));
-                }
-              },
-            },
-          ]),
-      });
-    }
-    setSheet({ m, title: `${full}: ${summary(m).slice(0, 80)}`, actions: list });
   };
 
   // A long-press on a message you've just sent, before the backend has
@@ -217,8 +123,8 @@ export default function ChatScreen() {
     if (!w || !m) return;
     clearTimeout(w.timer);
     awaiting.current = null;
-    actions(m);
-    // actions is rebuilt each render; only a new message list matters here.
+    menu.open(m);
+    // menu.open is rebuilt each render; only a new message list matters here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat.messages]);
   useEffect(() => () => clearTimeout(awaiting.current?.timer), []);
@@ -231,7 +137,7 @@ export default function ChatScreen() {
       return (
         <View style={[styles.row, mine && styles.mine]}>
         <Pressable
-          onLongPress={() => (mine ? actions(m) : others(m))}
+          onLongPress={() => menu.open(m)}
           accessibilityHint={
             (m.images?.length ? 'Double-tap to open full screen. ' : '') +
             (mine ? 'Long-press to react, edit or delete' : 'Long-press to react, report or block')
@@ -250,7 +156,7 @@ export default function ChatScreen() {
             <MessageImages
               images={shown(m)}
               onOpen={(index) => setViewing({ images: shown(m), index })}
-              onLongPress={() => (mine ? actions(m) : others(m))}
+              onLongPress={() => menu.open(m)}
             />
           ) : null}
           {m.text ? <ThemedText>{m.text}</ThemedText> : null}
@@ -352,30 +258,7 @@ export default function ChatScreen() {
         </View>
       </SafeAreaView>
       <ImageViewer images={viewing?.images ?? []} index={viewing?.index ?? null} onClose={() => setViewing(null)} />
-      <ActionSheet
-        title={sheet?.title}
-        header={
-          sheet && (
-            <QuickReactions
-              m={sheet.m}
-              me={session?.did}
-              onPick={(e) => {
-                setSheet(null);
-                react(sheet.m, e);
-              }}
-              onMore={() => {
-                const m = sheet.m;
-                setSheet(null);
-                // iOS won't present a modal while another is still closing.
-                setTimeout(() => setPicking(m), 350);
-              }}
-            />
-          )
-        }
-        actions={sheet?.actions ?? null}
-        onClose={() => setSheet(null)}
-      />
-      <EmojiPicker visible={picking !== null} onPick={(e) => (picking ? chat.react(picking, e) : null)} onClose={() => setPicking(null)} />
+      {menu.element}
     </ThemedView>
   );
 }

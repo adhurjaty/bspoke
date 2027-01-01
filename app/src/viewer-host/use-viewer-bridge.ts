@@ -14,7 +14,7 @@ import type { AppSession } from '@/lib/app-session';
 import { messageImageDataUrl } from '@/lib/blob-cache';
 import { useChat, type Chat } from '@/lib/use-chat';
 
-import { createBridge, recordEvents, sendEvents, toPendingSend, type Bridge, type BridgeEvent } from './bridge';
+import { createBridge, MESSAGE, recordEvents, sendEvents, toPendingSend, type Bridge, type BridgeEvent } from './bridge';
 import type { RequestHandler, ViewerHostHandle } from './viewer-host';
 
 export type HostUi = {
@@ -90,7 +90,13 @@ export function useViewerBridge(
   topic: string,
   ui: HostUi,
   layout: Layout = NO_LAYOUT,
-): { onRequest: RequestHandler; host: React.RefObject<ViewerHostHandle | null>; chat: Chat } {
+): {
+  onRequest: RequestHandler;
+  host: React.RefObject<ViewerHostHandle | null>;
+  chat: Chat;
+  /** After a block or takedown: tells the viewer those records are gone, older pages' included. */
+  removed: (match: (m: MessageView) => boolean) => void;
+} {
   const chat = useChat(session, space, topic);
   const theme = useViewerTheme();
   const reduceMotion = useReduceMotion();
@@ -196,5 +202,11 @@ export function useViewerBridge(
     }
   }, [chat.messages, pending, online, theme, reduceMotion, layout, session]);
 
-  return { onRequest, host, chat };
+  const removed = useCallback((match: (m: MessageView) => boolean) => {
+    for (const uri of bridgeRef.current?.bridge.forget(match) ?? []) {
+      host.current?.emit('record', { op: 'delete', uri, collection: MESSAGE });
+    }
+  }, []);
+
+  return { onRequest, host, chat, removed };
 }

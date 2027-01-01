@@ -468,3 +468,15 @@ test('records.list offline: the chat’s messages, as one page, for the launch t
   const empty = setup(offline, { messages: [] });
   await rejects(empty.bridge.handle('records.list', { collection: MESSAGE }), 'InternalError');
 });
+
+test('forget: records served from older pages, matched, for delete events', async () => {
+  const bob = 'did:plc:bob';
+  const old1 = msg('o1', { uri: uri(bob, 'o1'), author: { did: bob, isMember: true } } as Partial<MessageView>);
+  const old2 = msg('o2');
+  const { bridge } = setup({}, { pages: { c1: { messages: [old1, old2] } } });
+  await bridge.handle('records.list', { collection: MESSAGE, cursor: 'c1' });
+  assert.deepEqual(bridge.forget((m) => m.author.did === bob), [old1.uri]);
+  assert.deepEqual(bridge.forget((m) => m.author.did === bob), [], 'forgotten once');
+  await rejects(bridge.handle('records.get', { uri: old1.uri }), 'NotFound');
+  assert.equal(((await bridge.handle('records.get', { uri: old2.uri })) as { rkey: string }).rkey, 'o2');
+});
