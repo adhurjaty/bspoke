@@ -12,6 +12,7 @@ import { HeaderMaxFontScale, Spacing } from '@/constants/theme';
 import { captureLaunchInvite, usePendingInvite } from '@/lib/invite';
 import { useNotificationTaps, usePushRegistration } from '@/lib/push';
 import { SessionProvider, useSession } from '@/lib/session';
+import { useViewerChoiceSync } from '@/lib/viewer-choices';
 import { useTermsAccepted } from '@/lib/terms';
 
 SplashScreen.preventAutoHideAsync();
@@ -53,6 +54,7 @@ function Notifications() {
   const { state } = useSession();
   const session = state.status === 'signedIn' ? state.session : null;
   usePushRegistration(session);
+  useViewerChoiceSync(session);
   useNotificationTaps(session);
   return null;
 }

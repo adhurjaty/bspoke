@@ -7,6 +7,11 @@ every deploy serves the current files. Run this after editing public/:
 
     python3 deploy/web/embed-public.py          # rewrite compose.yaml
     python3 deploy/web/embed-public.py --check  # exit 1 if out of date
+
+Coolify deploys its own stored copy of the compose, not the repo's: after
+pushing, send the new file (`PATCH /api/v1/services/<uuid>` with
+`docker_compose_raw` set to compose.yaml in base64), then deploy
+(`POST /api/v1/deploy` with the uuid). The uuid is in docs/SERVICES.md.
 """
 import base64
 import io

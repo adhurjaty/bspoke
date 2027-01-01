@@ -13,6 +13,7 @@ import {
 
 import { SafeAreaView } from 'react-native-screens/experimental';
 
+import { ActionSheet } from '@/components/action-sheet';
 import { Composer, type ComposerHandle } from '@/components/composer';
 import { ImageViewer } from '@/components/image-viewer';
 import { MessageImages, shownImages, type ShownImage } from '@/components/message-images';
@@ -24,11 +25,16 @@ import { HeaderMaxFontScale, Spacing } from '@/constants/theme';
 import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useTheme } from '@/hooks/use-theme';
 import { findGroup, getGroups, type MessageView } from '@/lib/api';
+import type { AppSession } from '@/lib/app-session';
 import { personName } from '@/lib/names';
 import { openGroup } from '@/lib/nav';
 import { useSession } from '@/lib/session';
 import { useChat, type Outgoing } from '@/lib/use-chat';
 import { useImageAuth } from '@/lib/use-image-auth';
+import { useViewerChoice } from '@/lib/viewer-choices';
+import { CLASSIC, viewerOptions } from '@/viewer-host/choices';
+import { ViewerChat } from '@/viewer-host/viewer-chat';
+import { BUILT_IN_VIEWERS } from '@/viewers/generated/viewers';
 
 // iOS draws the header and tab bar over the screen, and its automatic insets
 // land on the wrong edges of an inverted list (it's flipped), so the chat
@@ -48,7 +54,7 @@ const STATUS: Record<Outgoing['state'], string> = {
   failed: 'Not sent. Tap to retry.',
 };
 
-/** A topic's messages and the composer. */
+/** A channel: its header (with the viewer switcher) and the viewer chosen for it. */
 export default function ChatScreen() {
   const params = useLocalSearchParams<{
     space: string;
@@ -79,6 +85,56 @@ export default function ChatScreen() {
   }, [session, space, topic]);
   const label = names.topic ?? topic;
   const name = names.group;
+  // Which viewer this channel shows (T9); switched from the header, outside
+  // the web view, so a broken viewer can always be swapped.
+  const [viewerId, chooseViewer] = useViewerChoice(session, space, topic);
+  const [switching, setSwitching] = useState(false);
+  const options = viewerOptions(BUILT_IN_VIEWERS);
+  const viewer = BUILT_IN_VIEWERS.find((v) => v.id === viewerId);
+  const classic = () => <ClassicChat session={session} space={space} topic={topic} label={label} owner={owner} />;
+  const header = (text: string, onPress: () => void, hint?: string) => (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityHint={hint} hitSlop={Spacing.two}>
+      <ThemedText type="small" themeColor="textSecondary" maxFontSizeMultiplier={HeaderMaxFontScale}>
+        {text}
+      </ThemedText>
+    </Pressable>
+  );
+
+  return (
+    <ThemedView style={styles.container}>
+      <Stack.Screen
+        options={{
+          title: name ? `${name} · #${label}` : `#${label}`,
+          // The chat stays clear of the bars (BARS), so nothing scrolls under them.
+          scrollEdgeEffects: { top: 'hidden', bottom: 'hidden' },
+          headerRight: () => (
+            <View style={styles.headerButtons}>
+              {header('View', () => setSwitching(true), 'Chooses how this channel looks')}
+              {from === 'home' ? header('Group', () => openGroup(parentSpace ? { space, parent: parentSpace } : { space })) : null}
+            </View>
+          ),
+        }}
+      />
+      {viewer ? (
+        <ViewerChat key={viewer.id} session={session} space={space} topic={topic} label={label} viewer={viewer} renderClassic={classic} />
+      ) : (
+        classic()
+      )}
+      <ActionSheet
+        title={`How #${label} looks, on all your devices`}
+        actions={
+          switching
+            ? options.map((o) => ({ label: o.name, selected: o.id === (viewer ? viewer.id : CLASSIC), onPress: () => chooseViewer(o.id) }))
+            : null
+        }
+        onClose={() => setSwitching(false)}
+      />
+    </ThemedView>
+  );
+}
+
+/** The native chat screen (Classic, kept for 1.3.0 by M11-D4): a topic's messages and the composer. */
+function ClassicChat({ session, space, topic, label, owner }: { session: AppSession | null; space: string; topic: string; label: string; owner: string | null }) {
   const theme = useTheme();
   const chat = useChat(session, space, topic);
   // getImage's Authorization header; images wait for it.
@@ -198,26 +254,6 @@ export default function ChatScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <Stack.Screen
-        options={{
-          title: name ? `${name} · #${label}` : `#${label}`,
-          // The chat stays clear of the bars (BARS), so nothing scrolls under them.
-          scrollEdgeEffects: { top: 'hidden', bottom: 'hidden' },
-          headerRight:
-            from === 'home'
-              ? () => (
-                  <Pressable
-                    onPress={() => openGroup(parentSpace ? { space, parent: parentSpace } : { space })}
-                    accessibilityRole="button"
-                    hitSlop={Spacing.two}>
-                    <ThemedText type="small" themeColor="textSecondary" maxFontSizeMultiplier={HeaderMaxFontScale}>
-                      Group
-                    </ThemedText>
-                  </Pressable>
-                )
-              : undefined,
-        }}
-      />
       <SafeAreaView edges={BARS} style={styles.container}>
         <View ref={container} style={[styles.container, { paddingBottom: keyboardInset }]}>
           {(chat.offline || chat.catchingUp) && (
@@ -272,6 +308,7 @@ function time(iso: string): string {
 }
 
 const styles = StyleSheet.create({
+  headerButtons: { flexDirection: 'row', gap: Spacing.four },
   container: { flex: 1 },
   list: { padding: Spacing.three, gap: Spacing.two },
   row: { maxWidth: '85%', alignSelf: 'flex-start', alignItems: 'flex-start' },

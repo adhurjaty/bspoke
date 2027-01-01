@@ -115,6 +115,18 @@ export function putProfile(session: AppSession, displayName: string): Promise<{ 
   return call(session, 'POST', 'social.bspoke.chat.putProfile', { displayName });
 }
 
+export type ViewerChoice = { space: string; topic: string; viewer: string; updatedAt: string };
+
+/** The viewer you chose for each channel where you chose one (M11-D1). */
+export function getViewerChoices(session: AppSession): Promise<{ choices: ViewerChoice[] }> {
+  return call(session, 'GET', 'social.bspoke.actor.getViewerChoices');
+}
+
+/** Sets your viewer for one channel; leaving out viewer clears it (the default). */
+export function putViewerChoice(session: AppSession, input: { space: string; topic: string; viewer?: string }): Promise<void> {
+  return call(session, 'POST', 'social.bspoke.actor.putViewerChoice', input);
+}
+
 /** Makes an image (a square JPEG, see prepareIcon) a group's icon (owner only). */
 export async function putIcon(session: AppSession, space: string, image: { bytes: Uint8Array<ArrayBuffer>; mimeType: string }): Promise<Group> {
   const lxm = 'social.bspoke.group.putIcon';

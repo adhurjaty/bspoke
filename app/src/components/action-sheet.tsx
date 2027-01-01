@@ -6,7 +6,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-export type SheetAction = { label: string; destructive?: boolean; onPress: () => void };
+export type SheetAction = { label: string; destructive?: boolean; /** Marked as the current choice. */ selected?: boolean; onPress: () => void };
 
 /**
  * A bottom sheet of actions with Cancel. Android's Alert shows at most three
@@ -53,8 +53,13 @@ export function ActionSheet({
                   a.onPress();
                 }}
                 accessibilityRole="button"
+                accessibilityLabel={a.label}
+                accessibilityState={a.selected === undefined ? undefined : { selected: a.selected }}
                 style={[styles.action, { borderTopColor: theme.backgroundSelected }]}>
-                <ThemedText style={[styles.label, a.destructive && styles.destructive]}>{a.label}</ThemedText>
+                <ThemedText style={[styles.label, a.destructive && styles.destructive, a.selected && styles.selected]}>
+                  {a.label}
+                  {a.selected ? '  ✓' : ''}
+                </ThemedText>
               </Pressable>
             ))}
             <Pressable onPress={onClose} accessibilityRole="button" style={[styles.action, { borderTopColor: theme.backgroundSelected }]}>
@@ -76,4 +81,5 @@ const styles = StyleSheet.create({
   action: { paddingVertical: Spacing.three, alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth },
   label: { textAlign: 'center' },
   destructive: { color: '#D93025' },
+  selected: { fontWeight: '600' },
 });
