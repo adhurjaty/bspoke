@@ -38,6 +38,9 @@ Backend API (XRPC on `did:web:api.bspoke.social#bspoke_api`, service auth):
 | `social.bspoke.chat.defs` | shared `messageView` (with `reactions` and `images`), `imageView`, `reactionView`, `authorView` |
 | `social.bspoke.feed.getHome` | query; your groups' and subgroups' messages, newest first, cursor paging (skeleton + hydration, like an atproto feed) |
 | `social.bspoke.feed.defs` | shared `feedItem`, `groupRef`, `parentRef`, `skeletonMessage` |
+| `social.bspoke.actor.getViewerChoices` | query; the caller's viewer choice for each channel where they made one (M11-D1); private |
+| `social.bspoke.actor.putViewerChoice` | procedure; sets or clears (no `viewer`) the caller's viewer for one channel; at most 1,000 kept |
+| `social.bspoke.actor.defs` | shared `viewerChoice` |
 
 The space type's `collections` (what a bare `space:social.bspoke.group` OAuth
 grant expands to) lists only the member collections. `group.*` records are

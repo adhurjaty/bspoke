@@ -73,6 +73,7 @@ import (
 	"github.com/adhurjaty/bspoke/backend/internal/server"
 	"github.com/adhurjaty/bspoke/backend/internal/serviceauth"
 	"github.com/adhurjaty/bspoke/backend/internal/signin"
+	"github.com/adhurjaty/bspoke/backend/internal/viewerchoices"
 )
 
 // googleWebClientID is the bspoke "web application" OAuth client in Google
@@ -147,6 +148,7 @@ func run(ctx context.Context) error {
 	api := server.New(host, version, pool, validator, serviceauth.RejectBlueskyHosted(dir), serviceauth.WithFailureLimit(authLimit))
 	groupSvc.Register(api.HandleXRPC, api.HandlePublicXRPC)
 	profileSvc.Register(api.HandleXRPC)
+	(&viewerchoices.Service{DB: pool}).Register(api.HandleXRPC)
 	chatSvc := &chat.Service{DB: pool, Handles: groupSvc.Handles, Profiles: profileSvc}
 	chatSvc.Register(api.HandleXRPC)
 	hub := &live.Hub{DB: pool, Views: chatSvc, Validator: validator, Policy: serviceauth.RejectBlueskyHosted(dir), AuthLimit: authLimit}

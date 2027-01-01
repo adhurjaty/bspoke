@@ -1,0 +1,44 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.actor.putViewerChoice",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "Sets the caller's viewer for one channel, or clears it (back to the default) when viewer is left out. Private to the caller.",
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["space", "topic"],
+          "properties": {
+            "space": {
+              "type": "string",
+              "format": "space-ref",
+              "description": "The group's space."
+            },
+            "topic": {
+              "type": "string",
+              "maxLength": 64,
+              "description": "The topic's slug."
+            },
+            "viewer": {
+              "type": "string",
+              "maxLength": 128,
+              "description": "The viewer's ID; leave out to clear."
+            }
+          }
+        }
+      },
+      "errors": [
+        {
+          "name": "InvalidViewer",
+          "description": "The viewer ID isn't one: lowercase letters, digits and hyphens, at most 128 characters."
+        },
+        {
+          "name": "TooManyChoices",
+          "description": "The caller already has the most choices kept (1,000); clear some first."
+        }
+      ]
+    }
+  }
+}

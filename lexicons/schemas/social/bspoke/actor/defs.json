@@ -1,0 +1,32 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.actor.defs",
+  "defs": {
+    "viewerChoice": {
+      "type": "object",
+      "description": "Which viewer the caller chose for one channel (a group's topic). Private to the caller; kept by bspoke, not in any repo.",
+      "required": ["space", "topic", "viewer", "updatedAt"],
+      "properties": {
+        "space": {
+          "type": "string",
+          "format": "space-ref",
+          "description": "The group's space."
+        },
+        "topic": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The topic's slug."
+        },
+        "viewer": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The viewer's ID: a built-in viewer's (default, newest-first) or classic, the app's native chat screen. Apps show the default for an ID they don't know."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "datetime"
+        }
+      }
+    }
+  }
+}

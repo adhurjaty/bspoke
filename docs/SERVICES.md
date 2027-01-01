@@ -72,7 +72,7 @@ Last reviewed 2026-12-10.
 - **Registrar:** `bspoke.social`, bought 2026-12-05. Renews yearly.
 - **DNS:** A records (DNS only, never proxied) for `@`, `pds`, `api`, `*`
   (handles) and `*.pds`, all to the Hetzner server. TXT records
-  `_lexicon.bspoke.social`, `_lexicon.{auth,chat,feed,group,moderation,notification}.bspoke.social`
+  `_lexicon.bspoke.social`, `_lexicon.{actor,auth,chat,feed,group,moderation,notification}.bspoke.social`
   = `did=did:plc:u6c3rhoqg4ggaintjgbuahc7` (the lexicon publisher). A new
   lexicon namespace needs its own TXT record before publishing.
 - **Email Routing:** `privacy@bspoke.social` forwards to the owner's inbox

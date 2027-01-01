@@ -10,6 +10,9 @@
   "lexicons": [
     "app.bsky.richtext.facet",
     "com.atproto.repo.strongRef",
+    "social.bspoke.actor.defs",
+    "social.bspoke.actor.getViewerChoices",
+    "social.bspoke.actor.putViewerChoice",
     "social.bspoke.auth.deleteAccount",
     "social.bspoke.auth.signInWithApple",
     "social.bspoke.auth.signInWithGoogle",
@@ -64,6 +67,18 @@
     "com.atproto.repo.strongRef": {
       "uri": "at://did:plc:6msi3pj7krzih5qxqtryxlzw/com.atproto.lexicon.schema/com.atproto.repo.strongRef",
       "cid": "bafyreifrkdbnkvfjujntdaeigolnrjj3srrs53tfixjhmacclps72qlov4"
+    },
+    "social.bspoke.actor.defs": {
+      "uri": "file://./schemas/social/bspoke/actor/defs.json",
+      "cid": "bafyreigtqnnfgxzg5gnfwedgdkww3mopbwldg524ylylykp2s6ktochrja"
+    },
+    "social.bspoke.actor.getViewerChoices": {
+      "uri": "file://./schemas/social/bspoke/actor/getViewerChoices.json",
+      "cid": "bafyreid2x4gx3i3ioknehe4b4fs4e2vu2nf2q56inzio6mkibrbtogwkgi"
+    },
+    "social.bspoke.actor.putViewerChoice": {
+      "uri": "file://./schemas/social/bspoke/actor/putViewerChoice.json",
+      "cid": "bafyreidd7tf4diqqhmb33axa4excfx7iaxjrhzz5pvv4s5xw7m46qmhgfm"
     },
     "social.bspoke.auth.deleteAccount": {
       "uri": "file://./schemas/social/bspoke/auth/deleteAccount.json",

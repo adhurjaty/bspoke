@@ -5,6 +5,9 @@ package main
 import "github.com/adhurjaty/bspoke/lexicons/bspoke"
 
 var types = []any{
+	bspoke.ActorDefs_ViewerChoice{},
+	bspoke.ActorGetViewerChoices_Output{},
+	bspoke.ActorPutViewerChoice_Input{},
 	bspoke.AuthDeleteAccount_Input{},
 	bspoke.AuthDeleteAccount_Output{},
 	bspoke.AuthSignInWithApple_Input{},
