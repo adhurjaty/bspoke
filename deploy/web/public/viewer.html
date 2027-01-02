@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>A viewer for bspoke</title>
+<style>
+  :root { color-scheme: light dark; --accent: #5b5bd6; }
+  body { font-family: system-ui, sans-serif; max-width: 26rem; margin: 0 auto; padding: 4rem 1.25rem; line-height: 1.5; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; overflow-wrap: anywhere; }
+  .muted { opacity: .7; margin: 0 0 2rem; }
+  .button { display: block; text-align: center; padding: .9rem 1rem; border-radius: .75rem; text-decoration: none;
+            font-weight: 600; background: var(--accent); color: #fff; margin-bottom: 1rem; }
+  .button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  [hidden] { display: none !important; }
+  small { display: block; opacity: .7; margin-top: 2rem; }
+</style>
+<body>
+<main>
+  <section id="viewer">
+    <p class="muted" style="margin:0">Someone shared</p>
+    <h1>a viewer for bspoke</h1>
+    <p class="muted">A viewer changes how a chat looks to you in bspoke, group chat for friends. Open it in the app to see what it is and install it.</p>
+    <a class="button" id="open">Open in bspoke</a>
+    <div id="install">
+      <a class="button secondary" id="ios" hidden>Get bspoke on the App Store</a>
+      <a class="button secondary" id="android" hidden>Get bspoke for Android (test build)</a>
+      <p id="installed" class="muted" hidden>Once it's installed, come back to this link and tap Open in bspoke.</p>
+      <p id="noinstall">Don't have bspoke yet? On iPhone, get it from the <a href="https://apps.apple.com/app/id6845842525">App Store</a>; on Android, ask the person who shared this. Then open this link on your phone.</p>
+    </div>
+  </section>
+  <section id="invalid" hidden>
+    <h1>This isn't a viewer link</h1>
+    <p class="muted">Check the link, or ask the person who sent it for it again.</p>
+  </section>
+</main>
+<small>bspoke · <a href="/">bspoke.social</a></small>
+<script>
+  const APP_STORE = 'https://apps.apple.com/app/id6845842525';
+  // The current Android test build (EAS preview APK 1.1.0, build b4eecce0); empty hides the button.
+  const ANDROID_TEST_BUILD = 'https://expo.dev/artifacts/eas/iFNkE0YlRvtZGKlpzDRU7BMBYyGM4-wCqr6Ainqktlg.apk';
+  // /v/<did>/<key>: the app shows the viewer (its name comes from bspoke,
+  // which knows about takedowns; this page names nothing).
+  const [, , did, key] = location.pathname.split('/');
+  if (!/^did:[a-z]+:[A-Za-z0-9._:%-]+$/.test(did || '') || !/^[A-Za-z0-9._~:-]+$/.test(key || '')) {
+    document.getElementById('viewer').hidden = true;
+    document.getElementById('invalid').hidden = false;
+  } else {
+    document.getElementById('open').href = `social.bspoke://viewer/${did}/${key}`;
+    // iPadOS reports itself as a Mac; a touch screen gives it away.
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    const store = ios ? ['ios', APP_STORE] : /android/i.test(navigator.userAgent) && ANDROID_TEST_BUILD ? ['android', ANDROID_TEST_BUILD] : null;
+    if (store) {
+      const a = document.getElementById(store[0]);
+      a.href = store[1];
+      a.hidden = false;
+      document.getElementById('installed').hidden = false;
+      document.getElementById('noinstall').hidden = true;
+    }
+  }
+</script>
+</body>
+</html>

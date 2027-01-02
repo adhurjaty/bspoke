@@ -7,6 +7,11 @@
 	@invite path_regexp ^/i/[A-Za-z0-9_-]{1,64}$
 	rewrite @invite /invite.html
 
+	# Viewer links (https://bspoke.social/v/<did>/<key>, M12) serve one page,
+	# which reads the viewer from the address.
+	@viewer path_regexp ^/v/did:[a-z]+:[A-Za-z0-9._:%-]+/[A-Za-z0-9._~:-]+/?$
+	rewrite @viewer /viewer.html
+
 	# Pages without the extension: /privacy serves privacy.html.
 	try_files {path} {path}.html
 
