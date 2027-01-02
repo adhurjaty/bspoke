@@ -110,7 +110,7 @@ test('parseUri reads both URI forms', () => {
   assert.equal(parseUri('at://x/notansid/3abc'), null);
 });
 
-test('toRecordView maps a message, rebuilding the record until T10', () => {
+test('toRecordView maps a message, rebuilding the record when the backend has none yet', () => {
   const m = msg('a', {
     editedAt: '2026-12-02T00:00:00Z',
     images: [{ cid: 'img1', mimeType: 'image/jpeg', alt: 'a hill', aspectRatio: { width: 4, height: 3 } }],
@@ -143,6 +143,10 @@ test('toRecordView maps a message, rebuilding the record until T10', () => {
 test('toRecordView passes the record as written through when the backend sends it (D2)', () => {
   const record = { $type: MESSAGE, text: 'hi', facets: [{ x: 1 }], createdAt: 'whenever' };
   assert.deepEqual(toRecordView(msg('a', { record } as Partial<MessageView>), ME).value, record);
+  // Not a message record: rebuilt from the indexed fields instead.
+  const odd = toRecordView(msg('a', { record: { $type: 'something.else', text: 'x' } } as Partial<MessageView>), ME).value;
+  assert.equal(odd.$type, MESSAGE);
+  assert.notEqual(odd.text, 'x');
 });
 
 test('toRecordView: an unverified handle, an alias, no reactions', () => {

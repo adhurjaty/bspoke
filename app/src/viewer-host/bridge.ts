@@ -84,14 +84,14 @@ export function parseUri(uri: string): { collection: string; rkey: string } | nu
 const INVALID_HANDLE = 'handle.invalid';
 
 /**
- * The record as its author wrote it. The backend serves it as `record` once
- * M11 T10 ships (D2); until then it's rebuilt from the indexed fields, which
+ * The record as its author wrote it: the backend's `record` (M11-D2). A
+ * message it hasn't backfilled yet is rebuilt from the indexed fields, which
  * drops facets and replies (bspoke doesn't write either yet) and the images'
  * sizes (0).
  */
 export function recordValue(m: MessageView): ChatMessage {
-  const written = (m as { record?: unknown }).record;
-  if (written && typeof written === 'object') return written as ChatMessage;
+  const written = m.record;
+  if (written?.$type === MESSAGE && typeof written.text === 'string') return written as unknown as ChatMessage;
   const value: ChatMessage = { $type: MESSAGE, text: m.text, topic: m.topic, createdAt: m.createdAt };
   if (m.images?.length) {
     value.embeds = m.images.map((i) => ({
