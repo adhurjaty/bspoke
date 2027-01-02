@@ -1,0 +1,724 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Sunset</title>
+<!--
+  Sunset: an example viewer, published from the App Review account so a
+  reviewer can install it (M12 T9). It's the default viewer
+  (viewers/default/index.html) with warm message bubbles; the only changes
+  are the title, the two --sunset colours and the rules that use them.
+  See viewers/README.md to make your own.
+-->
+<style>
+  :root {
+    --text: #000; --textSecondary: #60646c; --background: #fff; --backgroundElement: #f0f0f3;
+    --backgroundSelected: #e0e1e6; --accent: #4747c2; --accentSoft: #eeeefb; --accentBorder: #9b9bea; --danger: #ce2c31;
+    font-size: 16px; -webkit-text-size-adjust: 100%;
+  }
+  /* The page itself scrolls, not an element in it: Android's web view tells
+     TalkBack that everything inside a scrolling element (overflow: auto, or
+     a fixed body) is zero pixels tall, so it can't find or outline anything
+     (M11 T7). Its scroll anchoring is off: ours does that (see the top). */
+  html { overflow-anchor: none; overflow-x: hidden; }
+  html, body { margin: 0; background: var(--background); color: var(--text); }
+  body {
+    font-family: system-ui, -apple-system, Roboto, sans-serif; font-weight: 500; line-height: 1.5;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  #bar { display: none; position: sticky; top: 0; z-index: 1; padding: .5rem 1rem; text-align: center; font-size: .875rem; line-height: 1.25rem;
+    color: var(--textSecondary); background: var(--backgroundElement); }
+  body.offline #bar { display: block; }
+  #list { display: flex; flex-direction: column; justify-content: flex-end; box-sizing: border-box; min-height: 100vh; padding: 1rem; gap: .5rem; }
+  #pending { display: flex; flex-direction: column; gap: .5rem; }
+  #pending:empty { display: none; }
+  .row { display: flex; flex-direction: column; align-items: flex-start; }
+  .row.mine { align-items: flex-end; }
+  .day { align-self: center; margin: .5rem 0; font-size: .875rem; line-height: 1.25rem; color: var(--textSecondary); }
+  .bubble { max-width: 85%; box-sizing: border-box; border-radius: 16px; padding: 8px 16px; display: flex;
+    flex-direction: column; gap: 2px; background: var(--backgroundElement); }
+  .mine .bubble { background: var(--backgroundSelected); }
+  /* Sunset's warm bubbles, light or dark (set in applyTheme). */
+  .bubble { background: var(--sunsetOther); }
+  .mine .bubble { background: var(--sunsetMine); }
+  .focused .bubble, .bubble:focus-visible { outline: 2px solid var(--accentBorder); }
+  .bubble:focus:not(:focus-visible) { outline: none; }
+  .meta, .status { font-size: .875rem; line-height: 1.25rem; color: var(--textSecondary); }
+  .status.failed { color: var(--danger); }
+  .text { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .text a { color: var(--accent); text-decoration: underline; }
+  /* A card for a viewer link (M12): at least 4rem tall, so filling it in doesn't move the list (unless large text wraps it). */
+  .vcard { display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; min-height: 4rem; margin-top: 4px;
+    width: 16rem; max-width: 85%; padding: 8px 12px; border-radius: 12px; background: var(--backgroundElement); color: var(--text); text-decoration: none; overflow: hidden; }
+  /* Two lines each, so large text still shows the name. */
+  .vcard span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .vcard .vname { font-weight: 600; }
+  .vcard .vsub { font-size: .875rem; color: var(--textSecondary); }
+  .pending .bubble.sending { opacity: .6; }
+  .grid { display: flex; flex-wrap: wrap; gap: 4px; width: 240px; max-width: 100%; }
+  .tile { position: relative; overflow: hidden; border-radius: 8px; background: var(--backgroundElement); }
+  .mine .tile { background: var(--background); }
+  .tile img, .tile canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .tile .broken { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: .875rem; color: var(--textSecondary); }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; max-width: 85%; }
+  .mine .chips { justify-content: flex-end; }
+  .chip { font: inherit; font-size: .875rem; line-height: 1.25rem; color: var(--text); border: 1px solid transparent;
+    border-radius: 16px; padding: 2px 8px; background: var(--backgroundElement); }
+  .chip.me { background: var(--backgroundSelected); border-color: var(--textSecondary); }
+  #more { align-self: center; padding: .5rem; font-size: .875rem; color: var(--textSecondary); min-height: 1px; }
+  #empty { display: none; margin: auto; padding: 1.5rem; text-align: center; font-size: .875rem; color: var(--textSecondary); }
+  body.empty #empty { display: block; }
+  #new { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); display: none; border: 0;
+    border-radius: 16px; padding: 6px 14px; font: inherit; font-size: .875rem; background: var(--text); color: var(--background); }
+  #new.shown { display: block; }
+  button { -webkit-tap-highlight-color: transparent; }
+</style>
+</head>
+<body>
+<div id="bar" role="status">No connection. Messages you send will go out when you’re back.</div>
+<div id="list" role="list" aria-label="Messages">
+  <div id="more" aria-hidden="true"></div>
+  <div id="empty">No messages yet. Say hello.</div>
+  <div id="pending"></div>
+</div>
+<button id="new" type="button">New messages</button>
+<script>
+(() => {
+  'use strict';
+  const MESSAGE = 'social.bspoke.chat.message';
+  const IMAGE = MESSAGE + '#imageEmbed';
+  const WIDTH = 240, GAP = 4;
+  const STATUS = {
+    queued: 'Queued: sends when you’re back online',
+    uploading: 'Sending…',
+    sending: 'Sending…',
+    sent: 'Sent',
+    failed: 'Not sent. Tap to retry.',
+  };
+
+  const list = document.getElementById('list');
+  const pendingBox = document.getElementById('pending');
+  const more = document.getElementById('more');
+  const pill = document.getElementById('new');
+
+  let me = '';
+  let reduceMotion = false;
+  let cursor;            // for the next older page; undefined once at the start
+  let started = false;   // the first page has been asked for
+  let atStart = false;   // no older pages
+  let loading = false;
+  const records = new Map();   // uri -> RecordView
+  const rows = new Map();      // uri -> row element (oldest first in the DOM)
+  const pendings = new Map();  // send id -> row element
+  const blobs = new Map();     // cid -> data: URL (or a promise of one)
+
+  // --- Formatting --------------------------------------------------------
+
+  const dayKey = (iso) => { const d = new Date(iso); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); };
+  function dayLabel(iso) {
+    const d = new Date(iso), now = new Date();
+    const yesterday = new Date(now); yesterday.setDate(now.getDate() - 1);
+    if (dayKey(iso) === dayKey(now.toISOString())) return 'Today';
+    if (dayKey(iso) === dayKey(yesterday.toISOString())) return 'Yesterday';
+    const opts = { weekday: 'short', month: 'short', day: 'numeric' };
+    if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
+    return d.toLocaleDateString([], opts);
+  }
+  const time = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  function name(a) {
+    if (a.did === me) return 'You';
+    if (a.displayName) return a.displayName;
+    return a.handle && a.handle !== 'handle.invalid' ? '@' + a.handle : a.did;
+  }
+
+  // A card for a viewer link in a message (M12): what viewers.get says about
+  // it. Tapping it is a link tap, and links.open opens the install sheet.
+  const VIEWER_LINK = /https:\/\/bspoke\.social\/v\/did:[a-z]+:[A-Za-z0-9._:%-]+\/[A-Za-z0-9._~:-]+/;
+  function viewerCard(text) {
+    const m = VIEWER_LINK.exec(text);
+    if (!m) return null;
+    const a = document.createElement('a');
+    a.className = 'vcard';
+    a.href = m[0];
+    const n = document.createElement('span');
+    n.className = 'vname';
+    n.textContent = 'A bspoke viewer';
+    const d = document.createElement('span');
+    d.className = 'vsub';
+    d.textContent = 'Loading…';
+    a.append(n, d);
+    const say = () => a.setAttribute('aria-label', 'Viewer: ' + n.textContent + '. ' + d.textContent);
+    say();
+    bspoke.viewers.get(m[0]).then((c) => {
+      n.textContent = c.name;
+      const by = c.author.handle ? '@' + c.author.handle + ' · ' : '';
+      d.textContent = by + (!c.available ? 'Not available' : c.installed ? 'Installed' : 'Tap to install');
+      say();
+    }, () => { d.textContent = 'Tap to see it'; say(); });
+    return a;
+  }
+
+  // Text with its http(s) links tappable; the host asks before leaving the app.
+  function linkify(el, text) {
+    const re = /\bhttps?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]'’”]/g;
+    let i = 0, m;
+    while ((m = re.exec(text))) {
+      el.append(text.slice(i, m.index));
+      const a = document.createElement('a');
+      a.href = m[0];
+      a.textContent = m[0];
+      el.append(a);
+      i = m.index + m[0].length;
+    }
+    el.append(text.slice(i));
+  }
+
+  // --- Images --------------------------------------------------------------
+
+  // As the native chat lays them out (app/src/lib/image-layout.ts).
+  function layout(ratios) {
+    if (ratios.length === 1) {
+      const r = ratios[0];
+      const h = r && r > 0 ? WIDTH / r : WIDTH;
+      return [{ w: WIDTH, h: Math.round(Math.min(Math.max(h, WIDTH * 0.5), WIDTH * 4 / 3)) }];
+    }
+    const half = (WIDTH - GAP) / 2;
+    return ratios.map((_, i) => (i === ratios.length - 1 && ratios.length % 2 === 1 ? { w: WIDTH, h: half } : { w: half, h: half }));
+  }
+
+  const imagesOf = (r) => (r.value && Array.isArray(r.value.embeds) ? r.value.embeds.filter((e) => e && e.$type === IMAGE && e.image) : []);
+  const ratioOf = (a) => (a && a.width > 0 && a.height > 0 ? a.width / a.height : undefined);
+  const spoken = (alt, mime) => alt || (mime === 'image/gif' ? 'GIF' : 'Photo');
+
+  // --- Screen readers (M11 T7) ---------------------------------------------
+  // Each message is one item, read as Classic reads its bubble: who, when,
+  // the photos' descriptions, the text, then the reactions. Double-tap does
+  // what Classic's does (the photos full screen, or else the menu), and
+  // double-tap-and-hold opens the menu, as a long-press does.
+  function when(iso) {
+    const d = new Date(iso);
+    return dayKey(iso) === dayKey(new Date().toISOString())
+      ? time(iso)
+      : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + time(iso);
+  }
+  function reactionsSaid(rs) {
+    if (!rs || !rs.length) return '';
+    return 'Reactions: ' + rs.map((x) => x.emoji + ' ' + x.count + (x.mine ? ', including you' : '')).join('; ') + '.';
+  }
+  function said(r) {
+    const who = name(r.author) + (r.author.isMember ? '' : ' (removed)');
+    const imgs = imagesOf(r).map((e) => spoken(e.alt, e.image.mimeType));
+    const text = r.value && typeof r.value.text === 'string' ? r.value.text : '';
+    return [
+      who + ', ' + when(r.indexedAt) + (r.editedAt ? ', edited' : '') + '.',
+      imgs.length ? imgs.join(', ') + '.' : '',
+      text || (imgs.length ? '' : 'This message can’t be shown.'),
+      reactionsSaid(r.reactions),
+    ].filter(Boolean).join(' ');
+  }
+  function speakable(el, label, hint) {
+    el.setAttribute('role', 'button');
+    el.setAttribute('aria-roledescription', 'message');
+    el.setAttribute('aria-label', label);
+    if (hint) el.setAttribute('aria-description', hint);
+    el.tabIndex = 0;
+  }
+
+  // A still frame of a loaded image, for GIFs under Reduce Motion.
+  function still(img) {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth || 1;
+    c.height = img.naturalHeight || 1;
+    c.getContext('2d').drawImage(img, 0, 0);
+    c.setAttribute('aria-hidden', 'true');
+    return c;
+  }
+  function showImage(tile, url) {
+    tile.replaceChildren();
+    const img = new Image();
+    img.alt = '';
+    img.decoding = 'async';
+    img.onload = () => {
+      if (tile.dataset.gif && reduceMotion) { tile.append(still(img)); img.style.visibility = 'hidden'; }
+    };
+    img.onerror = () => broken(tile);
+    img.src = url;
+    tile.append(img);
+  }
+  function broken(tile) {
+    const b = document.createElement('div');
+    b.className = 'broken';
+    b.textContent = 'Tap to retry';
+    tile.replaceChildren(b);
+    tile.dataset.failed = '1';
+  }
+  function load(tile) {
+    const cid = tile.dataset.cid, have = blobs.get(cid);
+    delete tile.dataset.failed;
+    if (typeof have === 'string') return showImage(tile, have);
+    const p = have || bspoke.blobs.get({ uri: tile.dataset.uri, cid });
+    blobs.set(cid, p);
+    p.then((url) => { blobs.set(cid, url); if (tile.isConnected) showImage(tile, url); },
+      () => { blobs.delete(cid); if (tile.isConnected) broken(tile); });
+  }
+  // Images are asked for as they come near the screen.
+  const nearby = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { nearby.unobserve(e.target); load(e.target); }
+  }, { rootMargin: '800px 0px' });
+  // ...and let go of far off screen, so a long scroll back doesn't keep every
+  // photo in memory. The host's disk cache makes asking again quick.
+  const far = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      const t = e.target;
+      if (e.isIntersecting || !t.firstChild || t.dataset.failed) continue;
+      t.replaceChildren();
+      if (typeof blobs.get(t.dataset.cid) === 'string') blobs.delete(t.dataset.cid);
+      nearby.observe(t);
+    }
+  }, { rootMargin: '4000px 0px' });
+
+  function grid(r) {
+    const embeds = imagesOf(r);
+    if (!embeds.length) return null;
+    const g = document.createElement('div');
+    g.className = 'grid';
+    const sizes = layout(embeds.map((e) => ratioOf(e.aspectRatio)));
+    embeds.forEach((e, i) => {
+      const t = document.createElement('div');
+      t.className = 'tile';
+      t.style.width = sizes[i].w + 'px';
+      t.style.height = sizes[i].h + 'px';
+      t.dataset.cid = e.image.ref.$link;
+      t.dataset.uri = r.uri;
+      t.dataset.index = String(i);
+      if (e.image.mimeType === 'image/gif') t.dataset.gif = '1';
+      t.setAttribute('aria-hidden', 'true');
+      const have = blobs.get(t.dataset.cid);
+      if (typeof have === 'string') showImage(t, have); else nearby.observe(t);
+      far.observe(t);
+      g.append(t);
+    });
+    return g;
+  }
+
+  // --- Rows ----------------------------------------------------------------
+
+  function chips(r) {
+    if (!r.reactions || !r.reactions.length) return null;
+    const box = document.createElement('div');
+    box.className = 'chips';
+    for (const x of r.reactions) {
+      const c = document.createElement('button');
+      c.type = 'button';
+      c.className = 'chip' + (x.mine ? ' me' : '');
+      c.textContent = x.emoji + ' ' + x.count;
+      c.dataset.emoji = x.emoji;
+      c.setAttribute('aria-pressed', x.mine ? 'true' : 'false');
+      c.setAttribute('aria-label', x.emoji + ', ' + x.count + (x.mine ? ', including you' : ''));
+      box.append(c);
+    }
+    return box;
+  }
+
+  function messageRow(r) {
+    const row = document.createElement('div');
+    row.className = 'row' + (r.author.did === me ? ' mine' : '');
+    row.setAttribute('role', 'listitem');
+    row.dataset.key = r.uri;
+    row.dataset.at = r.indexedAt;
+    row.dataset.day = dayKey(r.indexedAt);
+    const b = document.createElement('div');
+    b.className = 'bubble';
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.textContent = name(r.author) + (r.author.isMember ? '' : ' (removed)') + ' · ' + time(r.indexedAt) + (r.editedAt ? ' · edited' : '');
+    b.append(meta);
+    const g = grid(r);
+    if (g) b.append(g);
+    const text = r.value && typeof r.value.text === 'string' ? r.value.text : '';
+    if (text) {
+      const t = document.createElement('div');
+      t.className = 'text';
+      linkify(t, text);
+      b.append(t);
+    }
+    if (!g && !text) {
+      const t = document.createElement('div');
+      t.className = 'text meta';
+      t.textContent = 'This message can’t be shown.';
+      b.append(t);
+    }
+    const mine = r.author.did === me;
+    speakable(b, said(r),
+      (g ? 'Double-tap to open full screen. ' : '') +
+      (mine ? 'Double-tap and hold to react, copy, edit or delete' : 'Double-tap and hold to react, copy, report or block'));
+    row.append(b);
+    // Beside the bubble, not in it: the bubble is one screen reader item.
+    const vc = text ? viewerCard(text) : null;
+    if (vc) row.append(vc);
+    const c = chips(r);
+    if (c) row.append(c);
+    return row;
+  }
+
+  function pendingRow(p) {
+    const row = document.createElement('div');
+    row.className = 'row mine pending';
+    row.setAttribute('role', 'listitem');
+    row.dataset.key = 'send:' + p.id;
+    row.dataset.id = p.id;
+    row.dataset.uri = p.uri;
+    row.dataset.state = p.state;
+    const b = document.createElement('div');
+    b.className = 'bubble' + (p.state === 'sending' || p.state === 'uploading' ? ' sending' : '');
+    if (p.images && p.images.length) {
+      const g = document.createElement('div');
+      g.className = 'grid';
+      const sizes = layout(p.images.map((i) => (i.width > 0 && i.height > 0 ? i.width / i.height : undefined)));
+      p.images.forEach((img, i) => {
+        const t = document.createElement('div');
+        t.className = 'tile';
+        t.style.width = sizes[i].w + 'px';
+        t.style.height = sizes[i].h + 'px';
+        if (img.thumbnail) {
+          const el = new Image();
+          el.alt = '';
+          el.src = img.thumbnail;
+          t.append(el);
+        }
+        g.append(t);
+      });
+      b.append(g);
+    }
+    const text = p.value && typeof p.value.text === 'string' ? p.value.text : '';
+    if (text) {
+      const t = document.createElement('div');
+      t.className = 'text';
+      linkify(t, text);
+      b.append(t);
+    }
+    const s = document.createElement('div');
+    s.className = 'status' + (p.state === 'failed' ? ' failed' : '');
+    s.textContent = (STATUS[p.state] || '') + (p.state === 'failed' && p.error ? '\n' + p.error : '');
+    s.style.whiteSpace = 'pre-wrap';
+    b.append(s);
+    const label = 'You. ' + [(p.images || []).map((i) => spoken('', i.mimeType)).join(', '), text].filter(Boolean).join('. ') +
+      '. ' + STATUS[p.state] + (p.state === 'failed' && p.error ? ' ' + p.error : '');
+    if (p.state === 'failed' || p.state === 'queued') speakable(b, label, 'Double-tap to retry');
+    else { b.setAttribute('role', 'article'); b.setAttribute('aria-label', label); }
+    row.append(b);
+    return row;
+  }
+
+  // Day separators: the oldest loaded message of each day carries its day.
+  // With older pages still to load, the oldest loaded one waits for them.
+  function fixDays() {
+    const all = [...list.children].filter((el) => el.classList.contains('row'));
+    all.forEach((row, i) => {
+      const older = all[i - 1];
+      const first = older ? older.dataset.day !== row.dataset.day : atStart;
+      let sep = row.firstElementChild && row.firstElementChild.classList.contains('day') ? row.firstElementChild : null;
+      if (first && !sep) {
+        sep = document.createElement('div');
+        sep.className = 'day';
+        sep.setAttribute('role', 'heading');
+        sep.setAttribute('aria-level', '2');
+        row.prepend(sep);
+      }
+      if (first) sep.textContent = dayLabel(row.dataset.at);
+      else if (sep) sep.remove();
+    });
+  }
+
+  // --- Holding your place --------------------------------------------------
+
+  const page = document.scrollingElement || document.documentElement;
+  const atBottom = () => page.scrollHeight - page.scrollTop - innerHeight < 4;
+  const toBottom = () => { page.scrollTop = page.scrollHeight; stuck = true; };
+  // Whether you're at the bottom, as of your last scroll: when the list gets
+  // shorter (the keyboard opening), stay there.
+  let stuck = true;
+  // When you last scrolled (a finger or a fling's momentum).
+  let scrolled = 0;
+  addEventListener('scroll', () => { stuck = atBottom(); scrolled = Date.now(); }, { passive: true });
+  // Resolves once scrolling has stopped. iOS undoes a scroll position set
+  // during a fling, a frame later, so an older page added mid-fling made the
+  // view jump by the page's height (M11 T7).
+  async function settled() {
+    while (Date.now() - scrolled < 150) await new Promise((r) => setTimeout(r, 50));
+  }
+  addEventListener('resize', () => { if (stuck) toBottom(); });
+
+  // The row you're looking at: the first found at a few points down the list.
+  function anchor() {
+    for (const f of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+      const el = document.elementFromPoint(innerWidth / 2, innerHeight * f);
+      const row = el && el.closest('[data-key]');
+      if (row && list.contains(row)) return row;
+    }
+    return null;
+  }
+
+  // Runs a change to the list; if you're scrolled up, what you were looking
+  // at stays where it was. Returns whether you were scrolled up.
+  function keep(change) {
+    if (atBottom()) { change(); fixDays(); toBottom(); return false; }
+    const a = anchor(), top = a && a.getBoundingClientRect().top;
+    change();
+    fixDays();
+    // Twice: scrollTop is rounded to device pixels, so a fraction can be
+    // left over, and many arrivals would add those up.
+    for (let i = 0; i < 2 && a && a.isConnected; i++) {
+      const moved = a.getBoundingClientRect().top - top;
+      if (Math.abs(moved) < 0.25) break;
+      page.scrollTop += moved;
+    }
+    return true;
+  }
+
+  const newer = (a, b) => (a.indexedAt === b.indexedAt ? a.uri > b.uri : a.indexedAt > b.indexedAt);
+
+  // Puts a record's row in order (newest first in the DOM), or replaces it.
+  function place(r) {
+    records.set(r.uri, r);
+    const row = messageRow(r);
+    const old = rows.get(r.uri);
+    rows.set(r.uri, row);
+    if (old) {
+      // Keep a screen reader (or keyboard) where it was: on the message or the same chip.
+      const f = document.activeElement, inOld = f && old.contains(f);
+      const chip = inOld && f.classList.contains('chip') ? f.dataset.emoji : null;
+      old.replaceWith(row);
+      if (inOld) {
+        const to = (chip && [...row.querySelectorAll('.chip')].find((c) => c.dataset.emoji === chip)) || row.querySelector('.bubble');
+        if (to) to.focus({ preventScroll: true });
+      }
+      return;
+    }
+    // Most arrivals are the newest, so look from that end (just above pending sends).
+    let prev = pendingBox.previousElementSibling;
+    while (prev && prev.dataset.key && newer(records.get(prev.dataset.key), r)) prev = prev.previousElementSibling;
+    list.insertBefore(row, prev ? prev.nextElementSibling : list.firstChild);
+  }
+
+  function remove(uri) {
+    const row = rows.get(uri);
+    if (row) row.remove();
+    rows.delete(uri);
+    records.delete(uri);
+  }
+
+  function setEmpty() {
+    document.body.classList.toggle('empty', atStart && rows.size === 0 && pendings.size === 0);
+  }
+
+  // --- Loading ---------------------------------------------------------------
+
+  async function loadOlder() {
+    if (loading || atStart) return;
+    loading = true;
+    more.textContent = '';
+    try {
+      const got = await bspoke.records.list({ collection: MESSAGE, cursor, limit: 50 });
+      started = true;
+      await settled();
+      // Older rows land above what you're looking at, so nothing moves.
+      // Before keep: reaching the start adds the first day's header, and keep
+      // has to count it.
+      cursor = got.cursor;
+      atStart = !cursor;
+      keep(() => { for (const r of got.records) if (!rows.has(r.uri)) place(r); });
+    } catch (e) {
+      more.textContent = 'Couldn’t load messages. Scroll to try again.';
+    } finally {
+      loading = false;
+      setEmpty();
+    }
+    // A short page may not fill the screen: keep going.
+    if (!atStart && page.scrollHeight <= innerHeight + 200) loadOlder();
+  }
+
+  new IntersectionObserver((es) => { if (started && es.some((e) => e.isIntersecting)) loadOlder(); },
+    { rootMargin: '1500px 0px 0px 0px' }).observe(more);
+
+  // Pages back until the record is loaded (up to 20 pages), then centers it.
+  async function focus(uri) {
+    for (let i = 0; i < 20 && !rows.has(uri) && !atStart; i++) {
+      await loadOlder();
+      while (loading) await new Promise((r) => setTimeout(r, 50));
+    }
+    const row = rows.get(uri);
+    if (!row) return;
+    row.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+    row.classList.add('focused');
+    setTimeout(() => row.classList.remove('focused'), 2000);
+  }
+
+  // --- Pending sends ---------------------------------------------------------
+
+  function showSend(p) {
+    if (p.collection !== MESSAGE || p.op !== 'create') return;
+    if (rows.has(p.uri)) return dropSend(p.id); // already arrived
+    const row = pendingRow(p);
+    const old = pendings.get(p.id);
+    pendings.set(p.id, row);
+    if (old) return keep(() => old.replaceWith(row));
+    // Yours, just sent: go to it.
+    pendingBox.append(row);
+    toBottom();
+    setEmpty();
+  }
+  function dropSend(id) {
+    const row = pendings.get(id);
+    if (!row) return;
+    pendings.delete(id);
+    keep(() => row.remove());
+    setEmpty();
+  }
+
+  // --- Theme ---------------------------------------------------------------
+
+  function applyTheme(t) {
+    const s = document.documentElement.style;
+    for (const [k, v] of Object.entries(t.colors)) s.setProperty('--' + k, v);
+    s.fontSize = 16 * (t.fontScale || 1) + 'px';
+    s.colorScheme = t.scheme;
+    const dark = t.scheme === 'dark';
+    s.setProperty('--sunsetOther', dark ? '#3d2a1f' : '#ffe8d6');
+    s.setProperty('--sunsetMine', dark ? '#5c2f23' : '#ffc9a8');
+  }
+  function applyReduceMotion(on) {
+    reduceMotion = on;
+    // Redraw loaded GIFs: still frames, or moving again.
+    for (const t of list.querySelectorAll('.tile[data-gif]')) {
+      const url = blobs.get(t.dataset.cid);
+      if (typeof url === 'string') showImage(t, url);
+    }
+  }
+
+  // --- Touch ---------------------------------------------------------------
+
+  // Long-press: the host's menu. A tap: images full screen, reactions, retry, links.
+  let press = null, sx = 0, sy = 0, pressed = false, touched = 0;
+  list.addEventListener('touchstart', (e) => {
+    touched = Date.now();
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; pressed = false;
+    const row = e.target.closest('.row[data-key]');
+    if (!row || row.classList.contains('pending') || e.target.closest('.chip')) return;
+    press = setTimeout(() => { press = null; pressed = true; bspoke.menu.open(row.dataset.key).catch(() => {}); }, 500);
+  }, { passive: true });
+  const cancelPress = () => { clearTimeout(press); press = null; };
+  list.addEventListener('touchmove', (e) => {
+    if (Math.hypot(e.touches[0].clientX - sx, e.touches[0].clientY - sy) > 10) cancelPress();
+  }, { passive: true });
+  list.addEventListener('touchend', cancelPress);
+  list.addEventListener('touchcancel', cancelPress);
+  // TalkBack's double-tap-and-hold asks for a context menu: the host's.
+  document.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const row = e.target.closest && e.target.closest('.row[data-key]');
+    if (!row || row.classList.contains('pending') || pressed) return;
+    pressed = Date.now() - touched < 1000; // a touch is also ending: swallow its click
+    bspoke.menu.open(row.dataset.key).catch(() => {});
+  });
+  // A screen reader's double-tap (or Enter) on a message: its photos, or its menu.
+  function activate(bubble) {
+    const row = bubble.closest('.row');
+    if (row.classList.contains('pending')) {
+      if (row.dataset.state === 'failed' || row.dataset.state === 'queued') bspoke.sends.retry(row.dataset.id).catch(() => {});
+      return;
+    }
+    const r = records.get(row.dataset.key);
+    if (!r) return;
+    const imgs = imagesOf(r);
+    if (imgs.length) bspoke.images.open(imgs.map((x) => ({ uri: r.uri, cid: x.image.ref.$link, mimeType: x.image.mimeType })), 0).catch(() => {});
+    else bspoke.menu.open(r.uri).catch(() => {});
+  }
+  list.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('bubble')) { e.preventDefault(); activate(e.target); }
+  });
+
+  list.addEventListener('click', (e) => {
+    if (pressed) { pressed = false; e.preventDefault(); return; } // the end of a long-press
+    if (Date.now() - touched > 1000) {
+      // No finger: a screen reader activated whatever it's on.
+      const bubble = e.target.closest('.bubble[role="button"]');
+      if (bubble) { e.preventDefault(); activate(bubble); return; }
+    }
+    const a = e.target.closest('a');
+    if (a) { e.preventDefault(); bspoke.links.open(a.href).catch(() => {}); return; }
+    const chip = e.target.closest('.chip');
+    if (chip) {
+      const r = records.get(chip.closest('.row').dataset.key);
+      const x = r && r.reactions && r.reactions.find((y) => y.emoji === chip.dataset.emoji);
+      if (!r || !x) return;
+      (x.mine ? bspoke.reactions.remove(r.uri, x.emoji) : bspoke.reactions.add({ uri: r.uri, cid: r.cid }, x.emoji)).catch(() => {});
+      return;
+    }
+    const tile = e.target.closest('.tile[data-cid]');
+    if (tile) {
+      if (tile.dataset.failed) return load(tile);
+      const r = records.get(tile.dataset.uri);
+      if (!r) return;
+      const all = imagesOf(r).map((x) => ({ uri: r.uri, cid: x.image.ref.$link, mimeType: x.image.mimeType }));
+      bspoke.images.open(all, Number(tile.dataset.index)).catch(() => {});
+      return;
+    }
+    const p = e.target.closest('.row.pending');
+    if (p && (p.dataset.state === 'failed' || p.dataset.state === 'queued')) bspoke.sends.retry(p.dataset.id).catch(() => {});
+  });
+
+  addEventListener('scroll', () => { if (atBottom()) pill.classList.remove('shown'); }, { passive: true });
+  pill.addEventListener('click', () => {
+    scrollTo({ top: page.scrollHeight, behavior: reduceMotion ? 'auto' : 'smooth' });
+    pill.classList.remove('shown');
+  });
+
+  // --- Events --------------------------------------------------------------
+
+  bspoke.on('record', (e) => {
+    if (e.op === 'delete') {
+      if (rows.has(e.uri)) keep(() => remove(e.uri));
+      setEmpty();
+      return;
+    }
+    const r = e.record;
+    if (r.collection !== MESSAGE) return;
+    // Its pending copy goes as it arrives.
+    for (const [id, row] of pendings) if (row.dataset.uri === r.uri) { pendings.delete(id); row.remove(); }
+    const isNew = !rows.has(r.uri);
+    const up = keep(() => place(r));
+    if (isNew && up && r.author.did !== me) pill.classList.add('shown');
+    setEmpty();
+  });
+  bspoke.on('reactions', ({ subject, reactions }) => {
+    const r = records.get(subject);
+    if (!r) return;
+    keep(() => place(Object.assign({}, r, { reactions })));
+  });
+  bspoke.on('send', showSend);
+  bspoke.on('send.removed', ({ id }) => dropSend(id));
+  bspoke.on('theme', applyTheme);
+  bspoke.on('reduceMotion', (x) => applyReduceMotion(x.reduceMotion));
+  bspoke.on('online', (x) => document.body.classList.toggle('offline', !x.online));
+  bspoke.on('focus', ({ uri }) => void focus(uri));
+
+  // --- Start ---------------------------------------------------------------
+
+  bspoke.ready().then(async (init) => {
+    me = init.me.did;
+    applyTheme(init.theme);
+    reduceMotion = init.reduceMotion;
+    document.body.classList.toggle('offline', !init.online);
+    document.title = init.group.name;
+    init.pending.forEach(showSend);
+    await loadOlder();
+    if (init.context.focus) await focus(init.context.focus);
+  }, (e) => {
+    more.textContent = 'Couldn’t start: ' + (e && e.message ? e.message : 'the app didn’t answer');
+  });
+})();
+</script>
+</body>
+</html>
