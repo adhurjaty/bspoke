@@ -4,6 +4,8 @@
 
 package bspoke
 
+import ()
+
 // ChatDefs_AuthorView is a "authorView" in the social.bspoke.chat.defs schema.
 type ChatDefs_AuthorView struct {
 	Did string `json:"did" cborgen:"did"`
@@ -40,6 +42,8 @@ type ChatDefs_MessageView struct {
 	Images []*ChatDefs_ImageView `json:"images,omitempty" cborgen:"images,omitempty"`
 	// reactions: Emoji reactions, one entry per emoji, in order of first use. Absent when there are none.
 	Reactions []*ChatDefs_ReactionView `json:"reactions,omitempty" cborgen:"reactions,omitempty"`
+	// record: The message record exactly as its author wrote it (the repo's JSON, with $type), including fields this backend doesn't read, such as facets and replies. Absent for a message indexed before the backend kept records, until it's backfilled.
+	Record *RawRecord `json:"record,omitempty" cborgen:"record,omitempty"`
 	// sentAt: When the author's PDS accepted it (from the record key). Messages are ordered by this.
 	SentAt string `json:"sentAt" cborgen:"sentAt"`
 	Text   string `json:"text" cborgen:"text"`

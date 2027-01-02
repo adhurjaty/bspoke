@@ -60,6 +60,10 @@
             "type": "ref",
             "ref": "#imageView"
           }
+        },
+        "record": {
+          "type": "unknown",
+          "description": "The message record exactly as its author wrote it (the repo's JSON, with $type), including fields this backend doesn't read, such as facets and replies. Absent for a message indexed before the backend kept records, until it's backfilled."
         }
       }
     },

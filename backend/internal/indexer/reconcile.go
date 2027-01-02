@@ -139,7 +139,7 @@ func (ix *Indexer) reconcileOnce(ctx context.Context, full bool) {
 	}
 	repairs, failed := 0, 0
 	for _, space := range spaces {
-		n, err := ix.reconcileSpace(ctx, space, seq)
+		n, err := ix.reconcileSpace(ctx, space, seq, full)
 		repairs += n
 		if err != nil {
 			if ctx.Err() != nil {
@@ -178,7 +178,9 @@ func (ix *Indexer) spacesToReconcile(ctx context.Context, full bool) ([]string, 
 // seq is the stream cursor: repairs are written at it, so the stream's
 // later events (higher seqs) still apply over them, and its replays of
 // older ones don't.
-func (ix *Indexer) reconcileSpace(ctx context.Context, space string, seq uint64) (int, error) {
+// On a full run it also reads, from the start, every writer with a message
+// stored before the backend kept records, and fills those in (M11-D2).
+func (ix *Indexer) reconcileSpace(ctx context.Context, space string, seq uint64, full bool) (int, error) {
 	src := ix.truth
 	if src == nil {
 		return 0, errors.New("no PDS reader configured")
@@ -208,13 +210,31 @@ func (ix *Indexer) reconcileSpace(ctx context.Context, space string, seq uint64)
 	if err := rows.Err(); err != nil {
 		return 0, err
 	}
+	backfill := map[string]bool{}
+	if full {
+		rows, err := ix.cfg.DB.Query(ctx, `SELECT DISTINCT author_did FROM messages WHERE space = $1 AND record IS NULL AND deleted_at IS NULL`, space)
+		if err != nil {
+			return 0, err
+		}
+		authors, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return 0, err
+		}
+		for _, a := range authors {
+			backfill[a] = true
+		}
+	}
 
 	repairs := 0
 	for _, w := range writers {
-		if w.removed || saved[w.author] == w.rev {
+		if w.removed || (saved[w.author] == w.rev && !backfill[w.author]) {
 			continue // membership is the group service's business (M2)
 		}
-		ops, err := ts.chatOps(ctx, w.author, saved[w.author])
+		since := saved[w.author]
+		if backfill[w.author] {
+			since = "" // every message, to find the records
+		}
+		ops, err := ts.chatOps(ctx, w.author, since)
 		if errors.Is(err, errRepoGone) {
 			// A deleted account the space still lists as a writer (deleteAccount
 			// removes members first, so only an account deleted some other way).
@@ -276,12 +296,26 @@ func (ix *Indexer) repairWriter(ctx context.Context, space, author string, ops [
 				table = "reactions"
 			}
 			var cid *string
-			var deleted bool
+			var deleted, noRecord bool
 			var rowSeq int64
-			err := tx.QueryRow(ctx, `SELECT cid, deleted_at IS NOT NULL, seq FROM `+table+` WHERE uri = $1`, uri).Scan(&cid, &deleted, &rowSeq)
+			recordMissing := "false" // reactions keep no record
+			if table == "messages" {
+				recordMissing = "record IS NULL"
+			}
+			err := tx.QueryRow(ctx, `SELECT cid, deleted_at IS NOT NULL, seq, `+recordMissing+` FROM `+table+` WHERE uri = $1`, uri).Scan(&cid, &deleted, &rowSeq, &noRecord)
 			exists := err == nil
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
+			}
+			// The backfill (M11-D2): the record of a message stored without
+			// one, if the PDS still has the version we stored. Not a repair:
+			// nothing the members see changes.
+			if exists && !deleted && noRecord && op.value != nil && cid != nil && *cid == op.cid {
+				if b := recordJSON(op.value); b != nil {
+					if _, err := tx.Exec(ctx, `UPDATE messages SET record = $2 WHERE uri = $1 AND cid = $3 AND record IS NULL`, uri, b, op.cid); err != nil {
+						return err
+					}
+				}
 			}
 			if exists && uint64(rowSeq) >= seq {
 				continue // the stream got here first

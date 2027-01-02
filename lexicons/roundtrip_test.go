@@ -175,3 +175,32 @@ func TestSchemasValidate(t *testing.T) {
 		}
 	}
 }
+
+// messageView.record is served exactly as written, fields we don't know included.
+func TestMessageViewRecordAsWritten(t *testing.T) {
+	rec := `{"$type":"social.bspoke.chat.message","text":"hi","facets":[{"index":{"byteStart":0,"byteEnd":2}}],"fromANewerApp":{"x":1}}`
+	v := bspoke.ChatDefs_MessageView{Uri: "at:space/x", Text: "hi", Record: &bspoke.RawRecord{JSON: json.RawMessage(rec)}}
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(b, []byte(`"record":`+rec)) {
+		t.Fatalf("record not verbatim: %s", b)
+	}
+	var back bspoke.ChatDefs_MessageView
+	if err := json.Unmarshal(b, &back); err != nil || string(back.Record.JSON) != rec {
+		t.Fatalf("decoded record = %v, %v", back.Record, err)
+	}
+	none, _ := json.Marshal(bspoke.ChatDefs_MessageView{Uri: "at:space/x"})
+	if bytes.Contains(none, []byte("record")) {
+		t.Fatalf("a view without a record has one: %s", none)
+	}
+	var buf bytes.Buffer
+	if err := v.MarshalCBOR(&buf); err != nil {
+		t.Fatal(err)
+	}
+	var fromCBOR bspoke.ChatDefs_MessageView
+	if err := fromCBOR.UnmarshalCBOR(&buf); err != nil || string(fromCBOR.Record.JSON) != rec {
+		t.Fatalf("CBOR round trip: %v, %v", fromCBOR.Record, err)
+	}
+}

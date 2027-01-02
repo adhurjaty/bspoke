@@ -94,7 +94,7 @@
     },
     "social.bspoke.chat.defs": {
       "uri": "file://./schemas/social/bspoke/chat/defs.json",
-      "cid": "bafyreiennhbshboxc2rf2zsz4lpqtxfnaaynlrcqpgzkc4y2ryufxuvg4u"
+      "cid": "bafyreidgjg5wjp64ibxkazczdzccvrp5lfq6vybvhjlhoq3y4pbebzbad4"
     },
     "social.bspoke.chat.getImage": {
       "uri": "file://./schemas/social/bspoke/chat/getImage.json",

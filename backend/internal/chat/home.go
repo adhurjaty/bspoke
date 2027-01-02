@@ -96,7 +96,7 @@ func (s *Service) hydrate(ctx context.Context, viewer syntax.DID, uris []string)
 		return out, nil
 	}
 	rows, err := s.DB.Query(ctx, `
-		SELECT m.uri, m.cid, m.author_did, m.text, m.topic, m.created_at, m.sent_at, m.edited_at, m.images,
+		SELECT m.uri, m.cid, m.author_did, m.text, m.topic, m.created_at, m.sent_at, m.edited_at, m.images, NULL::jsonb, -- Home has no viewer to read the record
 		       EXISTS (SELECT 1 FROM group_members am WHERE am.group_id = g.id AND am.did = m.author_did AND am.left_at IS NULL),
 		       g.space_uri, g.name, p.space_uri, p.name
 		FROM messages m

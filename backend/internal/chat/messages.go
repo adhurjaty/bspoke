@@ -91,7 +91,7 @@ func (s *Service) Messages(ctx context.Context, caller syntax.DID, q Query) ([]*
 	}
 
 	rows, err := s.DB.Query(ctx, `
-		SELECT m.uri, m.cid, m.author_did, m.text, m.topic, m.created_at, m.sent_at, m.edited_at, m.images,
+		SELECT m.uri, m.cid, m.author_did, m.text, m.topic, m.created_at, m.sent_at, m.edited_at, m.images, m.record,
 		       EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = $2 AND gm.did = m.author_did AND gm.left_at IS NULL)
 		FROM messages m
 		WHERE m.space = $1 AND `+visibleTo("m", "$7")+`
@@ -135,7 +135,7 @@ func visibleTo(alias, viewer string) string {
 // hub leaves out blockers); nil if it's deleted, taken down or gone.
 func (s *Service) View(ctx context.Context, uri string) (*bspoke.ChatDefs_MessageView, error) {
 	rows, err := s.DB.Query(ctx, `
-		SELECT m.uri, m.cid, m.author_did, m.text, m.topic, m.created_at, m.sent_at, m.edited_at, m.images,
+		SELECT m.uri, m.cid, m.author_did, m.text, m.topic, m.created_at, m.sent_at, m.edited_at, m.images, m.record,
 		       EXISTS (SELECT 1 FROM group_members gm JOIN groups g ON g.id = gm.group_id
 		               WHERE g.space_uri = m.space AND gm.did = m.author_did AND gm.left_at IS NULL)
 		FROM messages m WHERE m.uri = $1 AND `+shown("m"), uri)
@@ -177,8 +177,8 @@ func scanMessage(rows pgx.Rows, extra ...any) (*bspoke.ChatDefs_MessageView, tim
 	var cid *string
 	var created, sent time.Time
 	var edited *time.Time
-	var images []byte
-	dest := append([]any{&v.Uri, &cid, &author.Did, &v.Text, &v.Topic, &created, &sent, &edited, &images, &author.IsMember}, extra...)
+	var images, record []byte
+	dest := append([]any{&v.Uri, &cid, &author.Did, &v.Text, &v.Topic, &created, &sent, &edited, &images, &record, &author.IsMember}, extra...)
 	if err := rows.Scan(dest...); err != nil {
 		return nil, sent, err
 	}
@@ -187,6 +187,9 @@ func scanMessage(rows pgx.Rows, extra ...any) (*bspoke.ChatDefs_MessageView, tim
 		if err := json.Unmarshal(images, &v.Images); err != nil {
 			return nil, sent, fmt.Errorf("message %s images: %w", v.Uri, err)
 		}
+	}
+	if len(record) > 0 {
+		v.Record = &bspoke.RawRecord{JSON: record}
 	}
 	v.Cid, v.Author = cid, &author
 	v.CreatedAt, v.SentAt = created.UTC().Format(datetimeLayout), sent.UTC().Format(datetimeLayout)

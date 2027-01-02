@@ -35,7 +35,7 @@ Backend API (XRPC on `did:web:api.bspoke.social#bspoke_api`, service auth):
 | `social.bspoke.group.defs` | shared `groupView` (with `topics`, `subgroups`, `memberCount`), `topicView`, `inviteLink`, `memberView` |
 | `social.bspoke.chat.getMessages` | query; members only; newest first, by topic or all, cursor paging |
 | `social.bspoke.chat.getImage` | query; members of the group and moderators; a message's image bytes, not for deleted or taken-down messages |
-| `social.bspoke.chat.defs` | shared `messageView` (with `reactions` and `images`), `imageView`, `reactionView`, `authorView` |
+| `social.bspoke.chat.defs` | shared `messageView` (with `reactions`, `images` and `record`, the record as written), `imageView`, `reactionView`, `authorView` |
 | `social.bspoke.feed.getHome` | query; your groups' and subgroups' messages, newest first, cursor paging (skeleton + hydration, like an atproto feed) |
 | `social.bspoke.feed.defs` | shared `feedItem`, `groupRef`, `parentRef`, `skeletonMessage` |
 | `social.bspoke.actor.getViewerChoices` | query; the caller's viewer choice for each channel where they made one (M11-D1); private |

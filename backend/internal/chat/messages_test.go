@@ -2,8 +2,10 @@ package chat
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
@@ -174,6 +176,30 @@ func TestImages(t *testing.T) {
 	v, err := s.View(ctx, want[0])
 	if err != nil || v == nil || len(v.Images) != 2 {
 		t.Fatalf("View = %+v, %v", v, err)
+	}
+}
+
+func TestRecordAsWritten(t *testing.T) {
+	ctx := context.Background()
+	s, want := fixture(t)
+	const rec = `{"$type": "social.bspoke.chat.message", "text": "text 8", "facets": [{"index": {"byteEnd": 4, "byteStart": 0}}]}`
+	if _, err := s.DB.Exec(ctx, `UPDATE messages SET record = $2 WHERE uri = $1`, want[0], rec); err != nil {
+		t.Fatal(err)
+	}
+	msgs, _, err := s.Messages(ctx, alice, Query{Space: space})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, wantRec any
+	_ = json.Unmarshal([]byte(rec), &wantRec)
+	if msgs[0].Record == nil || json.Unmarshal(msgs[0].Record.JSON, &got) != nil || !reflect.DeepEqual(got, wantRec) {
+		t.Fatalf("first message's record = %v", msgs[0].Record)
+	}
+	if msgs[1].Record != nil {
+		t.Fatalf("a message stored without a record has one: %s", msgs[1].Record.JSON)
+	}
+	if v, err := s.View(ctx, want[0]); err != nil || v == nil || v.Record == nil {
+		t.Fatalf("View (live events) = %+v, %v; want the record", v, err)
 	}
 }
 

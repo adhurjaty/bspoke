@@ -2,6 +2,7 @@ package indexer
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"strings"
@@ -95,7 +96,7 @@ func applyEvent(ctx context.Context, tx pgx.Tx, ev *jetstream.Event) (*Change, e
 		var wasDeleted bool
 		err := tx.QueryRow(ctx, `
 			WITH old AS (SELECT deleted_at IS NOT NULL AS deleted FROM messages WHERE uri = $1)
-			UPDATE messages SET text = '', images = NULL, deleted_at = COALESCE(deleted_at, $2), seq = $3
+			UPDATE messages SET text = '', images = NULL, record = NULL, deleted_at = COALESCE(deleted_at, $2), seq = $3
 			WHERE uri = $1 AND seq < $3
 			RETURNING (SELECT deleted FROM old)`, uri, at, int64(ev.Seq)).Scan(&wasDeleted)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && wasDeleted) {
@@ -133,18 +134,18 @@ func applyEvent(ctx context.Context, tx pgx.Tx, ev *jetstream.Event) (*Change, e
 	var oldCID, oldText, oldTopic *string
 	err = tx.QueryRow(ctx, `
 		WITH old AS (SELECT cid, text, topic, images, deleted_at IS NOT NULL AS deleted FROM messages WHERE uri = $1)
-		INSERT INTO messages (uri, space, author_did, rkey, topic, text, cid, created_at, sent_at, edited_at, seq, images)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		INSERT INTO messages (uri, space, author_did, rkey, topic, text, cid, created_at, sent_at, edited_at, seq, images, record)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 		ON CONFLICT (uri) DO UPDATE SET
 			topic = EXCLUDED.topic, text = EXCLUDED.text, cid = EXCLUDED.cid, created_at = EXCLUDED.created_at,
 			edited_at = COALESCE(EXCLUDED.edited_at, messages.edited_at), deleted_at = NULL, seq = EXCLUDED.seq,
-			images = EXCLUDED.images
+			images = EXCLUDED.images, record = EXCLUDED.record
 		WHERE messages.seq < EXCLUDED.seq
 		RETURNING NOT EXISTS (SELECT 1 FROM old), COALESCE((SELECT deleted FROM old), false),
 			(SELECT cid FROM old), (SELECT text FROM old), (SELECT topic FROM old),
 			(SELECT images FROM old) IS NOT DISTINCT FROM $12::jsonb`,
 		uri, ev.Space, ev.DID, c.Rkey, topic, text, nullable(c.CID), created, sent, edited, int64(ev.Seq),
-		imagesJSON(parseImages(c.Record))).
+		imagesJSON(parseImages(c.Record)), recordJSON(c.Record)).
 		Scan(&isNew, &wasDeleted, &oldCID, &oldText, &oldTopic, &sameImages)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -325,4 +326,14 @@ func nullable(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+// recordJSON is the record as written, for messages.record (M11-D2); nil
+// (NULL) if it can't be encoded, which only loses the extra fields.
+func recordJSON(rec map[string]any) []byte {
+	b, err := json.Marshal(rec)
+	if err != nil {
+		return nil
+	}
+	return b
 }

@@ -2145,7 +2145,7 @@ func (t *ChatDefs_MessageView) MarshalCBOR(w io.Writer) error {
 	}
 
 	cw := cbg.NewCborWriter(w)
-	fieldCount := 10
+	fieldCount := 11
 
 	if t.Cid == nil {
 		fieldCount--
@@ -2160,6 +2160,10 @@ func (t *ChatDefs_MessageView) MarshalCBOR(w io.Writer) error {
 	}
 
 	if t.Reactions == nil {
+		fieldCount--
+	}
+
+	if t.Record == nil {
 		fieldCount--
 	}
 
@@ -2310,6 +2314,25 @@ func (t *ChatDefs_MessageView) MarshalCBOR(w io.Writer) error {
 				return err
 			}
 
+		}
+	}
+
+	// t.Record (bspoke.RawRecord) (struct)
+	if t.Record != nil {
+
+		if len("record") > 1000000 {
+			return xerrors.Errorf("Value in field \"record\" was too long")
+		}
+
+		if err := cw.WriteMajorTypeHeader(cbg.MajTextString, uint64(len("record"))); err != nil {
+			return err
+		}
+		if _, err := cw.WriteString(string("record")); err != nil {
+			return err
+		}
+
+		if err := t.Record.MarshalCBOR(cw); err != nil {
+			return err
 		}
 	}
 
@@ -2585,6 +2608,26 @@ func (t *ChatDefs_MessageView) UnmarshalCBOR(r io.Reader) (err error) {
 					}
 
 				}
+			}
+			// t.Record (bspoke.RawRecord) (struct)
+		case "record":
+
+			{
+
+				b, err := cr.ReadByte()
+				if err != nil {
+					return err
+				}
+				if b != cbg.CborNull[0] {
+					if err := cr.UnreadByte(); err != nil {
+						return err
+					}
+					t.Record = new(RawRecord)
+					if err := t.Record.UnmarshalCBOR(cr); err != nil {
+						return xerrors.Errorf("unmarshaling t.Record pointer: %w", err)
+					}
+				}
+
 			}
 			// t.SentAt (string) (string)
 		case "sentAt":
