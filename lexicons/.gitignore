@@ -1,2 +1,5 @@
 /node_modules
 /src
+# Our own lexicons are copied here from schemas/ on install; only the two
+# fetched atproto ones are kept, so installs (EAS builds) need no network.
+/.lex/social/
