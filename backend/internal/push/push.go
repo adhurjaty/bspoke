@@ -282,7 +282,7 @@ func (s *Service) push(ctx context.Context, c indexer.Change) error {
 			continue
 		}
 		msgs = append(msgs, Message{
-			To: d.token, Title: title, Body: body, Data: map[string]string{"space": space, "topic": topic},
+			To: d.token, Title: title, Body: body, Data: map[string]string{"space": space, "topic": topic, "uri": c.URI}, // uri: the app opens at the message (M11 T11)
 			ChannelID: channelID, Priority: "high", Sound: "default",
 		})
 	}

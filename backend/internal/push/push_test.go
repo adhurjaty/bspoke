@@ -140,7 +140,7 @@ func TestPushGoesToTheRightDevices(t *testing.T) {
 		t.Fatalf("sent %d pushes, want 1 (bob: not the author, carol blocked her, dave has the app open, erin left): %+v", len(expo.sent), expo.sent)
 	}
 	m := expo.sent[0]
-	if m.To != tok(bob) || m.Title != "Hikers › Crew · #Rides" || m.Data["space"] != space || m.Data["topic"] != "rides" ||
+	if m.To != tok(bob) || m.Title != "Hikers › Crew · #Rides" || m.Data["space"] != space || m.Data["topic"] != "rides" || m.Data["uri"] != uri ||
 		m.ChannelID != "messages" || m.Priority != "high" {
 		t.Fatalf("push = %+v", m)
 	}
