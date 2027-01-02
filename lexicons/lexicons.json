@@ -4,15 +4,22 @@
     {
       "type": "directory",
       "path": "./schemas",
-      "include": ["social.bspoke.*", "social.bspoke.group"]
+      "include": [
+        "social.bspoke.*",
+        "social.bspoke.group",
+        "social.bspoke.viewer"
+      ]
     }
   ],
   "lexicons": [
     "app.bsky.richtext.facet",
     "com.atproto.repo.strongRef",
     "social.bspoke.actor.defs",
+    "social.bspoke.actor.getInstalledViewers",
     "social.bspoke.actor.getViewerChoices",
+    "social.bspoke.actor.installViewer",
     "social.bspoke.actor.putViewerChoice",
+    "social.bspoke.actor.uninstallViewer",
     "social.bspoke.auth.deleteAccount",
     "social.bspoke.auth.signInWithApple",
     "social.bspoke.auth.signInWithGoogle",
@@ -54,10 +61,15 @@
     "social.bspoke.moderation.dismissReports",
     "social.bspoke.moderation.getBlocks",
     "social.bspoke.moderation.getReports",
+    "social.bspoke.moderation.reportViewer",
     "social.bspoke.moderation.takedown",
     "social.bspoke.moderation.unblockAccount",
     "social.bspoke.notification.registerPush",
-    "social.bspoke.notification.unregisterPush"
+    "social.bspoke.notification.unregisterPush",
+    "social.bspoke.viewer",
+    "social.bspoke.viewers.defs",
+    "social.bspoke.viewers.getViewer",
+    "social.bspoke.viewers.getViewerHtml"
   ],
   "resolutions": {
     "app.bsky.richtext.facet": {
@@ -70,15 +82,27 @@
     },
     "social.bspoke.actor.defs": {
       "uri": "file://./schemas/social/bspoke/actor/defs.json",
-      "cid": "bafyreigtqnnfgxzg5gnfwedgdkww3mopbwldg524ylylykp2s6ktochrja"
+      "cid": "bafyreievyri3ndtmhvnacsdxkn7summiwj37dc47tf6mjnotz5c2rw5kfy"
+    },
+    "social.bspoke.actor.getInstalledViewers": {
+      "uri": "file://./schemas/social/bspoke/actor/getInstalledViewers.json",
+      "cid": "bafyreid4427tzyl25vioqdvdfjfwjjf2vbps6pamobvsggjcqs5h53wgja"
     },
     "social.bspoke.actor.getViewerChoices": {
       "uri": "file://./schemas/social/bspoke/actor/getViewerChoices.json",
       "cid": "bafyreid2x4gx3i3ioknehe4b4fs4e2vu2nf2q56inzio6mkibrbtogwkgi"
     },
+    "social.bspoke.actor.installViewer": {
+      "uri": "file://./schemas/social/bspoke/actor/installViewer.json",
+      "cid": "bafyreihbxa22bvynwkci6uyoytymtvrxdhnu3pl5k5ist3dezskjhr53ou"
+    },
     "social.bspoke.actor.putViewerChoice": {
       "uri": "file://./schemas/social/bspoke/actor/putViewerChoice.json",
-      "cid": "bafyreidd7tf4diqqhmb33axa4excfx7iaxjrhzz5pvv4s5xw7m46qmhgfm"
+      "cid": "bafyreidhxarkwftev5s3bpm2kydwgnn22bggbdnfywy2zr7ns7xmfplmde"
+    },
+    "social.bspoke.actor.uninstallViewer": {
+      "uri": "file://./schemas/social/bspoke/actor/uninstallViewer.json",
+      "cid": "bafyreigodykmyrqbxdww4bj3ifmcmjfki5chs3tabdm7yw77qhl3sayure"
     },
     "social.bspoke.auth.deleteAccount": {
       "uri": "file://./schemas/social/bspoke/auth/deleteAccount.json",
@@ -244,6 +268,10 @@
       "uri": "file://./schemas/social/bspoke/moderation/getReports.json",
       "cid": "bafyreichiw2e5ybeyjoozhqy45g6jdwatwv3oegswacnmh6m2ys4mcsyay"
     },
+    "social.bspoke.moderation.reportViewer": {
+      "uri": "file://./schemas/social/bspoke/moderation/reportViewer.json",
+      "cid": "bafyreids3o7phixfvmzedvqop5biroeuitdu2lax3hcgtn2hsl5iwyd7iy"
+    },
     "social.bspoke.moderation.takedown": {
       "uri": "file://./schemas/social/bspoke/moderation/takedown.json",
       "cid": "bafyreiglpy23mfxdd44wthuzfs4g6vzwv5rayui2bowg7mohqvciq4g62m"
@@ -259,6 +287,22 @@
     "social.bspoke.notification.unregisterPush": {
       "uri": "file://./schemas/social/bspoke/notification/unregisterPush.json",
       "cid": "bafyreiajg4knbtlj7t4d3fsgr4zejjrdpvn55ac5yiuuibv6vbgryljdnu"
+    },
+    "social.bspoke.viewer": {
+      "uri": "file://./schemas/social/bspoke/viewer.json",
+      "cid": "bafyreidqajtssabhgdbjdundn3ezhr46e4xrs6qozcxp5bq6yasgncdrf4"
+    },
+    "social.bspoke.viewers.defs": {
+      "uri": "file://./schemas/social/bspoke/viewers/defs.json",
+      "cid": "bafyreifmy5aaqxu2clrcyll6hqsywirow7cbj6ldrjn6fw6ojcrgazbyzi"
+    },
+    "social.bspoke.viewers.getViewer": {
+      "uri": "file://./schemas/social/bspoke/viewers/getViewer.json",
+      "cid": "bafyreiem7eluwssrfimlf5uumg6fhxwwbcpulwctlxvyb7huadlyoebcsu"
+    },
+    "social.bspoke.viewers.getViewerHtml": {
+      "uri": "file://./schemas/social/bspoke/viewers/getViewerHtml.json",
+      "cid": "bafyreihab2g6fxxkaweb2t2ikrrufztj6qyx2vnqqnb5axla3evd54ddxu"
     }
   }
 }

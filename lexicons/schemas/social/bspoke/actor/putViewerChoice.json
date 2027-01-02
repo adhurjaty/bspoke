@@ -23,8 +23,8 @@
             },
             "viewer": {
               "type": "string",
-              "maxLength": 128,
-              "description": "The viewer's ID; leave out to clear."
+              "maxLength": 512,
+              "description": "A built-in viewer's ID, classic, or the at-uri of a viewer the caller installed; leave out to clear."
             }
           }
         }
@@ -32,7 +32,11 @@
       "errors": [
         {
           "name": "InvalidViewer",
-          "description": "The viewer ID isn't one: lowercase letters, digits and hyphens, at most 128 characters."
+          "description": "The viewer isn't one: a built-in ID (lowercase letters, digits and hyphens, at most 128 characters) or a social.bspoke.viewer at-uri."
+        },
+        {
+          "name": "ViewerNotInstalled",
+          "description": "That viewer's at-uri isn't one the caller installed."
         },
         {
           "name": "TooManyChoices",

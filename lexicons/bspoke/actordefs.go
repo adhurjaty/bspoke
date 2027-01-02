@@ -4,6 +4,16 @@
 
 package bspoke
 
+// ActorDefs_InstalledViewer is a "installedViewer" in the social.bspoke.actor.defs schema.
+//
+// A viewer the caller installed. Private to the caller; kept by bspoke, not in any repo.
+type ActorDefs_InstalledViewer struct {
+	// installedAt: When it was installed or last moved to another version.
+	InstalledAt string `json:"installedAt" cborgen:"installedAt"`
+	// viewer: The pinned version. Its latestCid, when present, is an update.
+	Viewer *ViewersDefs_ViewerView `json:"viewer" cborgen:"viewer"`
+}
+
 // ActorDefs_ViewerChoice is a "viewerChoice" in the social.bspoke.actor.defs schema.
 //
 // Which viewer the caller chose for one channel (a group's topic). Private to the caller; kept by bspoke, not in any repo.
@@ -13,6 +23,6 @@ type ActorDefs_ViewerChoice struct {
 	// topic: The topic's slug.
 	Topic     string `json:"topic" cborgen:"topic"`
 	UpdatedAt string `json:"updatedAt" cborgen:"updatedAt"`
-	// viewer: The viewer's ID: a built-in viewer's (default, newest-first) or classic, the app's native chat screen. Apps show the default for an ID they don't know.
+	// viewer: The viewer: a built-in viewer's ID (default, newest-first), classic (the app's native chat screen), or the at-uri of a viewer the caller installed. Apps show the default for a viewer they don't know.
 	Viewer string `json:"viewer" cborgen:"viewer"`
 }

@@ -1,0 +1,31 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.actor.getInstalledViewers",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "The viewers the caller installed, each at its pinned version, newest install first. Private to the caller.",
+      "parameters": {
+        "type": "params",
+        "required": [],
+        "properties": {}
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["viewers"],
+          "properties": {
+            "viewers": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "social.bspoke.actor.defs#installedViewer"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

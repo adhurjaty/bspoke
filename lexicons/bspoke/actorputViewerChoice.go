@@ -16,7 +16,7 @@ type ActorPutViewerChoice_Input struct {
 	Space string `json:"space" cborgen:"space"`
 	// topic: The topic's slug.
 	Topic string `json:"topic" cborgen:"topic"`
-	// viewer: The viewer's ID; leave out to clear.
+	// viewer: A built-in viewer's ID, classic, or the at-uri of a viewer the caller installed; leave out to clear.
 	Viewer *string `json:"viewer,omitempty" cborgen:"viewer,omitempty"`
 }
 

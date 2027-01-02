@@ -1,0 +1,48 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.moderation.reportViewer",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "Report a viewer to bspoke (not to any group's owner: a viewer isn't part of a group). Names the version the caller saw. Reporting the same viewer again replaces your earlier report.",
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["uri", "cid", "reason"],
+          "properties": {
+            "uri": {
+              "type": "string",
+              "format": "at-uri",
+              "description": "The viewer's record."
+            },
+            "cid": {
+              "type": "string",
+              "format": "cid",
+              "description": "The version reported."
+            },
+            "reason": {
+              "type": "string",
+              "knownValues": ["spam", "harassment", "privacy", "other"]
+            },
+            "note": {
+              "type": "string",
+              "maxLength": 3000,
+              "maxGraphemes": 300
+            }
+          }
+        }
+      },
+      "errors": [
+        {
+          "name": "ViewerNotFound",
+          "description": "No such viewer or version."
+        },
+        {
+          "name": "CannotReportSelf",
+          "description": "That's your own viewer."
+        }
+      ]
+    }
+  }
+}

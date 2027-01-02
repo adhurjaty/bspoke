@@ -58,6 +58,11 @@ var cases = []struct {
 	{"appInstall", `{"$type":"social.bspoke.group.appInstall","clientId":"https://polls.example/oauth-client-metadata.json","displayName":"Polls",
 		"collections":["community.poll.*"],"defaultFor":["community.poll.poll"],"actions":["read","create"],
 		"installedBy":"did:plc:chnico7jc2ks2x5roas632ka","installedAt":"` + now + `"}`, func() record { return &bspoke.GroupAppInstall{} }},
+	{"viewer", `{"$type":"social.bspoke.viewer","name":"Big text","description":"Larger messages","apiVersion":0,
+		"lexicons":[{"nsid":"social.bspoke.chat.message"},{"nsid":"social.bspoke.chat.reaction"}],"capabilities":{},
+		"source":"https://github.com/maya/viewers/blob/main/big-text.html",
+		"html":{"$type":"blob","ref":{"$link":"` + blobCID + `"},"mimeType":"text/html","size":31822},"createdAt":"` + now + `"}`,
+		func() record { return &bspoke.Viewer{} }},
 }
 
 func TestRoundTrip(t *testing.T) {
@@ -168,6 +173,13 @@ func TestSchemasValidate(t *testing.T) {
 		"two emoji":         {"social.bspoke.chat.reaction", `{"$type":"social.bspoke.chat.reaction","subject":{"uri":"` + messageURI + `","cid":"` + cid + `"},"emoji":"🎉🎉","createdAt":"` + now + `"}`},
 		"parent not space":  {"social.bspoke.group.profile", `{"$type":"social.bspoke.group.profile","name":"x","parent":"https://x","createdAt":"` + now + `"}`},
 		"member not a DID":  {"social.bspoke.group.member", `{"$type":"social.bspoke.group.member","subject":"alice","joinedAt":"` + now + `"}`},
+		"viewer, no lexicons": {"social.bspoke.viewer", `{"$type":"social.bspoke.viewer","name":"x","apiVersion":0,"lexicons":[],
+			"html":{"$type":"blob","ref":{"$link":"` + blobCID + `"},"mimeType":"text/html","size":10},"createdAt":"` + now + `"}`},
+		"viewer, lexicon not an NSID": {"social.bspoke.viewer", `{"$type":"social.bspoke.viewer","name":"x","apiVersion":0,"lexicons":[{"nsid":"chat"}],
+			"html":{"$type":"blob","ref":{"$link":"` + blobCID + `"},"mimeType":"text/html","size":10},"createdAt":"` + now + `"}`},
+		"viewer, no html": {"social.bspoke.viewer", `{"$type":"social.bspoke.viewer","name":"x","apiVersion":0,"lexicons":[{"nsid":"social.bspoke.chat.message"}],"createdAt":"` + now + `"}`},
+		"viewer, negative api": {"social.bspoke.viewer", `{"$type":"social.bspoke.viewer","name":"x","apiVersion":-1,"lexicons":[{"nsid":"social.bspoke.chat.message"}],
+			"html":{"$type":"blob","ref":{"$link":"` + blobCID + `"},"mimeType":"text/html","size":10},"createdAt":"` + now + `"}`},
 	}
 	for name, b := range bad {
 		if err := check(b[0], b[1]); err == nil {

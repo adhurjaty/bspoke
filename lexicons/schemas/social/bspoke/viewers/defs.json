@@ -1,0 +1,96 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.viewers.defs",
+  "defs": {
+    "viewerView": {
+      "type": "object",
+      "description": "One version of a viewer: its manifest as published, without the HTML (social.bspoke.viewers.getViewerHtml).",
+      "required": ["uri", "cid", "author", "name", "lexicons", "apiVersion", "htmlSize", "createdAt", "takenDown"],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "format": "at-uri",
+          "description": "The viewer's record, the same for every version."
+        },
+        "cid": {
+          "type": "string",
+          "format": "cid",
+          "description": "This version."
+        },
+        "author": {
+          "type": "ref",
+          "ref": "#authorView"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 640,
+          "maxGraphemes": 64
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 3000,
+          "maxGraphemes": 300
+        },
+        "lexicons": {
+          "type": "array",
+          "items": { "type": "ref", "ref": "social.bspoke.viewer#lexicon" }
+        },
+        "apiVersion": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "capabilities": {
+          "type": "ref",
+          "ref": "social.bspoke.viewer#capabilities"
+        },
+        "source": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 2048
+        },
+        "htmlSize": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The HTML's size in bytes."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "datetime",
+          "description": "When this version was published."
+        },
+        "takenDown": {
+          "type": "boolean",
+          "description": "bspoke took this viewer down: apps don't load it, and its HTML isn't served."
+        },
+        "latestCid": {
+          "type": "string",
+          "format": "cid",
+          "description": "The newest version bspoke has seen, when it isn't this one: an update."
+        }
+      }
+    },
+    "authorView": {
+      "type": "object",
+      "description": "A viewer's author.",
+      "required": ["did"],
+      "properties": {
+        "did": {
+          "type": "string",
+          "format": "did"
+        },
+        "handle": {
+          "type": "string",
+          "format": "handle",
+          "description": "Absent when the handle doesn't verify."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 640,
+          "maxGraphemes": 64,
+          "description": "The account's alias in bspoke, when it has one."
+        }
+      }
+    }
+  }
+}

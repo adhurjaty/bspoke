@@ -19,12 +19,29 @@
         },
         "viewer": {
           "type": "string",
-          "maxLength": 128,
-          "description": "The viewer's ID: a built-in viewer's (default, newest-first) or classic, the app's native chat screen. Apps show the default for an ID they don't know."
+          "maxLength": 512,
+          "description": "The viewer: a built-in viewer's ID (default, newest-first), classic (the app's native chat screen), or the at-uri of a viewer the caller installed. Apps show the default for a viewer they don't know."
         },
         "updatedAt": {
           "type": "string",
           "format": "datetime"
+        }
+      }
+    },
+    "installedViewer": {
+      "type": "object",
+      "description": "A viewer the caller installed. Private to the caller; kept by bspoke, not in any repo.",
+      "required": ["viewer", "installedAt"],
+      "properties": {
+        "viewer": {
+          "type": "ref",
+          "ref": "social.bspoke.viewers.defs#viewerView",
+          "description": "The pinned version. Its latestCid, when present, is an update."
+        },
+        "installedAt": {
+          "type": "string",
+          "format": "datetime",
+          "description": "When it was installed or last moved to another version."
         }
       }
     }

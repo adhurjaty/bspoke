@@ -1,0 +1,76 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.viewer",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A viewer: one HTML file that draws a channel in bspoke, with its manifest. Written by its author, in their own repo. Publishing a new version overwrites the record, so the URI stays the same and each CID is a version; bspoke keeps every version's HTML by CID, so installs pinned to one keep working.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["name", "lexicons", "apiVersion", "html", "createdAt"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 640,
+            "maxGraphemes": 64
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 3000,
+            "maxGraphemes": 300
+          },
+          "lexicons": {
+            "type": "array",
+            "minLength": 1,
+            "maxLength": 32,
+            "items": { "type": "ref", "ref": "#lexicon" },
+            "description": "The record types the viewer understands. A viewer fits a channel when it understands every record type the channel holds; today every channel holds chat (social.bspoke.chat.message and social.bspoke.chat.reaction)."
+          },
+          "apiVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The major version of the viewer API it was written for. Apps run the current and the previous major version."
+          },
+          "capabilities": {
+            "type": "ref",
+            "ref": "#capabilities"
+          },
+          "source": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "Where the viewer's source lives, such as a GitHub file, for others to read or fork. Shown, never loaded."
+          },
+          "html": {
+            "type": "blob",
+            "accept": ["text/html"],
+            "maxSize": 1000000
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime",
+            "description": "When this version was published."
+          }
+        }
+      }
+    },
+    "lexicon": {
+      "type": "object",
+      "description": "One record type a viewer understands.",
+      "required": ["nsid"],
+      "properties": {
+        "nsid": {
+          "type": "string",
+          "format": "nsid"
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "description": "What the viewer may do beyond reading and sending records of its lexicons in the channels it's chosen for. None are defined in viewer API 0, so a viewer has no network access. An app must refuse a viewer whose capabilities include one it doesn't know, rather than run it without asking.",
+      "properties": {}
+    }
+  }
+}

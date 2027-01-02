@@ -137,3 +137,28 @@ test('topic, role and app install', () => {
 test('space type is generated with its member collections', () => {
   assert.equal(social.bspoke.group.$spaceType, 'social.bspoke.group')
 })
+
+test('viewer: a lexicon set, the HTML as a blob, and capabilities that can grow', () => {
+  const viewer = social.bspoke.viewer
+  const html = jsonToLex({ $type: 'blob', ref: { $link: 'bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy' }, mimeType: 'text/html', size: 31822 })
+  const base = {
+    $type: viewer.$type,
+    name: 'Big text',
+    lexicons: [{ nsid: 'social.bspoke.chat.message' }, { nsid: 'social.bspoke.chat.reaction' }],
+    apiVersion: 0,
+    html,
+    createdAt: now,
+  }
+  assert.ok(viewer.$matches(viewer.$parse(base)), JSON.stringify(viewer.$safeValidate(base)))
+  const full = { ...base, description: 'Larger messages', capabilities: {}, source: 'https://github.com/maya/viewers/blob/main/big-text.html' }
+  assert.ok(viewer.$matches(viewer.$parse(full)), JSON.stringify(viewer.$safeValidate(full)))
+  // A later version's capability still parses (objects are open), which is why
+  // apps must refuse capabilities they don't know rather than rely on the schema.
+  assert.ok(viewer.$matches({ ...base, capabilities: { network: ['api.song.link'] } }))
+  assert.equal(viewer.$matches({ ...base, lexicons: [] }), false)
+  assert.equal(viewer.$matches({ ...base, lexicons: [{ nsid: 'chat' }] }), false)
+  assert.equal(viewer.$matches({ ...base, apiVersion: -1 }), false)
+  assert.equal(viewer.$matches({ ...base, name: '' }), false)
+  const { html: _, ...noHtml } = base
+  assert.equal(viewer.$matches(noHtml), false)
+})

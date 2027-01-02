@@ -1,0 +1,49 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.viewers.getViewer",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "A viewer's manifest: the newest version, fetched from its author's PDS, or the version asked for, from bspoke's copy. bspoke keeps a copy of every version it serves. Taken-down viewers are still described, with takenDown set.",
+      "parameters": {
+        "type": "params",
+        "required": ["uri"],
+        "properties": {
+          "uri": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "The viewer's record."
+          },
+          "cid": {
+            "type": "string",
+            "format": "cid",
+            "description": "One version; leave out for the newest."
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["viewer"],
+          "properties": {
+            "viewer": {
+              "type": "ref",
+              "ref": "social.bspoke.viewers.defs#viewerView"
+            }
+          }
+        }
+      },
+      "errors": [
+        {
+          "name": "ViewerNotFound",
+          "description": "No such viewer or version: the record doesn't exist and bspoke has no copy, or its author's PDS couldn't be reached."
+        },
+        {
+          "name": "InvalidViewer",
+          "description": "The record isn't a valid social.bspoke.viewer."
+        }
+      ]
+    }
+  }
+}

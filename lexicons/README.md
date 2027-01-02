@@ -15,6 +15,7 @@ for the backend).
 | `social.bspoke.group.appInstall` | group account | tid |
 | `social.bspoke.chat.message` | members | tid |
 | `social.bspoke.chat.reaction` | members | tid |
+| `social.bspoke.viewer` | its author, in their own repo (not a space) | tid; publishing again overwrites it, each CID a version |
 
 Backend API (XRPC on `did:web:api.bspoke.social#bspoke_api`, service auth):
 
@@ -39,8 +40,15 @@ Backend API (XRPC on `did:web:api.bspoke.social#bspoke_api`, service auth):
 | `social.bspoke.feed.getHome` | query; your groups' and subgroups' messages, newest first, cursor paging (skeleton + hydration, like an atproto feed) |
 | `social.bspoke.feed.defs` | shared `feedItem`, `groupRef`, `parentRef`, `skeletonMessage` |
 | `social.bspoke.actor.getViewerChoices` | query; the caller's viewer choice for each channel where they made one (M11-D1); private |
-| `social.bspoke.actor.putViewerChoice` | procedure; sets or clears (no `viewer`) the caller's viewer for one channel; at most 1,000 kept |
-| `social.bspoke.actor.defs` | shared `viewerChoice` |
+| `social.bspoke.actor.putViewerChoice` | procedure; sets or clears (no `viewer`) the caller's viewer for one channel: a built-in ID or an installed viewer's at-uri; at most 1,000 kept |
+| `social.bspoke.actor.getInstalledViewers` | query; the caller's installed viewers at their pinned versions (M12-D3); private |
+| `social.bspoke.actor.installViewer` | procedure; installs one version, or moves an installed viewer to another (an update); at most 100 |
+| `social.bspoke.actor.uninstallViewer` | procedure; uninstalls and clears the choices that named it |
+| `social.bspoke.actor.defs` | shared `viewerChoice`, `installedViewer` |
+| `social.bspoke.viewers.getViewer` | query; a viewer's manifest, newest or one version; bspoke keeps a copy of every version it serves (M12-D2) |
+| `social.bspoke.viewers.getViewerHtml` | query; one version's HTML from bspoke's copy; not for taken-down viewers |
+| `social.bspoke.viewers.defs` | shared `viewerView` (with `takenDown` and `latestCid`), `authorView` |
+| `social.bspoke.moderation.reportViewer` | procedure; reports a viewer version to bspoke, not a group owner (M12-D7) |
 
 The space type's `collections` (what a bare `space:social.bspoke.group` OAuth
 grant expands to) lists only the member collections. `group.*` records are

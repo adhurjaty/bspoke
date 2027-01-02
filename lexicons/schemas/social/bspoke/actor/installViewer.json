@@ -1,0 +1,60 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.actor.installViewer",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "Installs one version of a viewer for the caller, or moves an installed viewer to another version (accepting an update). Private to the caller. It shows in every channel's viewer choices; installing doesn't choose it anywhere.",
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["uri", "cid"],
+          "properties": {
+            "uri": {
+              "type": "string",
+              "format": "at-uri",
+              "description": "The viewer's record."
+            },
+            "cid": {
+              "type": "string",
+              "format": "cid",
+              "description": "The version to pin, as the install sheet showed it."
+            }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["viewer"],
+          "properties": {
+            "viewer": {
+              "type": "ref",
+              "ref": "social.bspoke.actor.defs#installedViewer"
+            }
+          }
+        }
+      },
+      "errors": [
+        {
+          "name": "ViewerNotFound",
+          "description": "No such viewer or version."
+        },
+        {
+          "name": "ViewerTakenDown",
+          "description": "bspoke took this viewer down."
+        },
+        {
+          "name": "UnsupportedViewer",
+          "description": "Its record types or viewer API version aren't ones bspoke supports yet."
+        },
+        {
+          "name": "TooManyViewers",
+          "description": "The caller already has the most viewers installed (100); uninstall some first."
+        }
+      ]
+    }
+  }
+}

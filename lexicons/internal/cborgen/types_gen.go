@@ -5,9 +5,14 @@ package main
 import "github.com/adhurjaty/bspoke/lexicons/bspoke"
 
 var types = []any{
+	bspoke.ActorDefs_InstalledViewer{},
 	bspoke.ActorDefs_ViewerChoice{},
+	bspoke.ActorGetInstalledViewers_Output{},
 	bspoke.ActorGetViewerChoices_Output{},
+	bspoke.ActorInstallViewer_Input{},
+	bspoke.ActorInstallViewer_Output{},
 	bspoke.ActorPutViewerChoice_Input{},
+	bspoke.ActorUninstallViewer_Input{},
 	bspoke.AuthDeleteAccount_Input{},
 	bspoke.AuthDeleteAccount_Output{},
 	bspoke.AuthSignInWithApple_Input{},
@@ -64,8 +69,15 @@ var types = []any{
 	bspoke.ModerationDismissReports_Input{},
 	bspoke.ModerationGetBlocks_Output{},
 	bspoke.ModerationGetReports_Output{},
+	bspoke.ModerationReportViewer_Input{},
 	bspoke.ModerationTakedown_Input{},
 	bspoke.ModerationUnblockAccount_Input{},
 	bspoke.NotificationRegisterPush_Input{},
 	bspoke.NotificationUnregisterPush_Input{},
+	bspoke.Viewer{},
+	bspoke.Viewer_Capabilities{},
+	bspoke.Viewer_Lexicon{},
+	bspoke.ViewersDefs_AuthorView{},
+	bspoke.ViewersDefs_ViewerView{},
+	bspoke.ViewersGetViewer_Output{},
 }

@@ -1,0 +1,40 @@
+{
+  "lexicon": 1,
+  "id": "social.bspoke.viewers.getViewerHtml",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "One version's HTML, from bspoke's copy (fetched from the author's PDS the first time). Not for taken-down viewers.",
+      "parameters": {
+        "type": "params",
+        "required": ["uri", "cid"],
+        "properties": {
+          "uri": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "The viewer's record."
+          },
+          "cid": {
+            "type": "string",
+            "format": "cid",
+            "description": "The version, as in viewerView.cid."
+          }
+        }
+      },
+      "output": {
+        "encoding": "*/*",
+        "description": "The viewer's HTML, exactly as published, with Content-Type text/html."
+      },
+      "errors": [
+        {
+          "name": "ViewerNotFound",
+          "description": "No such viewer or version."
+        },
+        {
+          "name": "ViewerTakenDown",
+          "description": "bspoke took this viewer down."
+        }
+      ]
+    }
+  }
+}
