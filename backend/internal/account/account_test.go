@@ -14,6 +14,9 @@ const (
 	alice = "did:plc:alice000000000000000000" // on our PDS, signed up with Apple
 	bob   = "did:plc:bob00000000000000000000" // on our PDS
 	carol = "did:plc:carol000000000000000000" // hosted elsewhere
+
+	aliceViewer = "at://" + alice + "/social.bspoke.viewer/3aaa"
+	bobViewer   = "at://" + bob + "/social.bspoke.viewer/3bbb"
 )
 
 type fakeGroups struct{ departed []string }
@@ -68,6 +71,14 @@ func fixture(t *testing.T) (*Service, *fakePDS, *fakeApple, *[]string) {
 		`INSERT INTO push_tokens (token, did, platform) VALUES ('t-alice', '` + alice + `', 'ios'), ('t-bob', '` + bob + `', 'ios')`,
 		`INSERT INTO blocks (blocker_did, subject_did) VALUES ('` + alice + `', '` + bob + `'), ('` + bob + `', '` + alice + `'), ('` + bob + `', '` + carol + `')`,
 		`INSERT INTO reconcile_writers (space, author_did, rev) VALUES ('` + space + `', '` + alice + `', 'r'), ('` + space + `', '` + bob + `', 'r')`,
+		// Viewers (M12): alice published one that bob installed and chose;
+		// alice installed, chose and reported bob's.
+		`INSERT INTO viewers (uri, author_did, latest_cid) VALUES ('` + aliceViewer + `', '` + alice + `', 'c1'), ('` + bobViewer + `', '` + bob + `', 'c2')`,
+		`INSERT INTO viewer_versions (uri, cid, record, html) VALUES ('` + aliceViewer + `', 'c1', '{}', ''), ('` + bobViewer + `', 'c2', '{}', '')`,
+		`INSERT INTO viewer_installs (did, uri, cid) VALUES ('` + bob + `', '` + aliceViewer + `', 'c1'), ('` + alice + `', '` + bobViewer + `', 'c2')`,
+		`INSERT INTO viewer_choices (did, space, topic, viewer) VALUES ('` + bob + `', '` + space + `', 'general', '` + aliceViewer + `'),
+		 ('` + alice + `', '` + space + `', 'general', '` + bobViewer + `')`,
+		`INSERT INTO viewer_reports (reporter_did, uri, cid, reason) VALUES ('` + alice + `', '` + bobViewer + `', 'c2', 'spam')`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {
 			t.Fatal(err)
@@ -119,16 +130,20 @@ func remaining(t *testing.T, s *Service, did string) map[string]int {
 	t.Helper()
 	out := map[string]int{}
 	for name, q := range map[string]string{
-		"identities":   `SELECT count(*) FROM identities WHERE did = $1`,
-		"accounts":     `SELECT count(*) FROM accounts WHERE did = $1`,
-		"push_tokens":  `SELECT count(*) FROM push_tokens WHERE did = $1`,
-		"blocks":       `SELECT count(*) FROM blocks WHERE blocker_did = $1 OR subject_did = $1`,
-		"reports":      `SELECT count(*) FROM reports WHERE reporter_did = $1`,
-		"members":      `SELECT count(*) FROM group_members WHERE did = $1`,
-		"messages":     `SELECT count(*) FROM messages WHERE author_did = $1 AND deleted_at IS NULL`,
-		"reactions":    `SELECT count(*) FROM reactions WHERE reactor_did = $1 AND deleted_at IS NULL`,
-		"reconcile":    `SELECT count(*) FROM reconcile_writers WHERE author_did = $1`,
-		"msgsWithText": `SELECT count(*) FROM messages WHERE author_did = $1 AND text <> ''`,
+		"identities":    `SELECT count(*) FROM identities WHERE did = $1`,
+		"accounts":      `SELECT count(*) FROM accounts WHERE did = $1`,
+		"push_tokens":   `SELECT count(*) FROM push_tokens WHERE did = $1`,
+		"blocks":        `SELECT count(*) FROM blocks WHERE blocker_did = $1 OR subject_did = $1`,
+		"reports":       `SELECT count(*) FROM reports WHERE reporter_did = $1`,
+		"members":       `SELECT count(*) FROM group_members WHERE did = $1`,
+		"messages":      `SELECT count(*) FROM messages WHERE author_did = $1 AND deleted_at IS NULL`,
+		"reactions":     `SELECT count(*) FROM reactions WHERE reactor_did = $1 AND deleted_at IS NULL`,
+		"reconcile":     `SELECT count(*) FROM reconcile_writers WHERE author_did = $1`,
+		"msgsWithText":  `SELECT count(*) FROM messages WHERE author_did = $1 AND text <> ''`,
+		"viewers":       `SELECT count(*) FROM viewers WHERE author_did = $1`,
+		"installs":      `SELECT count(*) FROM viewer_installs WHERE did = $1`,
+		"choices":       `SELECT count(*) FROM viewer_choices WHERE did = $1`,
+		"viewerReports": `SELECT count(*) FROM viewer_reports WHERE reporter_did = $1`,
 	} {
 		if n := count(t, s, q, did); n != 0 {
 			out[name] = n
@@ -180,6 +195,14 @@ func TestDeleteAppleAccount(t *testing.T) {
 	}
 	if left := remaining(t, s, bob); left["identities"] != 1 || left["push_tokens"] != 1 {
 		t.Fatalf("bob's rows = %v", left)
+	}
+	// Her viewer went with its versions, bob's install of it and his choice
+	// of it (his channel shows the default); his own viewer stays.
+	if left := remaining(t, s, bob); left["viewers"] != 1 || left["installs"] != 0 || left["choices"] != 0 {
+		t.Fatalf("bob's viewer rows = %v; want his viewer, and no install or choice of hers", left)
+	}
+	if n := count(t, s, `SELECT count(*) FROM viewer_versions`); n != 1 {
+		t.Fatalf("viewer versions left = %d, want bob's", n)
 	}
 }
 

@@ -9,12 +9,14 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/adhurjaty/bspoke/backend/internal/serviceauth"
+	"github.com/adhurjaty/bspoke/backend/internal/viewers"
 	"github.com/adhurjaty/bspoke/lexicons/bspoke"
 )
 
@@ -22,11 +24,13 @@ import (
 const MaxChoices = 1000
 
 var (
-	ErrInvalid  = errors.New("invalid channel")
-	ErrViewer   = errors.New("invalid viewer")
-	ErrTooMany  = errors.New("too many choices")
-	viewerID    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,127}$`)
-	maxTopicLen = 64
+	ErrInvalid = errors.New("invalid channel")
+	ErrViewer  = errors.New("invalid viewer")
+	ErrTooMany = errors.New("too many choices")
+	// ErrNotInstalled: an installed viewer's at-uri the account hasn't installed.
+	ErrNotInstalled = errors.New("viewer not installed")
+	viewerID        = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,127}$`)
+	maxTopicLen     = 64
 )
 
 type Service struct {
@@ -65,7 +69,19 @@ func (s *Service) Put(ctx context.Context, did, space, topic, viewer string) err
 		_, err := s.DB.Exec(ctx, `DELETE FROM viewer_choices WHERE did = $1 AND space = $2 AND topic = $3`, did, space, topic)
 		return err
 	}
-	if !viewerID.MatchString(viewer) {
+	// A built-in viewer's ID, or an installed viewer's at-uri (M12-D3).
+	if strings.HasPrefix(viewer, "at://") {
+		if _, err := viewers.ParseURI(viewer); err != nil {
+			return ErrViewer
+		}
+		var installed bool
+		if err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM viewer_installs WHERE did = $1 AND uri = $2)`, did, viewer).Scan(&installed); err != nil {
+			return err
+		}
+		if !installed {
+			return ErrNotInstalled
+		}
+	} else if !viewerID.MatchString(viewer) {
 		return ErrViewer
 	}
 	// Changing one already kept never counts against the limit.
@@ -119,7 +135,9 @@ func (s *Service) putViewerChoice(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ErrInvalid):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "InvalidRequest", "message": "space must be a space and topic a slug"})
 	case errors.Is(err, ErrViewer):
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "InvalidViewer", "message": "lowercase letters, digits and hyphens, at most 128 characters"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "InvalidViewer", "message": "a built-in ID (lowercase letters, digits and hyphens, at most 128 characters) or a social.bspoke.viewer at-uri"})
+	case errors.Is(err, ErrNotInstalled):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ViewerNotInstalled"})
 	case errors.Is(err, ErrTooMany):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "TooManyChoices"})
 	case err != nil:

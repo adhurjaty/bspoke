@@ -140,6 +140,12 @@ func (s *Service) Delete(ctx context.Context, did, appleCode string) (*Result, e
 			`DELETE FROM push_tokens WHERE did = $1`,
 			`DELETE FROM profiles WHERE did = $1`,
 			`DELETE FROM viewer_choices WHERE did = $1`,
+			`DELETE FROM viewer_installs WHERE did = $1`,
+			`DELETE FROM viewer_reports WHERE reporter_did = $1`,
+			// Viewers they published go from bspoke too (every kept version,
+			// and others' installs of them, whose channels show the default).
+			`DELETE FROM viewer_choices WHERE viewer IN (SELECT uri FROM viewers WHERE author_did = $1)`,
+			`DELETE FROM viewers WHERE author_did = $1`,
 			`DELETE FROM blocks WHERE blocker_did = $1 OR subject_did = $1`,
 			`DELETE FROM reports WHERE reporter_did = $1`,
 			`DELETE FROM reconcile_writers WHERE author_did = $1`,

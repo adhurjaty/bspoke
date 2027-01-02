@@ -53,6 +53,7 @@ import (
 	"github.com/bluesky-social/indigo/atproto/auth"
 	"github.com/bluesky-social/indigo/atproto/identity"
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"github.com/bluesky-social/indigo/util/ssrf"
 	"github.com/ipfs/go-cid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/time/rate"
@@ -74,6 +75,7 @@ import (
 	"github.com/adhurjaty/bspoke/backend/internal/serviceauth"
 	"github.com/adhurjaty/bspoke/backend/internal/signin"
 	"github.com/adhurjaty/bspoke/backend/internal/viewerchoices"
+	"github.com/adhurjaty/bspoke/backend/internal/viewers"
 )
 
 // googleWebClientID is the bspoke "web application" OAuth client in Google
@@ -171,6 +173,21 @@ func run(ctx context.Context) error {
 		}
 		pushSvc.Alert(moderators, "New report in "+n.Group, reason+": "+text, map[string]string{"kind": "report", "space": n.Space})
 	}
+	// Viewers (M12): read from each author's PDS, kept by version.
+	viewerSvc := &viewers.Service{
+		DB:      pool,
+		Source:  &viewers.PDSSource{Dir: dir, HTTP: viewerHTTPClient()},
+		Handles: groupSvc.Handles,
+		Names:   profileSvc,
+		Reported: func(_ context.Context, r viewers.Report) {
+			reason := map[string]string{"spam": "Spam", "harassment": "Harassment", "privacy": "Privacy"}[r.Reason]
+			if reason == "" {
+				reason = "Something else"
+			}
+			pushSvc.Alert(moderators, "Viewer reported: "+r.Name, reason+", by "+r.Author, map[string]string{"kind": "viewerReport"})
+		},
+	}
+	viewerSvc.Register(api.HandleXRPC, ratelimit.PerIP(rate.Every(time.Second), 30))
 	ix := startIndexer(ctx, pool, groupSvc, pdsClient, dir, func(ctx context.Context, changes []indexer.Change) {
 		hub.Publish(ctx, changes)
 		pushSvc.Notify(ctx, changes)
@@ -263,6 +280,16 @@ func reconcileEvery() time.Duration {
 		return 0
 	}
 	return d
+}
+
+// viewerHTTPClient reads viewers from authors' PDSes. Anyone can publish
+// one, so it reaches public addresses only, except on the local stack,
+// where the PDS is on localhost (PDS_PUBLIC_URL, as pdsHTTPClient).
+func viewerHTTPClient() *http.Client {
+	if os.Getenv("PDS_PUBLIC_URL") != "" {
+		return pdsHTTPClient()
+	}
+	return &http.Client{Timeout: 15 * time.Second, Transport: ssrf.PublicOnlyTransport()}
 }
 
 // pdsHTTPClient is the reconciler's client for reading spaces. On the local
