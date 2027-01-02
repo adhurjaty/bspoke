@@ -172,9 +172,9 @@ export function useNotificationTaps(session: AppSession | null) {
     const id = last.notification.request.identifier;
     if (handledTap === id) return;
     handledTap = id;
-    const data = last.notification.request.content.data as { space?: string; topic?: string; kind?: string };
+    const data = last.notification.request.content.data as { space?: string; topic?: string; kind?: string; uri?: string };
     if (typeof data?.space !== 'string') return;
-    const target = { space: data.space, topic: data.topic, kind: data.kind };
+    const target = { space: data.space, topic: data.topic, kind: data.kind, uri: typeof data.uri === 'string' ? data.uri : undefined };
     if (isOpenerMounted()) setPendingTarget(target);
     else openTarget(session, target).catch(() => {}); // stay where they are
   }, [last, session]);

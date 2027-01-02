@@ -62,8 +62,9 @@ export default function ChatScreen() {
     topicName?: string;
     name?: string;
     from?: string; // 'home': opened from the feed, so offer the group screen
+    focus?: string; // a message to open at (a push's), in the web viewers
   }>();
-  const { space, topic = 'general', from } = params;
+  const { space, topic = 'general', from, focus } = params;
   const { state } = useSession();
   const session = state.status === 'signedIn' ? state.session : null;
   // The group's owner (who can take messages down), and, when opened from
@@ -116,7 +117,7 @@ export default function ChatScreen() {
         }}
       />
       {viewer ? (
-        <ViewerChat key={viewer.id} session={session} space={space} topic={topic} label={label} viewer={viewer} renderClassic={classic} />
+        <ViewerChat key={viewer.id} session={session} space={space} topic={topic} label={label} viewer={viewer} focus={focus} renderClassic={classic} />
       ) : (
         classic()
       )}

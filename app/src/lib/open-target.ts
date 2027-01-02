@@ -4,8 +4,11 @@ import { getGroups } from '@/lib/api';
 import type { AppSession } from '@/lib/app-session';
 import { locate } from '@/lib/locate';
 
-/** Where a push tap goes: a topic's chat, or (kind "report") a group's reports. */
-export type PushTarget = { space: string; topic?: string; kind?: string };
+/**
+ * Where a push tap goes: a topic's chat (at the message, uri, if it's in that
+ * space), or (kind "report") a group's reports.
+ */
+export type PushTarget = { space: string; topic?: string; kind?: string; uri?: string };
 
 // A tap that arrives while the opener is showing (a cold start) waits here
 // for the opener, which opens it instead of the last group; otherwise the
@@ -67,7 +70,8 @@ export async function openTarget(session: AppSession, t: PushTarget, replace = f
     router.push({ pathname: '/group-settings', params: { space: t.space } });
     router.push({ pathname: '/reports', params: { space: t.space } });
   } else {
-    router.push({ pathname: '/chat', params: { space: t.space, topic: t.topic ?? 'general' } });
+    const focus = t.uri?.startsWith(t.space + '/') ? t.uri : undefined;
+    router.push({ pathname: '/chat', params: { space: t.space, topic: t.topic ?? 'general', ...(focus ? { focus } : {}) } });
   }
   return true;
 }

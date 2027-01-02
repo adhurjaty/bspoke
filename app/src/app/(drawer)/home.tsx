@@ -62,6 +62,7 @@ export default function HomeScreen() {
         topicName: topicName(it.group.space, it.message.topic),
         name: it.group.name,
         from: 'home',
+        focus: it.message.uri, // opens at the message (the web viewers)
       },
     });
 
